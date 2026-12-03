@@ -43,6 +43,8 @@ import kotlin.concurrent.write
 internal class PathImageRegionDecoder(
     private val path: Path,
     private val regionDecoderFactory: (InputStream) -> BitmapRegionDecoder? = ::newRegionDecoder,
+    private val decodeTile: (BitmapRegionDecoder, Rect, BitmapFactory.Options) -> Bitmap? =
+        { decoder, rect, options -> decoder.decodeRegion(rect, options) },
     private val open: (Path) -> InputStream = { it.newInputStream() }
 ) : ImageRegionDecoder {
     private val bitmapConfig =
@@ -50,6 +52,7 @@ internal class PathImageRegionDecoder(
     private val lock = ReentrantReadWriteLock(true)
     private var decoder: BitmapRegionDecoder? = null
     private var fallback: FullImageFallback.FallbackImage? = null
+    private var recycled = false
 
     @Throws(IOException::class)
     override fun init(context: Context, uri: Uri): Point {
@@ -76,24 +79,75 @@ internal class PathImageRegionDecoder(
         return Point(image.sourceWidth, image.sourceHeight)
     }
 
-    override fun decodeRegion(sRect: Rect, sampleSize: Int): Bitmap =
-        lock.read {
-            val fallback = fallback
-            if (fallback != null) {
-                if (fallback.bitmap.isRecycled) {
-                    throw IllegalStateException("Cannot decode region after decoder has been recycled")
-                }
-                return@read FullImageFallback.decodeRegion(fallback, sRect, sampleSize, bitmapConfig)
-            }
-            val decoder = decoder?.takeUnless { it.isRecycled }
-                ?: throw IllegalStateException("Cannot decode region after decoder has been recycled")
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = bitmapConfig
-            }
-            decoder.decodeRegion(sRect, options)
+    override fun decodeRegion(sRect: Rect, sampleSize: Int): Bitmap {
+        val direct = lock.read { decodeWithCurrent(sRect, sampleSize) }
+        if (direct != null) {
+            return direct
+        }
+        // The region decoder opened the file, but this tile failed. Crop the tile from a
+        // sampled full-image decode instead, so the base layer is not an error page.
+        // An open error while reading the file again is thrown as it is.
+        switchToFallback()
+        return lock.read {
+            decodeWithCurrent(sRect, sampleSize)
                 ?: throw RuntimeException("Cannot decode region of $path")
         }
+    }
+
+    private fun decodeWithCurrent(sRect: Rect, sampleSize: Int): Bitmap? {
+        val fallback = fallback
+        if (fallback != null) {
+            if (fallback.bitmap.isRecycled) {
+                throw IllegalStateException("Cannot decode region after decoder has been recycled")
+            }
+            return FullImageFallback.decodeRegion(fallback, sRect, sampleSize, bitmapConfig)
+        }
+        val decoder = decoder?.takeUnless { it.isRecycled }
+            ?: throw IllegalStateException("Cannot decode region after decoder has been recycled")
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = bitmapConfig
+        }
+        return try {
+            decodeTile(decoder, sRect, options)
+        } catch (e: Exception) {
+            if (e is IllegalStateException) {
+                throw e
+            }
+            null
+        }
+    }
+
+    private fun switchToFallback() {
+        lock.write {
+            if (recycled) {
+                throw IllegalStateException("Cannot decode region after decoder has been recycled")
+            }
+            if (fallback != null) {
+                return
+            }
+            decoder?.recycle()
+            decoder = null
+        }
+        val bytes = open(path).use { it.readBytes() }
+        val image = try {
+            FullImageFallback.decode(bytes, bitmapConfig)
+        } catch (e: IOException) {
+            throw IOException("Cannot decode $path", e)
+        }
+        lock.write {
+            if (recycled || fallback != null) {
+                image.recycle()
+                if (recycled) {
+                    throw IllegalStateException(
+                        "Cannot decode region after decoder has been recycled"
+                    )
+                }
+            } else {
+                fallback = image
+            }
+        }
+    }
 
     override fun isReady(): Boolean = lock.read {
         fallback?.bitmap?.isRecycled == false || decoder?.isRecycled == false
@@ -101,6 +155,7 @@ internal class PathImageRegionDecoder(
 
     override fun recycle() {
         lock.write {
+            recycled = true
             decoder?.recycle()
             decoder = null
             fallback?.recycle()

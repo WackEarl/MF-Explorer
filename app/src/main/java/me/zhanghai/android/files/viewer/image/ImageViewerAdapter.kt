@@ -263,7 +263,11 @@ internal class ImageViewerAdapter(
                 }
             })
             // Not our file provider's URI: see PathImageRegionDecoder. The view needs a URI,
-            // and the decoder ignores it.
+            // and the decoder ignores it. The base layer, though, is loaded by the view's
+            // bitmap decoder, which opens that URI. Give it a decoder that reads the path.
+            setBitmapDecoderFactory {
+                PathImageBitmapDecoder(path, isCurrent = isCurrent)
+            }
             setRegionDecoderFactory {
                 CurrentBindDecoder(
                     FirstTileListeningDecoder(newLargeImageDecoder(path)) {
