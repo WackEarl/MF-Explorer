@@ -36,26 +36,55 @@ import kotlin.concurrent.write
  *
  * Like the view's decoder for a content URI, [BitmapRegionDecoder] copies the stream into memory.
  * It is closed right after.
+ *
+ * If the region decoder cannot open the file, the whole image is decoded with sampling and
+ * tiles are cropped from that bitmap, so a JPEG other apps can show is not left as an error page.
  */
 internal class PathImageRegionDecoder(
     private val path: Path,
+    private val regionDecoderFactory: (InputStream) -> BitmapRegionDecoder? = ::newRegionDecoder,
     private val open: (Path) -> InputStream = { it.newInputStream() }
 ) : ImageRegionDecoder {
     private val bitmapConfig =
         SubsamplingScaleImageView.getPreferredBitmapConfig() ?: Bitmap.Config.RGB_565
     private val lock = ReentrantReadWriteLock(true)
     private var decoder: BitmapRegionDecoder? = null
+    private var fallback: FullImageFallback.FallbackImage? = null
 
     @Throws(IOException::class)
     override fun init(context: Context, uri: Uri): Point {
-        val decoder = open(path).use { newRegionDecoder(it) }
-            ?: throw IOException("Cannot decode $path")
-        lock.write { this.decoder = decoder }
-        return Point(decoder.width, decoder.height)
+        // An open error of the file itself is thrown as it is. A region decoder that cannot
+        // read a file other apps can show falls back to a sampled full-image decode.
+        val region = open(path).use { stream ->
+            try {
+                regionDecoderFactory(stream)
+            } catch (_: IOException) {
+                null
+            }
+        }
+        if (region != null) {
+            lock.write { this.decoder = region }
+            return Point(region.width, region.height)
+        }
+        val bytes = open(path).use { it.readBytes() }
+        val image = try {
+            FullImageFallback.decode(bytes, bitmapConfig)
+        } catch (e: IOException) {
+            throw IOException("Cannot decode $path", e)
+        }
+        lock.write { fallback = image }
+        return Point(image.sourceWidth, image.sourceHeight)
     }
 
     override fun decodeRegion(sRect: Rect, sampleSize: Int): Bitmap =
         lock.read {
+            val fallback = fallback
+            if (fallback != null) {
+                if (fallback.bitmap.isRecycled) {
+                    throw IllegalStateException("Cannot decode region after decoder has been recycled")
+                }
+                return@read FullImageFallback.decodeRegion(fallback, sRect, sampleSize, bitmapConfig)
+            }
             val decoder = decoder?.takeUnless { it.isRecycled }
                 ?: throw IllegalStateException("Cannot decode region after decoder has been recycled")
             val options = BitmapFactory.Options().apply {
@@ -66,20 +95,24 @@ internal class PathImageRegionDecoder(
                 ?: throw RuntimeException("Cannot decode region of $path")
         }
 
-    override fun isReady(): Boolean = lock.read { decoder?.isRecycled == false }
+    override fun isReady(): Boolean = lock.read {
+        fallback?.bitmap?.isRecycled == false || decoder?.isRecycled == false
+    }
 
     override fun recycle() {
         lock.write {
             decoder?.recycle()
             decoder = null
+            fallback?.recycle()
+            fallback = null
         }
     }
-
-    private fun newRegionDecoder(inputStream: InputStream): BitmapRegionDecoder? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            BitmapRegionDecoder.newInstance(inputStream)
-        } else {
-            @Suppress("DEPRECATION")
-            BitmapRegionDecoder.newInstance(inputStream, false)
-        }
 }
+
+private fun newRegionDecoder(inputStream: InputStream): BitmapRegionDecoder? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        BitmapRegionDecoder.newInstance(inputStream)
+    } else {
+        @Suppress("DEPRECATION")
+        BitmapRegionDecoder.newInstance(inputStream, false)
+    }
