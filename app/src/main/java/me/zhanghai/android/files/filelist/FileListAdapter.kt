@@ -79,6 +79,9 @@ class FileListAdapter(
 
     private val selectedFiles = fileItemSetOf()
 
+    /** Path of the last item toggled or used as the end of a range. */
+    private var selectionAnchorPath: Path? = null
+
     private val filePositionMap = mutableMapOf<Path, Int>()
 
     private val failedThumbnails = FailedThumbnails()
@@ -129,7 +132,36 @@ class FileListAdapter(
         if (!selected && pickOptions != null && !pickOptions.allowMultiple) {
             listener.clearSelectedFiles()
         }
+        selectionAnchorPath = file.path
         listener.selectFile(file, !selected)
+    }
+
+    /**
+     * Selects every selectable item from the current selection anchor to [file], inclusive.
+     * Used for a long press after selection has already started, so the item is not opened.
+     */
+    private fun selectFileRange(file: FileItem) {
+        val pickOptions = pickOptions
+        if (pickOptions != null && !pickOptions.allowMultiple) {
+            selectFile(file)
+            return
+        }
+        val targetIndex = filePositionMap[file.path] ?: FileRangeSelection.NO_POSITION
+        val anchorIndex = selectionAnchorPath?.let { filePositionMap[it] }
+            ?: FileRangeSelection.NO_POSITION
+        val range = FileRangeSelection.indices(itemCount, anchorIndex, targetIndex) ?: return
+        val files = fileItemSetOf()
+        for (index in range) {
+            val item = getItem(index)
+            if (isFileSelectable(item)) {
+                files.add(item)
+            }
+        }
+        if (files.isEmpty()) {
+            return
+        }
+        selectionAnchorPath = file.path
+        listener.selectFiles(files, true)
     }
 
     fun selectAllFiles() {
@@ -289,7 +321,7 @@ class FileListAdapter(
                 if (selectedFiles.isEmpty()) {
                     selectFile(file)
                 } else {
-                    listener.openFile(file)
+                    selectFileRange(file)
                 }
                 true
             }
