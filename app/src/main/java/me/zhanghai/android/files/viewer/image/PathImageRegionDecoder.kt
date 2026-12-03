@@ -45,8 +45,21 @@ internal class PathImageRegionDecoder(
     private val regionDecoderFactory: (InputStream) -> BitmapRegionDecoder? = ::newRegionDecoder,
     private val decodeTile: (BitmapRegionDecoder, Rect, BitmapFactory.Options) -> Bitmap? =
         { decoder, rect, options -> decoder.decodeRegion(rect, options) },
-    private val open: (Path) -> InputStream = { it.newInputStream() }
+    private val open: ((Path) -> InputStream)? = null
 ) : ImageRegionDecoder {
+    private val openStream: (Path) -> InputStream = open ?: { path ->
+        // A remote file is read in a turn of the viewer, the selected image first.
+        if (path.isRemotePathSafe) {
+            ViewerReadPriority.shared.openBlocking(path, timing) { path.newInputStream() }
+        } else {
+            path.newInputStream()
+        }
+    }
+
+    /** Timing of the viewer load, if the debug log is on when the page starts loading. */
+    @Volatile
+    var timing: ViewerLoadTiming? = null
+
     private val bitmapConfig =
         SubsamplingScaleImageView.getPreferredBitmapConfig() ?: Bitmap.Config.RGB_565
     private val lock = ReentrantReadWriteLock(true)
@@ -58,7 +71,7 @@ internal class PathImageRegionDecoder(
     override fun init(context: Context, uri: Uri): Point {
         // An open error of the file itself is thrown as it is. A region decoder that cannot
         // read a file other apps can show falls back to a sampled full-image decode.
-        val region = open(path).use { stream ->
+        val region = openStream(path).use { stream ->
             try {
                 regionDecoderFactory(stream)
             } catch (_: IOException) {
@@ -69,7 +82,7 @@ internal class PathImageRegionDecoder(
             lock.write { this.decoder = region }
             return Point(region.width, region.height)
         }
-        val bytes = open(path).use { it.readBytes() }
+        val bytes = openStream(path).use { it.readBytes() }
         val image = try {
             FullImageFallback.decode(bytes, bitmapConfig)
         } catch (e: IOException) {
@@ -129,7 +142,7 @@ internal class PathImageRegionDecoder(
             decoder?.recycle()
             decoder = null
         }
-        val bytes = open(path).use { it.readBytes() }
+        val bytes = openStream(path).use { it.readBytes() }
         val image = try {
             FullImageFallback.decode(bytes, bitmapConfig)
         } catch (e: IOException) {

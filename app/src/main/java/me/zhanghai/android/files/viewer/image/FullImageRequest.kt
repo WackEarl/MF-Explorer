@@ -21,14 +21,28 @@ import me.zhanghai.android.files.coil.PathAttributesKeyer
  */
 internal fun ImageRequest.Builder.fullImage(
     path: Path,
-    attributes: BasicFileAttributes
+    attributes: BasicFileAttributes,
+    timing: ViewerLoadTiming? = null
 ): ImageRequest.Builder =
     data(path to attributes)
         .size(Size.ORIGINAL)
         .memoryCacheKey(fullImageMemoryCacheKey(path, attributes))
         .placeholderMemoryCacheKey(ThumbnailPlaceholder.memoryCacheKey(path, attributes))
+        .setParameter(VIEWER_IMAGE_PARAMETER, true)
+        .apply {
+            // Not part of the memory cache key: the parameter has no cache key.
+            if (timing != null && timing.isEnabled) {
+                setParameter(VIEWER_TIMING_PARAMETER, timing)
+            }
+        }
 
 internal fun fullImageMemoryCacheKey(path: Path, attributes: BasicFileAttributes): MemoryCache.Key =
     MemoryCache.Key(PathAttributesKeyer.key(path, attributes), mapOf(FULL_IMAGE_EXTRA to "true"))
 
 private const val FULL_IMAGE_EXTRA = "mfx#full_image"
+
+/** Marks the viewer's request for the full image, so its remote read takes a viewer turn. */
+internal const val VIEWER_IMAGE_PARAMETER = "mfx#viewer_image"
+
+/** The [ViewerLoadTiming] of the page, if the debug log is on when the page starts loading. */
+internal const val VIEWER_TIMING_PARAMETER = "mfx#viewer_timing"

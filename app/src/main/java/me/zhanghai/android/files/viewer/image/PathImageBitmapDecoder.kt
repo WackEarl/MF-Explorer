@@ -31,8 +31,21 @@ import java.io.InputStream
 internal class PathImageBitmapDecoder(
     private val path: Path,
     private val isCurrent: () -> Boolean = { true },
-    private val open: (Path) -> InputStream = { it.newInputStream() }
+    private val open: ((Path) -> InputStream)? = null
 ) : ImageDecoder {
+    private val openStream: (Path) -> InputStream = open ?: { path ->
+        // A remote file is read in a turn of the viewer, the selected image first.
+        if (path.isRemotePathSafe) {
+            ViewerReadPriority.shared.openBlocking(path, timing) { path.newInputStream() }
+        } else {
+            path.newInputStream()
+        }
+    }
+
+    /** Timing of the viewer load, if the debug log is on when the page starts loading. */
+    @Volatile
+    var timing: ViewerLoadTiming? = null
+
     private val bitmapConfig =
         SubsamplingScaleImageView.getPreferredBitmapConfig() ?: Bitmap.Config.RGB_565
 
@@ -41,7 +54,7 @@ internal class PathImageBitmapDecoder(
         if (!isCurrent()) {
             throw StaleDecoderException(null)
         }
-        val bytes = open(path).use { it.readBytes() }
+        val bytes = openStream(path).use { it.readBytes() }
         if (!isCurrent()) {
             throw StaleDecoderException(null)
         }

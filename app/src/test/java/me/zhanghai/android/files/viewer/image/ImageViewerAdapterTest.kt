@@ -98,7 +98,8 @@ class ImageViewerAdapterTest {
         get() = activity.resources.getInteger(R.integer.image_viewer_progress_show_delay).toLong()
 
     private val genericError: String
-        get() = activity.getString(R.string.image_viewer_error)
+        get() = activity.getString(R.string.image_viewer_error) + "\n" +
+            activity.getString(R.string.image_viewer_error_retry)
 
     private fun imageInfo() =
         ImageInfo(attributes, 100, 100, "image/jpeg".asMimeType(), LargeImageOrientation.NORMAL)
@@ -654,5 +655,49 @@ class ImageViewerAdapterTest {
             previousInit.countDown()
             currentInit.countDown()
         }
+    }
+
+    /**
+     * A selected page whose image info read hangs, e.g. a remote read that waits for the NFS RPC
+     * timeout, shows the error page with a retry after the load timeout instead of a spinner that
+     * stays.
+     */
+    @Test
+    fun aSelectedPageThatKeepsLoadingShowsTheErrorPageAfterTheLoadTimeout() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val timeout = 15_000L
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, readPriority = readPriority, loadTimeoutMillis = timeout
+        ) { CompletableDeferred<ImageInfo>().await() }.apply { replace(listOf(first)) }
+        val holder = attachedHolderFor(adapter)
+
+        adapter.onBindViewHolder(holder, 0)
+        advance(showDelay * 2)
+        assertTrue(holder.binding.progress.isVisible)
+        assertFalse(holder.binding.errorText.isVisible)
+
+        advance(timeout)
+
+        assertTrue(holder.binding.errorText.isVisible)
+        assertEquals(genericError, holder.binding.errorText.text)
+        assertFalse(holder.binding.progress.isVisible)
+    }
+
+    /** A neighbor waits for the selected image, so its load timeout does not run meanwhile. */
+    @Test
+    fun aNeighborThatWaitsForTheSelectedImageIsNotTimedOut() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val timeout = 15_000L
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, readPriority = readPriority, loadTimeoutMillis = timeout
+        ) { CompletableDeferred<ImageInfo>().await() }.apply { replace(listOf(first, second)) }
+        val neighbor = attachedHolderFor(adapter)
+
+        adapter.onBindViewHolder(neighbor, 1)
+        advance(timeout * 2)
+
+        assertFalse(neighbor.binding.errorText.isVisible)
     }
 }
