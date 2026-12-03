@@ -121,6 +121,23 @@
             android:defaultValue="@bool/pref_default_value_cache_remote_files_on_disk" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="@string/settings_debug_log_title">
+
+        <SwitchPreferenceCompat
+            android:key="@string/pref_key_debug_log"
+            android:title="@string/settings_debug_log_title"
+            android:summary="@string/settings_debug_log_summary"
+            android:defaultValue="@bool/pref_default_value_debug_log" />
+
+        <Preference
+            android:key="@string/pref_key_debug_log_share"
+            android:title="@string/settings_debug_log_share_title" />
+
+        <Preference
+            android:key="@string/pref_key_debug_log_clear"
+            android:title="@string/settings_debug_log_clear_title" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/settings_transfer_title">
 
         <Preference

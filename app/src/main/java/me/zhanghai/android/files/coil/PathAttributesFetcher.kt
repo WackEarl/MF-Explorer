@@ -33,6 +33,7 @@ import me.zhanghai.android.files.file.isPdf
 import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.file.lastModifiedInstant
 import me.zhanghai.android.files.filelist.isRemotePath
+import me.zhanghai.android.files.viewer.image.isRemotePathSafe
 import me.zhanghai.android.files.provider.common.AndroidFileTypeDetector
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.content.resolver.ResolverException
@@ -52,6 +53,10 @@ import me.zhanghai.android.files.util.runWithCancellationSignal
 import me.zhanghai.android.files.util.setDataSource
 import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.files.util.withMediaMetadataRetriever
+import me.zhanghai.android.files.viewer.image.VIEWER_IMAGE_PARAMETER
+import me.zhanghai.android.files.viewer.image.VIEWER_TIMING_PARAMETER
+import me.zhanghai.android.files.viewer.image.ViewerLoadTiming
+import me.zhanghai.android.files.viewer.image.ViewerReadPriority
 import okio.BufferedSource
 import okio.buffer
 import okio.source
@@ -112,6 +117,13 @@ class PathAttributesFetcher(
         val (path, attributes) = data
         val thumbnailSize = RemoteThumbnailDiskCache.thumbnailSize(options.size)
         val isThumbnail = thumbnailSize != null
+        val isViewerImage = options.parameters.value<Boolean>(VIEWER_IMAGE_PARAMETER) == true
+        val viewerTiming = if (isViewerImage) {
+            options.parameters.value<ViewerLoadTiming>(VIEWER_TIMING_PARAMETER)
+                ?.takeIf { it.isEnabled }
+        } else {
+            null
+        }
         if (thumbnailSize != null) {
             val (width, height) = thumbnailSize
             if (path.isDocumentPath && attributes.documentSupportsThumbnail) {
@@ -158,10 +170,18 @@ class PathAttributesFetcher(
                 }
             }
             mimeType.isImage || mimeType == MimeType.GENERIC -> {
-                val inputStream = if (isThumbnail) {
-                    NfsThumbnailReads.newInputStream(path, *openOptions)
-                } else {
-                    path.newInputStream(*openOptions)
+                val inputStream = when {
+                    isThumbnail -> NfsThumbnailReads.newInputStream(path, *openOptions)
+                    isViewerImage && path.isRemotePathSafe ->
+                        // One viewer read of a remote file at a time, the selected image first.
+                        ViewerReadPriority.shared.openSuspending(path, viewerTiming) {
+                            path.newInputStream(*openOptions)
+                        }
+                    viewerTiming != null ->
+                        ViewerReadPriority.TimedInputStream(
+                            path.newInputStream(*openOptions), viewerTiming
+                        )
+                    else -> path.newInputStream(*openOptions)
                 }
                 return imageResult(
                     inputStream.source().buffer(), mimeType, thumbnailSize, options,

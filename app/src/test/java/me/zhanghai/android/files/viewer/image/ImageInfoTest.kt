@@ -100,4 +100,14 @@ class ImageInfoTest {
         )
         assertTrue(info.shouldUseLargeImageView)
     }
+
+    @Test
+    fun aTallNarrowEditedJpegUsesTheLargeImageView() {
+        // 1676x5460 is the cropped JPEG from issue 274: over 2048 px tall and narrower than 1:2.
+        val info = ImageInfo(
+            attributes, 1676, 5460, "image/jpeg".asMimeType(), LargeImageOrientation.NORMAL
+        )
+        assertTrue(info.shouldUseLargeImageView)
+        assertTrue(1676L * 5460 * 4 < 100L * 1024 * 1024)
+    }
 }
