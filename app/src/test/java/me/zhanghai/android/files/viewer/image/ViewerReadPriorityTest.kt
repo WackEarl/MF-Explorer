@@ -33,7 +33,7 @@ class ViewerReadPriorityTest {
     private val selected = path("2.jpg")
     private val other = path("3.jpg")
 
-    @Test
+    @Test(timeout = 10_000)
     fun theSelectedImageGetsTheNextTurnBeforeOlderWaitingReads() = runBlocking {
         val priority = ViewerReadPriority()
         priority.onPageSelected(stale)

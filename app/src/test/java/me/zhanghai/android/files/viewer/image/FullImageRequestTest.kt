@@ -131,4 +131,24 @@ class FullImageRequestTest {
         val placeholder = loader.memoryCache!![placeholderKey]!!.bitmap
         assertTrue("placeholder is ${placeholder.width} wide", placeholder.width < 1200)
     }
+
+    /**
+     * R2: the stall check counts the bytes Coil reads for the full image, also when the debug log
+     * is off. Otherwise a slow but steady load would be reported as stalled after 15 s.
+     */
+    @Test
+    fun theBytesOfTheFullImageAreCountedWhenTheDebugLogIsOff() {
+        val jpeg = TestJpegs.encode(TestJpegs.quadrants(1200, 800, noise = true))
+        val (path, attributes) = files.add("img-04.jpg", jpeg)
+        val timing = ViewerLoadTiming(
+            fileName = { "img-04.jpg" }, source = { "nfs" }, preload = false, enabled = false
+        )
+
+        execute(
+            newLoader(),
+            ImageRequest.Builder(context).fullImage(path, attributes, timing).build()
+        )
+
+        assertEquals(jpeg.size.toLong(), timing.progressBytes)
+    }
 }
