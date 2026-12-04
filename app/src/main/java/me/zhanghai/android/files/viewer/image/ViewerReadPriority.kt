@@ -292,6 +292,10 @@ internal class ViewerReadPriority {
         if (holds.any { it.active }) {
             return null
         }
+        // Waiting reads that paused between chunks and lost their hold meanwhile (their stream
+        // was closed) are dropped. They would otherwise take this hand-over and leave the reads
+        // behind them waiting for good.
+        waiting.removeAll { it.pausedTurn?.released?.get() == true }
         val next = nextWaiterLocked()
         if (next != null) {
             val pausedTurn = next.pausedTurn

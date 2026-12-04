@@ -9,7 +9,6 @@ import java8.nio.file.Path
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -26,17 +25,24 @@ internal class ViewerPageWindow {
     /** The load of one bind of a page. Cancelled when the page leaves the window. */
     class Load internal constructor(val path: Path) {
         private val cancelled = AtomicBoolean()
-        private val listeners = CopyOnWriteArrayList<() -> Unit>()
+        private val listenerLock = Any()
+        private val listeners = ArrayList<() -> Unit>()
 
         val isCancelled: Boolean
             get() = cancelled.get()
 
         internal fun cancel() {
-            if (cancelled.compareAndSet(false, true)) {
-                for (listener in listeners) {
-                    listener()
+            val toCall: List<() -> Unit>
+            synchronized(listenerLock) {
+                if (!cancelled.compareAndSet(false, true)) {
+                    return
                 }
+                toCall = listeners.toList()
                 listeners.clear()
+            }
+            // Called without the lock: a listener takes the lock of the viewer turns.
+            for (listener in toCall) {
+                listener()
             }
         }
 
@@ -45,12 +51,16 @@ internal class ViewerPageWindow {
          * Used to take a waiting read out of the queue for a viewer turn.
          */
         fun onCancel(listener: () -> Unit) {
-            if (isCancelled) {
-                listener()
-                return
+            val cancelledAlready = synchronized(listenerLock) {
+                if (isCancelled) {
+                    true
+                } else {
+                    listeners += listener
+                    false
+                }
             }
-            listeners += listener
-            if (isCancelled && listeners.remove(listener)) {
+            // Called without the lock: a listener takes the lock of the viewer turns.
+            if (cancelledAlready) {
                 listener()
             }
         }
