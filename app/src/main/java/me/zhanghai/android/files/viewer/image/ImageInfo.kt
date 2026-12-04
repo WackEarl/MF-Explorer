@@ -19,6 +19,7 @@ import okio.BufferedSource
 import okio.buffer
 import okio.source
 import java.io.IOException
+import java.io.InputStream
 
 internal class ImageInfo(
     val attributes: BasicFileAttributes,
@@ -57,10 +58,12 @@ internal class ImageInfo(
 
 /** Reads the bounds and, for the large image view, the EXIF orientation of [this]. */
 @Throws(IOException::class)
-internal fun Path.loadImageInfo(): ImageInfo {
+internal fun Path.loadImageInfo(
+    wrap: (InputStream) -> InputStream = { it }
+): ImageInfo {
     val attributes = readAttributes(BasicFileAttributes::class.java)
     val mimeType = AndroidFileTypeDetector.getMimeType(this, attributes).asMimeType()
-    return readImageInfo(attributes, mimeType) { newInputStream().source().buffer() }
+    return readImageInfo(attributes, mimeType) { wrap(newInputStream()).source().buffer() }
 }
 
 /**

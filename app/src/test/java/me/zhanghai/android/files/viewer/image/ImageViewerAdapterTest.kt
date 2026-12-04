@@ -1421,4 +1421,41 @@ class ImageViewerAdapterTest {
             Coil.reset()
         }
     }
+
+    /**
+     * #276 (a): the page is detached while Coil loads it, e.g. it sits in RecyclerView's view
+     * cache, and Coil does not start its request again. The load job waited for Coil for good, so
+     * the page counted as loading and a tap on its timeout error page did not load it again.
+     */
+    @Test
+    fun aCoilLoadOfADetachedPageDoesNotKeepItsLoadJobWaitingForGood() {
+        val gate = NeighborPreloadGate(first)
+        val release = CompletableDeferred<Unit>()
+        try {
+            Coil.setImageLoader(imageLoaderWithThumbnails(release))
+            val adapter = ImageViewerAdapter(activity, {}, gate) {
+                ImageInfo(
+                    datedAttributes, 100, 100, "image/jpeg".asMimeType(),
+                    LargeImageOrientation.NORMAL
+                )
+            }.apply { replace(listOf(first)) }
+            val parent = FrameLayout(activity)
+            activity.setContentView(parent)
+            val holder = adapter.onCreateViewHolder(parent, 0).also { parent.addView(it.itemView) }
+            adapter.onBindViewHolder(holder, 0)
+            idle()
+            assertTrue(holder.loadJob.isActive)
+
+            parent.removeView(holder.itemView)
+            idle()
+            advance(15_000)
+            advance(15_000)
+            idle()
+
+            assertFalse(holder.loadJob.isActive)
+        } finally {
+            release.complete(Unit)
+            Coil.reset()
+        }
+    }
 }
