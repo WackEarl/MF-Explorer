@@ -221,7 +221,12 @@ internal class ImageViewerAdapter(
         binding.largeImage.setOnImageEventListener(null)
         binding.largeImage.recycle()
         binding.progress.show()
-        binding.errorText.fadeOutUnsafe()
+        // No fade here: a ViewPropertyAnimator marks the view as having transient state, and a
+        // view that is not attached (e.g. bound by RecyclerView's prefetch) may not run the
+        // animation for a while. RecyclerView does not recycle a holder with transient state, so
+        // every prefetch would create a new holder, and each of them starts a load.
+        binding.errorText.animate().cancel()
+        binding.errorText.visibility = View.INVISIBLE
         binding.image.isVisible = false
         binding.largeImage.isVisible = false
         val load = pageWindow.newLoad(path)
