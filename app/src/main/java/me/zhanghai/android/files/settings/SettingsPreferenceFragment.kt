@@ -12,13 +12,23 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.preference.Preference
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.debuglog.DebugLog
+import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.util.createSendStreamIntent
+import me.zhanghai.android.files.util.startActivitySafe
+import me.zhanghai.android.files.util.withChooser
 import me.zhanghai.android.files.settings.SettingsTransfer.TransferException
 import me.zhanghai.android.files.theme.custom.CustomThemeHelper
 import me.zhanghai.android.files.theme.custom.ThemeColor
 import me.zhanghai.android.files.theme.night.NightMode
 import me.zhanghai.android.files.theme.night.NightModeHelper
 import me.zhanghai.android.files.ui.PreferenceFragmentCompat
+import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.showToast
+import java.io.File
+import java.io.IOException
+import java8.nio.file.Paths
 
 class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     private lateinit var localePreference: LocalePreference
@@ -101,6 +111,51 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
                 importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
                 true
             }
+
+        findPreference<Preference>(getString(R.string.pref_key_debug_log_share))!!
+            .setOnPreferenceClickListener {
+                shareDebugLog()
+                true
+            }
+
+        findPreference<Preference>(getString(R.string.pref_key_debug_log_clear))!!
+            .setOnPreferenceClickListener {
+                // Lines still queued for writing must not reappear after the clear.
+                DebugLog.flush()
+                DebugLog.logFile().clear()
+                // The copy that "Share log" wrote, so nothing of the log is left to share.
+                File(requireContext().cacheDir, SHARED_DEBUG_LOG_NAME).delete()
+                showToast(R.string.settings_debug_log_cleared)
+                true
+            }
+    }
+
+    /**
+     * Shares the debug log, the rotated file followed by the current one, as one file from the
+     * cache through the app's file provider.
+     */
+    private fun shareDebugLog() {
+        val logFile = DebugLog.logFile()
+        DebugLog.flush()
+        val files = logFile.files()
+        if (files.isEmpty()) {
+            showToast(R.string.settings_debug_log_empty)
+            return
+        }
+        val shared = File(requireContext().cacheDir, SHARED_DEBUG_LOG_NAME)
+        try {
+            shared.outputStream().use { output ->
+                for (file in files) {
+                    file.inputStream().use { it.copyTo(output) }
+                }
+            }
+        } catch (e: IOException) {
+            e.logFailure("SettingsPreferenceFragment", "Cannot combine the debug log files")
+            showToast(R.string.settings_debug_log_empty)
+            return
+        }
+        val uri = Paths.get(shared.path).fileProviderUri
+        startActivitySafe(uri.createSendStreamIntent(MimeType.TEXT_PLAIN).withChooser())
     }
 
     private fun transferError(exception: TransferException): Int =
@@ -154,3 +209,5 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         }
     }
 }
+
+private const val SHARED_DEBUG_LOG_NAME = "mf-explorer-debug-log.txt"

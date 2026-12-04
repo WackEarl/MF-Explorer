@@ -27,6 +27,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import me.zhanghai.android.files.R
 import me.zhanghai.android.files.coil.fadeIn
 import me.zhanghai.android.files.databinding.ImageViewerItemBinding
 import me.zhanghai.android.files.ui.SimpleAdapter
@@ -44,6 +45,8 @@ internal class ImageViewerAdapter(
     private val preloadGate: NeighborPreloadGate,
     private val newLargeImageDecoder: (Path) -> ImageRegionDecoder = { PathImageRegionDecoder(it) },
     private val largeImageDecodeTimeoutMillis: Long = LARGE_IMAGE_DECODE_TIMEOUT_MILLIS,
+    private val readPriority: ViewerReadPriority = ViewerReadPriority.shared,
+    private val loadTimeoutMillis: Long = LOAD_TIMEOUT_MILLIS,
     private val readImageInfo: suspend (Path) -> ImageInfo = {
         withContext(Dispatchers.IO) { it.loadImageInfo() }
     }
@@ -56,7 +59,16 @@ internal class ImageViewerAdapter(
     /** Pages whose last load failed, e.g. a neighbor preloaded while the share was offline. */
     private val failedPaths = mutableSetOf<Path>()
 
+    /** Pages whose error page comes from the UI timeout while their load may still run. */
+    private val timedOutPaths = mutableSetOf<Path>()
+
+    /** Holders that show a page, also one that is not laid out yet. */
+    private val boundHolders = mutableSetOf<ViewHolder>()
+
     private var recyclerView: RecyclerView? = null
+
+
+    private fun isSelectedPage(path: Path): Boolean = readPriority.isCurrent(path)
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
@@ -77,6 +89,7 @@ internal class ImageViewerAdapter(
      */
     fun reloadIfFailed(position: Int) {
         val path = list.getOrNull(position) ?: return
+        onPageSelected(position)
         if (path !in failedPaths) {
             return
         }
@@ -91,7 +104,13 @@ internal class ImageViewerAdapter(
     private fun reloadNowIfFailed(path: Path) {
         // The list may have changed in the meantime, e.g. after a delete.
         val position = list.indexOf(path)
+        if (position != -1 && path in timedOutPaths && isLoadActive(path)) {
+            // Only the UI timeout. The load is still running and an image that arrives later
+            // replaces the error page, so it is not thrown away and started again.
+            return
+        }
         if (position != -1 && failedPaths.remove(path)) {
+            timedOutPaths.remove(path)
             // A payload keeps the same holder instead of a change animation with a new one.
             notifyItemChanged(position, PAYLOAD_RELOAD)
         }
@@ -99,19 +118,34 @@ internal class ImageViewerAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
         ViewHolder(ImageViewerItemBinding.inflate(parent.context.layoutInflater, parent, false))
+            .also { holder ->
+                holder.binding.errorText.setOnClickListener {
+                    val position = holder.bindingAdapterPosition
+                    if (position != RecyclerView.NO_POSITION) {
+                        reloadIfFailed(position)
+                    }
+                }
+            }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val path = getItem(position)
         val binding = holder.binding
         binding.image.setOnPhotoTapListener { view, _, _ -> listener(view) }
         binding.largeImage.setOnClickListener(listener)
+        boundHolders.add(holder)
+        holder.boundPath = path
         loadImage(holder, path)
     }
 
     override fun onViewRecycled(holder: ViewHolder) {
         super.onViewRecycled(holder)
 
+        boundHolders.remove(holder)
+        holder.boundPath = null
+
         holder.loadJob.cancel()
+        holder.cancelLoadTimeout()
+        holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
         holder.largeImageBind = null
         val binding = holder.binding
         binding.progress.hide()
@@ -123,8 +157,16 @@ internal class ImageViewerAdapter(
     private fun loadImage(holder: ViewHolder, path: Path) {
         val binding = holder.binding
         failedPaths.remove(path)
-        // A decoder of the previous image may still be reading its file.
-        holder.largeImageBind = null
+        timedOutPaths.remove(path)
+        holder.cancelLoadTimeout()
+        holder.phase = LoadPhase.LOADING
+        holder.loadStarted = false
+        holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
+        // A decoder of the previous image may still be reading its file. Its callbacks see that
+        // this bind is not theirs any more.
+        val bind = Any()
+        holder.largeImageBind = bind
+        val isCurrentBind = { holder.largeImageBind === bind }
         binding.image.dispose()
         binding.largeImage.setOnImageEventListener(null)
         binding.largeImage.recycle()
@@ -132,54 +174,157 @@ internal class ImageViewerAdapter(
         binding.errorText.fadeOutUnsafe()
         binding.image.isVisible = false
         binding.largeImage.isVisible = false
+        val timing = ViewerLoadTiming(path, preload = !isSelectedPage(path))
+        holder.timing = timing
         holder.loadJob.launch(lifecycleOwner.lifecycleScope) {
             preloadGate.awaitLoad(path)
+            timing.markStarted()
+            // Counted from when the load may start, so a neighbor that waits for the selected
+            // image is not reported as timed out before it has started. Every page that has
+            // started is checked, also a neighbor: it may be selected while it loads, and then
+            // its check shows the error page if it has stalled (see onPageSelected()).
+            if (isCurrentBind()) {
+                holder.loadStarted = true
+                holder.checkedProgressBytes = timing.progressBytes
+                scheduleLoadTimeout(holder, path, bind, loadTimeoutMillis)
+            }
             val imageInfo = try {
-                readImageInfo(path)
+                readImageInfoInTurn(path, timing).also {
+                    timing.imageInfo = it
+                    timing.markInfoRead()
+                }
             } catch (e: Exception) {
-                if (e is CancellationException && !isActive) {
+                if (e is CancellationException && (!isActive || !isCurrentBind())) {
                     // Recycled or bound to another image. Its views belong to the new bind.
+                    timing.finish(ViewerLoadTiming.Result.CANCELLED, e)
                     throw e
                 }
                 // Includes a CancellationException from the read itself, which must not leave
                 // the page loading forever and its neighbors waiting.
                 e.logFailure(TAG, "Cannot read the image info of $path")
-                showError(binding, path, e)
+                showError(holder, binding, path, e)
+                holder.cancelLoadTimeout()
+                holder.timing?.finish(ViewerLoadTiming.Result.ERROR, e)
                 preloadGate.onPageLoaded(path)
                 return@launch
             }
-            loadImageWithInfo(holder, path, imageInfo)
+            loadImageWithInfo(holder, path, imageInfo, bind, isCurrentBind, timing)
+        }
+    }
+
+    /**
+     * Reads the image info of [path]. For a remote file this takes a turn of [readPriority], so
+     * the selected image reads before pages the user has swiped past that are still reading. The
+     * turn ends with this read: Coil and the large image decoder take their own turns for their
+     * reads, so a page that is only decoding in memory never keeps the selected image waiting.
+     */
+    private suspend fun readImageInfoInTurn(path: Path, timing: ViewerLoadTiming): ImageInfo {
+        if (!path.isRemotePathSafe) {
+            return readImageInfo(path)
+        }
+        val waitStart = System.nanoTime()
+        val turn = readPriority.acquire(path)
+        timing.addTurnWait(System.nanoTime() - waitStart)
+        return try {
+            readImageInfo(path)
+        } finally {
+            readPriority.release(turn)
         }
     }
 
     private suspend fun loadImageWithInfo(
         holder: ViewHolder,
         path: Path,
-        imageInfo: ImageInfo
+        imageInfo: ImageInfo,
+        bind: Any,
+        isCurrentBind: () -> Boolean,
+        timing: ViewerLoadTiming
+    ) {
+        if (!imageInfo.shouldUseLargeImageView) {
+            loadNormalImage(holder, path, imageInfo, isCurrentBind, timing)
+        } else {
+            loadLargeImage(holder, path, imageInfo, bind)
+        }
+    }
+
+    /**
+     * Shows [path] with Coil. Coil disposes a view's request when the view is detached from the
+     * window and starts it again when the view is attached. A page that leaves the screen while
+     * it loads, e.g. one in RecyclerView's view cache, is therefore cancelled, and if it comes
+     * back without being bound again nothing would end its loading indicator. When the request of
+     * the current bind is cancelled and its view is still attached, it is started again here.
+     */
+    private suspend fun loadNormalImage(
+        holder: ViewHolder,
+        path: Path,
+        imageInfo: ImageInfo,
+        isCurrentBind: () -> Boolean,
+        timing: ViewerLoadTiming
     ) {
         val binding = holder.binding
-        if (!imageInfo.shouldUseLargeImageView) {
+        // Completed when Coil ends this bind with the image or an error. The load job of the
+        // holder waits for it, so a Coil load that is still running counts as active, like the
+        // large image load, and a tap on the timeout error page does not start it again.
+        val coilEnded = CompletableDeferred<Unit>()
+        val placeholderKey = ThumbnailPlaceholder.memoryCacheKey(path, imageInfo.attributes)
+        if (binding.root.context.imageLoader.memoryCache?.get(placeholderKey) != null) {
+            // The thumbnail of the file list is shown as a placeholder while the full image
+            // loads. A stall must not cover it.
+            holder.phase = LoadPhase.PREVIEW
+            holder.cancelLoadTimeout()
+        }
+        var restarts = 0
+        fun start() {
             binding.image.apply {
                 isVisible = true
                 load(path to imageInfo.attributes) {
-                    fullImage(path, imageInfo.attributes)
+                    fullImage(path, imageInfo.attributes, timing)
                     fadeIn(context.shortAnimTime)
                     listener(
                         onSuccess = { _, _ ->
-                            binding.progress.hide()
-                            preloadGate.onPageLoaded(path)
+                            if (isCurrentBind()) {
+                                showLoaded(holder, binding.image, binding, path)
+                                holder.cancelLoadTimeout()
+                                holder.timing?.finish(ViewerLoadTiming.Result.OK)
+                                preloadGate.onPageLoaded(path)
+                                coilEnded.complete(Unit)
+                            }
                         },
                         onError = { _, result ->
-                            result.throwable.logFailure(TAG, "Cannot load $path")
-                            showError(binding, path, result.throwable)
-                            preloadGate.onPageLoaded(path)
+                            if (isCurrentBind()) {
+                                result.throwable.logFailure(TAG, "Cannot load $path")
+                                showError(holder, binding, path, result.throwable)
+                                holder.cancelLoadTimeout()
+                                holder.timing?.finish(ViewerLoadTiming.Result.ERROR, result.throwable)
+                                preloadGate.onPageLoaded(path)
+                                coilEnded.complete(Unit)
+                            }
+                        },
+                        onCancel = { _ ->
+                            if (isCurrentBind() && isAttachedToWindow) {
+                                if (restarts < MAX_CANCEL_RESTARTS) {
+                                    restarts++
+                                    post { if (isCurrentBind()) start() }
+                                } else {
+                                    val cancelled = CancellationException("Cancelled")
+                                    showError(holder, binding, path, cancelled)
+                                    holder.cancelLoadTimeout()
+                                    holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED, cancelled)
+                                    preloadGate.onPageLoaded(path)
+                                    coilEnded.complete(Unit)
+                                }
+                            } else if (isCurrentBind()) {
+                                // Detached before the request started. Coil starts it again when
+                                // the view is attached, also without a new bind, so the load goes
+                                // on. Only this bind being replaced or its holder recycled ends it.
+                            }
                         }
                     )
                 }
             }
-        } else {
-            loadLargeImage(holder, path, imageInfo)
         }
+        start()
+        coilEnded.await()
     }
 
     /**
@@ -192,15 +337,17 @@ internal class ImageViewerAdapter(
     private suspend fun loadLargeImage(
         holder: ViewHolder,
         path: Path,
-        imageInfo: ImageInfo
+        imageInfo: ImageInfo,
+        // The bind of loadImage(). Reading holder.largeImageBind here would be wrong: the image
+        // info was read in between, and a rebind in the meantime has replaced it.
+        bind: Any?
     ) {
         val binding = holder.binding
-        val bind = Any()
-        holder.largeImageBind = bind
         val isCurrent = { holder.largeImageBind === bind }
         val decodeStarted = CompletableDeferred<Unit>()
         val finished = CompletableDeferred<Unit>()
         var loaded = false
+        var hasPreview = false
         fun fail(e: Exception) {
             if (!finished.complete(Unit)) {
                 return
@@ -209,8 +356,22 @@ internal class ImageViewerAdapter(
             // Not recycled here: the view's recycle() waits for a tile that is being decoded,
             // which after a timeout may never return. Recycling the holder does it.
             binding.largeImage.setOnImageEventListener(null)
-            showError(binding, path, e)
+            showError(holder, binding, path, e)
+            holder.cancelLoadTimeout()
+            holder.timing?.finish(
+                if (e is TimeoutException) {
+                    ViewerLoadTiming.Result.TIMEOUT
+                } else {
+                    ViewerLoadTiming.Result.ERROR
+                },
+                e
+            )
             preloadGate.onPageLoaded(path)
+        }
+        if (!isCurrent()) {
+            // Bound to another image or recycled while the image info was read.
+            holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
+            return
         }
         binding.largeImage.apply {
             setDoubleTapZoomDuration(300)
@@ -225,6 +386,12 @@ internal class ImageViewerAdapter(
                 override fun onReady() {
                     setDoubleTapZoomScale(binding.largeImage.cropScale)
                     binding.largeImage.fadeInUnsafe(true)
+                    // Without a preview this means the base layer is loaded, and onImageLoaded()
+                    // follows and ends the load. It is not the place to end the stall check.
+                    if (isCurrent() && hasPreview) {
+                        holder.phase = LoadPhase.PREVIEW
+                        holder.cancelLoadTimeout()
+                    }
                 }
 
                 override fun onImageLoaded() {
@@ -232,7 +399,9 @@ internal class ImageViewerAdapter(
                         return
                     }
                     loaded = true
-                    binding.progress.hide()
+                    showLoaded(holder, binding.largeImage, binding, path, large = true)
+                    holder.cancelLoadTimeout()
+                    holder.timing?.finish(ViewerLoadTiming.Result.OK)
                     preloadGate.onPageLoaded(path)
                 }
 
@@ -263,10 +432,23 @@ internal class ImageViewerAdapter(
                 }
             })
             // Not our file provider's URI: see PathImageRegionDecoder. The view needs a URI,
-            // and the decoder ignores it.
+            // and the decoder ignores it. The base layer, though, is loaded by the view's
+            // bitmap decoder, which opens that URI. Give it a decoder that reads the path.
+            setBitmapDecoderFactory {
+                PathImageBitmapDecoder(path, isCurrent = isCurrent).also {
+                    it.timing = holder.timing
+                }
+            }
             setRegionDecoderFactory {
                 CurrentBindDecoder(
-                    FirstTileListeningDecoder(newLargeImageDecoder(path)) {
+                    FirstTileListeningDecoder(
+                        newLargeImageDecoder(path).also {
+                            (it as? PathImageRegionDecoder)?.apply {
+                                timing = holder.timing
+                                this.isCurrent = isCurrent
+                            }
+                        }
+                    ) {
                         decodeStarted.complete(Unit)
                     },
                     isCurrent
@@ -274,9 +456,13 @@ internal class ImageViewerAdapter(
             }
             val imageSource = ImageSource.uri(LARGE_IMAGE_URI)
             val previewSource = binding.largeImagePreview(path, imageInfo)
+            hasPreview = previewSource != null
             if (previewSource != null) {
                 // A preview needs the dimensions of the image.
                 imageSource.dimensions(imageInfo.width, imageInfo.height)
+                // The preview is shown while the base layer loads. A stall must not cover it.
+                holder.phase = LoadPhase.PREVIEW
+                holder.cancelLoadTimeout()
             }
             setImageRestoringSavedState(imageSource, previewSource)
         }
@@ -330,14 +516,131 @@ internal class ImageViewerAdapter(
             return max(viewWidth.toFloat() / imageWidth, viewHeight.toFloat() / imageHeight)
         }
 
-    private fun showError(binding: ImageViewerItemBinding, path: Path, throwable: Throwable) {
-        failedPaths.add(path)
+    /**
+     * The page shows its image. A load timeout may have shown the error page meanwhile, e.g. while
+     * a remote read was slow. The image that arrived late replaces it.
+     */
+    private fun showLoaded(
+        holder: ViewHolder,
+        imageView: View,
+        binding: ImageViewerItemBinding,
+        path: Path,
+        large: Boolean = false
+    ) {
+        failedPaths.remove(path)
+        timedOutPaths.remove(path)
+        holder.phase = LoadPhase.LOADED
+        holder.cancelLoadTimeout()
         binding.progress.hide()
-        binding.errorText.text = throwable.toImageErrorMessage(binding.root.context)
+        binding.errorText.fadeOutUnsafe(gone = true)
+        imageView.isVisible = true
+        (if (large) binding.image else binding.largeImage).isVisible = false
+    }
+
+    /**
+     * Shows the error page. Tapping it loads the page again, so a page that timed out or failed
+     * can be retried without swiping away and back.
+     */
+    private fun showError(
+        holder: ViewHolder,
+        binding: ImageViewerItemBinding,
+        path: Path,
+        throwable: Throwable,
+        keepLargeImageView: Boolean = false
+    ) {
+        failedPaths.add(path)
+        holder.phase = LoadPhase.FAILED
+        holder.cancelLoadTimeout()
+        binding.progress.hide()
+        binding.errorText.text = throwable.toImageErrorMessage(binding.root.context) +
+            "\n" + binding.root.context.getString(R.string.image_viewer_error_retry)
+        binding.errorText.bringToFront()
+        binding.progress.bringToFront()
         binding.errorText.fadeInUnsafe(true)
         binding.image.isVisible = false
-        binding.largeImage.isVisible = false
+        // The large image view only decodes its tiles while it is laid out and drawn. Hiding it
+        // would stop a load that is still running, and an image that arrives later could not
+        // replace the error page. The view is transparent until it is ready, and the error text
+        // is in front of it.
+        if (!keepLargeImageView) {
+            binding.largeImage.isVisible = false
+        }
     }
+
+    /**
+     * Checks the load of [holder] after [loadTimeoutMillis]. A load that read more bytes since the
+     * last check is not stalled and is checked again. A stalled load of the selected page shows
+     * the error page, unless something of the image is already visible (a preview). A stalled
+     * neighbor is only remembered, and checked again when it is selected.
+     */
+    private fun onLoadTimeout(holder: ViewHolder, path: Path, bind: Any) {
+        holder.loadTimeout = null
+        if (holder.largeImageBind !== bind || holder.phase != LoadPhase.LOADING) {
+            return
+        }
+        val progress = holder.timing?.progressBytes ?: 0
+        if (progress > holder.checkedProgressBytes) {
+            holder.checkedProgressBytes = progress
+            scheduleLoadTimeout(holder, path, bind, loadTimeoutMillis)
+            return
+        }
+        if (!isSelectedPage(path)) {
+            holder.timeoutPending = true
+            return
+        }
+        showTimeout(holder, path)
+    }
+
+    private fun showTimeout(holder: ViewHolder, path: Path) {
+        holder.timeoutPending = false
+        timedOutPaths.add(path)
+        holder.timing?.markTimeout()
+        showError(
+            holder, holder.binding, path,
+            TimeoutException("Loading took longer than $loadTimeoutMillis ms"),
+            keepLargeImageView = holder.binding.largeImage.isVisible
+        )
+        // The error page is a UI state. The load goes on.
+        holder.phase = LoadPhase.LOADING
+    }
+
+    private fun scheduleLoadTimeout(holder: ViewHolder, path: Path, bind: Any, delay: Long) {
+        holder.cancelLoadTimeout()
+        holder.loadTimeout = Runnable { onLoadTimeout(holder, path, bind) }
+            .also { holder.binding.root.postDelayed(it, delay) }
+    }
+
+    /**
+     * The page at [position] is selected. A neighbor that started loading earlier and stalled
+     * since gets the error page now, and one that is still loading is checked from now on.
+     */
+    fun onPageSelected(position: Int) {
+        val path = list.getOrNull(position) ?: return
+        val holder = boundHolders.firstOrNull { it.boundPath == path }
+            ?: return
+        if (holder.phase != LoadPhase.LOADING || !holder.loadStarted) {
+            return
+        }
+        val bind = holder.largeImageBind ?: return
+        if (holder.timeoutPending) {
+            val progress = holder.timing?.progressBytes ?: 0
+            if (progress > holder.checkedProgressBytes) {
+                holder.checkedProgressBytes = progress
+                holder.timeoutPending = false
+                scheduleLoadTimeout(holder, path, bind, loadTimeoutMillis)
+            } else {
+                showTimeout(holder, path)
+            }
+        } else if (holder.loadTimeout == null) {
+            scheduleLoadTimeout(holder, path, bind, loadTimeoutMillis)
+        }
+    }
+
+    private fun isLoadActive(path: Path): Boolean {
+        val holder = boundHolders.firstOrNull { it.boundPath == path }
+        return holder?.loadJob?.isActive == true && holder.phase == LoadPhase.LOADING
+    }
+
 
     class ViewHolder(val binding: ImageViewerItemBinding) : RecyclerView.ViewHolder(binding.root) {
         internal val loadJob = BindJob()
@@ -348,6 +651,31 @@ internal class ImageViewerAdapter(
          */
         @Volatile
         internal var largeImageBind: Any? = null
+
+        /** Shows the error page if the load of the current bind takes too long. */
+        internal var loadTimeout: Runnable? = null
+
+        /** Timing of the load of the current bind, written to the debug log when it ends. */
+        internal var timing: ViewerLoadTiming? = null
+
+        internal var phase = LoadPhase.LOADING
+
+        /** The neighbor preload gate let this load start. */
+        internal var loadStarted = false
+
+        /** Bytes read at the last stall check. */
+        internal var checkedProgressBytes = 0L
+
+        /** Stalled while it was a neighbor. Checked again when the page is selected. */
+        internal var timeoutPending = false
+
+        /** The path this holder shows. */
+        internal var boundPath: Path? = null
+
+        internal fun cancelLoadTimeout() {
+            loadTimeout?.let { binding.root.removeCallbacks(it) }
+            loadTimeout = null
+        }
     }
 
     companion object {
@@ -359,6 +687,19 @@ internal class ImageViewerAdapter(
 
         /** Far longer than the base layer of a 100 MP JPEG takes on a slow phone. */
         private const val LARGE_IMAGE_DECODE_TIMEOUT_MILLIS = 30_000L
+
+        /** A request that keeps being cancelled ends in the error page instead of a spinner. */
+        private const val MAX_CANCEL_RESTARTS = 3
+
+        /**
+         * A page that has been loading for this long shows the error page with a retry. Longer
+         * than a 200 KB JPEG takes over a slow WLAN, and shorter than the NFS RPC timeout of 30 s
+         * that a hanging read waits for.
+         */
+        private const val LOAD_TIMEOUT_MILLIS = 15_000L
     }
 
 }
+
+/** How far the load of a page is. Only [LOADING] can turn into the timeout error page. */
+internal enum class LoadPhase { LOADING, PREVIEW, LOADED, FAILED }

@@ -617,6 +617,7 @@
     <string name="image_viewer_title">Bildbetrachter</string>
     <string name="image_viewer_subtitle_format">%1$,d/%2$,d</string>
     <string name="image_viewer_error">Das Bild kann nicht angezeigt werden</string>
+    <string name="image_viewer_error_retry">Zum erneuten Versuch tippen</string>
     <string name="save_as_title">Speichern als</string>
     <string name="save_as_error">Fehler beim Speichern der Datei</string>
     <string name="save_as_success_format">\"%1$s\" wurde als \"%2$s\" gespeichert</string>
@@ -704,6 +705,12 @@
     <string name="settings_restore_tabs_title">Offene Tabs wiederherstellen</string>
     <string name="settings_restore_tabs_summary">Aus speichert keine Tabs und löscht die gespeicherten</string>
     <string name="settings_transfer_title">Einstellungsdatei</string>
+    <string name="settings_debug_log_title">Debug-Protokoll</string>
+    <string name="settings_debug_log_summary">Schreibt für jeden Bildladevorgang im Viewer eine Zeile in eine Protokolldatei im App-Speicher: Ladezeiten, Quellentyp und Fehler. Keine Pfade, Hosts oder Freigabenamen.</string>
+    <string name="settings_debug_log_share_title">Protokoll teilen</string>
+    <string name="settings_debug_log_clear_title">Protokoll löschen</string>
+    <string name="settings_debug_log_empty">Das Debug-Protokoll ist leer</string>
+    <string name="settings_debug_log_cleared">Debug-Protokoll gelöscht</string>
     <string name="settings_export_title">Exportieren</string>
     <string name="settings_export_summary">Schreibt Einstellungen, Server, Tabs und Ordneransicht in eine Datei</string>
     <string name="settings_export_password_warning">Diese Datei enthält die Server-Passwörter, das Passwort des eigenen FTP-Servers, private SFTP-Schlüssel samt Passphrase und WebDAV-Zugangstoken im Klartext. Wer die Datei hat, kann sie lesen.</string>
