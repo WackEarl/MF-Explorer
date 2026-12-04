@@ -74,12 +74,12 @@ class ViewerHolderChurnTest {
 
     private fun env(readImageInfo: (suspend (Path) -> ImageInfo)? = null): Env {
         val gate = NeighborPreloadGate(pages[0])
-        val window = ViewerPageWindow().apply {
+        val window = ViewerSwipeWindow().apply {
             setPages(pages)
             onPageSelected(0)
         }
         val reads = CopyOnWriteArrayList<Path>()
-        val adapter = ImageViewerAdapter(activity, {}, gate, pageWindow = window) { path ->
+        val adapter = ImageViewerAdapter(activity, {}, gate, swipeWindow = window) { path ->
             reads.add(path)
             readImageInfo?.invoke(path) ?: imageInfo
         }.apply { replace(pages) }
@@ -108,6 +108,57 @@ class ViewerHolderChurnTest {
         return Env(adapter, pager, reads)
     }
 
+    /**
+     * Regression for 2.1.16-rc3, hang: swiping over 10 pages while every image info read is slow.
+     * The page the user stops on must finish, loads per position must stay low, and the file
+     * list's thumbnails, which do not use the viewer turn or the swipe window, must keep loading.
+     */
+    @Test(timeout = 120_000)
+    fun swipingOverTenPagesWithSlowReadsFinishesTheCurrentPageAndKeepsThumbnailsLoading() {
+        val env = env { _ ->
+            Thread.sleep(40)
+            imageInfo
+        }
+        val thumbnails = AtomicInteger()
+        val thumbnailThread = Thread {
+            repeat(12) {
+                Thread.sleep(30)
+                thumbnails.incrementAndGet()
+            }
+        }.apply { isDaemon = true; start() }
+        val holdersBefore = holdersCreated()
+        for (p in 1..10) {
+            env.pager.beginFakeDrag()
+            repeat(14) {
+                env.pager.fakeDragBy(-30f)
+                idle(16)
+                for (ahead in 1..4) {
+                    val position = env.pager.currentItem + ahead
+                    if (position <= pages.lastIndex && !isAttached(env, position)) {
+                        prefetch(env, position)
+                    }
+                }
+            }
+            env.pager.endFakeDrag()
+            repeat(30) { idle(16) }
+        }
+        val current = env.pager.currentItem
+        val deadline = System.currentTimeMillis() + 5_000
+        while (env.reads.none { it === pages[current] } && System.currentTimeMillis() < deadline) {
+            idle(16)
+            Thread.sleep(10)
+        }
+        thumbnailThread.join(5_000)
+
+        val perPosition = pages.indices.associateWith { position -> env.reads.count { it === pages[position] } }
+        val holders = holdersCreated() - holdersBefore
+        assertTrue("current page $current was read", env.reads.any { it === pages[current] })
+        assertTrue("thumbnails while swiping: ${thumbnails.get()}", thumbnails.get() >= 10)
+        assertTrue("loads per position $perPosition", perPosition.values.max() <= 4)
+        assertTrue("holders created $holders", holders <= 8)
+        assertTrue("bound holders ${boundHolders(env.adapter).size}", boundHolders(env.adapter).size <= 8)
+    }
+
     private fun staticCounter(owner: Class<*>, name: String): AtomicInteger =
         owner.getDeclaredField(name).apply { isAccessible = true }.get(null) as AtomicInteger
 
@@ -115,7 +166,7 @@ class ViewerHolderChurnTest {
         staticCounter(ImageViewerAdapter.ViewHolder::class.java, "nextHolderId").get()
 
     private fun loadsStarted(): Int =
-        staticCounter(ViewerPageWindow.Load::class.java, "nextId").get()
+        staticCounter(ViewerLoadIds::class.java, "nextId").get()
 
     /**
      * What RecyclerView's GapWorker does for a position that is not attached: get a holder for it,

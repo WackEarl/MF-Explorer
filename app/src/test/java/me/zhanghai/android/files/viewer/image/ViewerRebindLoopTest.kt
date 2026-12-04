@@ -69,13 +69,13 @@ class ViewerRebindLoopTest {
     @Test(timeout = 20_000)
     fun repeatedBindsOfTheSamePageKeepTheRunningLoad() {
         val gate = NeighborPreloadGate(pages[2]).apply { onPageLoaded(pages[2]) }
-        val window = ViewerPageWindow().apply {
+        val window = ViewerSwipeWindow().apply {
             setPages(pages)
             onPageSelected(2)
         }
         val reads = CopyOnWriteArrayList<Path>()
         val release = CompletableDeferred<Unit>()
-        val adapter = ImageViewerAdapter(activity, {}, gate, pageWindow = window) { path ->
+        val adapter = ImageViewerAdapter(activity, {}, gate, swipeWindow = window) { path ->
             reads.add(path)
             release.await()
             imageInfo
@@ -83,7 +83,7 @@ class ViewerRebindLoopTest {
         val holder = holderFor(adapter)
         adapter.onBindViewHolder(holder, 2)
         idle()
-        val load = holder.load!!
+        val load = holder.read!!
         assertEquals(1, count(reads, pages[2]))
 
         repeat(20) {
@@ -93,7 +93,7 @@ class ViewerRebindLoopTest {
             idle()
         }
 
-        assertSame("no new load", load, holder.load)
+        assertSame("no new load", load, holder.read)
         assertFalse("the running load is not cancelled", load.isCancelled)
         assertTrue(holder.loadJob.isActive)
         assertEquals("one load start", 1, count(reads, pages[2]))
@@ -104,19 +104,19 @@ class ViewerRebindLoopTest {
     @Test(timeout = 20_000)
     fun aDataSetChangeDoesNotRestartTheLoadsOfTheShownPages() {
         val gate = NeighborPreloadGate(pages[2]).apply { onPageLoaded(pages[2]) }
-        val window = ViewerPageWindow().apply {
+        val window = ViewerSwipeWindow().apply {
             setPages(pages)
             onPageSelected(2)
         }
         val reads = CopyOnWriteArrayList<Path>()
         val release = CompletableDeferred<Unit>()
-        val adapter = ImageViewerAdapter(activity, {}, gate, pageWindow = window) { path ->
+        val adapter = ImageViewerAdapter(activity, {}, gate, swipeWindow = window) { path ->
             reads.add(path)
             release.await()
             imageInfo
         }.apply { replace(pages) }
         val pager = pagerFor(adapter, 2)
-        val loadsBefore = boundHolders(adapter).associateWith { it.load }
+        val loadsBefore = boundHolders(adapter).associateWith { it.read }
         val readsBefore = reads.size
         assertTrue(loadsBefore.isNotEmpty())
 
@@ -126,7 +126,7 @@ class ViewerRebindLoopTest {
         }
 
         for ((holder, load) in loadsBefore) {
-            assertSame("holder ${holder.boundPath} keeps its load", load, holder.load)
+            assertSame("holder ${holder.boundPath} keeps its load", load, holder.read)
             assertFalse(load!!.isCancelled)
         }
         assertEquals("no new load starts", readsBefore, reads.size)
@@ -142,13 +142,13 @@ class ViewerRebindLoopTest {
     @Test(timeout = 20_000)
     fun aStaleCancelledBindDoesNotRestartTheRunningLoadOnPageSelection() {
         val gate = NeighborPreloadGate(pages[4])
-        val window = ViewerPageWindow().apply {
+        val window = ViewerSwipeWindow().apply {
             setPages(pages)
             onPageSelected(4)
         }
         val reads = CopyOnWriteArrayList<Path>()
         val release = CompletableDeferred<Unit>()
-        val adapter = ImageViewerAdapter(activity, {}, gate, pageWindow = window) { path ->
+        val adapter = ImageViewerAdapter(activity, {}, gate, swipeWindow = window) { path ->
             reads.add(path)
             release.await()
             imageInfo
@@ -156,7 +156,7 @@ class ViewerRebindLoopTest {
         val holder = holderFor(adapter)
         // Bound outside the window: cancelled at once.
         adapter.onBindViewHolder(holder, 1)
-        val cancelled = holder.load!!
+        val cancelled = holder.read!!
         assertTrue(cancelled.isCancelled)
 
         // Page 2 is selected, page 1 is its neighbor and loads again.
@@ -165,7 +165,7 @@ class ViewerRebindLoopTest {
         window.onPageSelected(2)
         adapter.onPageSelected(2)
         idle()
-        val running = holder.load!!
+        val running = holder.read!!
         assertFalse(running.isCancelled)
         assertEquals(1, count(reads, pages[1]))
 
@@ -180,7 +180,7 @@ class ViewerRebindLoopTest {
             idle()
         }
 
-        assertSame("the running load stays", running, holder.load)
+        assertSame("the running load stays", running, holder.read)
         assertFalse(running.isCancelled)
         assertEquals(1, count(reads, pages[1]))
         release.complete(Unit)
@@ -190,13 +190,13 @@ class ViewerRebindLoopTest {
     @Test(timeout = 20_000)
     fun theCurrentPageIsNotCancelledWhileItStaysSelected() {
         val gate = NeighborPreloadGate(pages[3]).apply { onPageLoaded(pages[3]) }
-        val window = ViewerPageWindow().apply {
+        val window = ViewerSwipeWindow().apply {
             setPages(pages)
             onPageSelected(3)
         }
         val reads = CopyOnWriteArrayList<Path>()
         val release = CompletableDeferred<Unit>()
-        val adapter = ImageViewerAdapter(activity, {}, gate, pageWindow = window) { path ->
+        val adapter = ImageViewerAdapter(activity, {}, gate, swipeWindow = window) { path ->
             reads.add(path)
             release.await()
             imageInfo
@@ -204,7 +204,7 @@ class ViewerRebindLoopTest {
         val holder = holderFor(adapter)
         adapter.onBindViewHolder(holder, 3)
         idle()
-        val load = holder.load!!
+        val load = holder.read!!
 
         repeat(10) {
             // ViewPager2 reports the selected page again, and rebinds the holder.
@@ -214,7 +214,7 @@ class ViewerRebindLoopTest {
             idle()
         }
 
-        assertSame(load, holder.load)
+        assertSame(load, holder.read)
         assertFalse("the current page keeps loading", load.isCancelled)
         assertTrue(holder.loadJob.isActive)
         assertEquals(1, count(reads, pages[3]))
@@ -225,12 +225,12 @@ class ViewerRebindLoopTest {
     @Test(timeout = 60_000)
     fun rapidSwipingOverNPagesStartsNoMoreThanNPlusTwoLoads() {
         val gate = NeighborPreloadGate(pages[0])
-        val window = ViewerPageWindow().apply {
+        val window = ViewerSwipeWindow().apply {
             setPages(pages)
             onPageSelected(0)
         }
         val reads = CopyOnWriteArrayList<Path>()
-        val adapter = ImageViewerAdapter(activity, {}, gate, pageWindow = window) { path ->
+        val adapter = ImageViewerAdapter(activity, {}, gate, swipeWindow = window) { path ->
             reads.add(path)
             imageInfo
         }.apply { replace(pages) }

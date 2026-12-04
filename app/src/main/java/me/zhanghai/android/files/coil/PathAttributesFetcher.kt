@@ -54,11 +54,10 @@ import me.zhanghai.android.files.util.setDataSource
 import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.files.util.withMediaMetadataRetriever
 import me.zhanghai.android.files.viewer.image.VIEWER_IMAGE_PARAMETER
-import me.zhanghai.android.files.viewer.image.VIEWER_LOAD_PARAMETER
 import me.zhanghai.android.files.viewer.image.VIEWER_TIMING_PARAMETER
 import me.zhanghai.android.files.viewer.image.ViewerLoadTiming
-import me.zhanghai.android.files.viewer.image.ViewerPageWindow
 import me.zhanghai.android.files.viewer.image.ViewerReadPriority
+import me.zhanghai.android.files.viewer.image.ViewerSwipeWindow
 import okio.BufferedSource
 import okio.buffer
 import okio.source
@@ -125,11 +124,6 @@ class PathAttributesFetcher(
         } else {
             null
         }
-        val viewerLoad = if (isViewerImage) {
-            options.parameters.value<ViewerPageWindow.Load>(VIEWER_LOAD_PARAMETER)
-        } else {
-            null
-        }
         if (thumbnailSize != null) {
             val (width, height) = thumbnailSize
             if (path.isDocumentPath && attributes.documentSupportsThumbnail) {
@@ -176,21 +170,22 @@ class PathAttributesFetcher(
                 }
             }
             mimeType.isImage || mimeType == MimeType.GENERIC -> {
-                viewerLoad?.checkCancelled()
                 val inputStream = when {
                     isThumbnail -> NfsThumbnailReads.newInputStream(path, *openOptions)
                     isViewerImage && path.isRemotePathSafe ->
                         // One viewer read of a remote file at a time, the selected image first.
-                        ViewerReadPriority.shared.openSuspending(path, viewerTiming, viewerLoad) {
+                        ViewerReadPriority.shared.openSuspending(path, viewerTiming) {
                             path.newInputStream(*openOptions)
+                        }.let {
+                            ViewerSwipeWindow.shared.cancellable(it, ViewerSwipeWindow.shared.readFor(path))
                         }
                     viewerTiming != null ->
                         ViewerReadPriority.TimedInputStream(
                             path.newInputStream(*openOptions), viewerTiming
-                        ).let { viewerLoad?.cancellable(it) ?: it }
-                    else -> path.newInputStream(*openOptions).let {
-                        if (isViewerImage) viewerLoad?.cancellable(it) ?: it else it
-                    }
+                        ).let {
+                            ViewerSwipeWindow.shared.cancellable(it, ViewerSwipeWindow.shared.readFor(path))
+                        }
+                    else -> path.newInputStream(*openOptions)
                 }
                 return imageResult(
                     inputStream.source().buffer(), mimeType, thumbnailSize, options,

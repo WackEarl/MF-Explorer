@@ -52,20 +52,13 @@ internal class PathImageRegionDecoder(
     @Volatile
     var isCurrent: () -> Boolean = { true }
 
-    /** The window load of the bind. Its stream stops once the load is cancelled. */
-    @Volatile
-    var load: ViewerPageWindow.Load? = null
-
     private val openStream: (Path) -> InputStream = open ?: { path ->
         // A remote file is read in a turn of the viewer, the selected image first.
         if (path.isRemotePathSafe) {
-            ViewerReadPriority.shared.openBlocking(path, timing, load = load, isCurrent = isCurrent) {
-                path.newInputStream()
-            }
+            ViewerReadPriority.shared.openBlocking(path, timing, isCurrent) { path.newInputStream() }
         } else {
-            val inputStream = path.newInputStream()
-            load?.cancellable(inputStream) ?: inputStream
-        }
+            path.newInputStream()
+        }.let { ViewerSwipeWindow.shared.cancellable(it, ViewerSwipeWindow.shared.readFor(path)) }
     }
 
     /** Timing of the viewer load, if the debug log is on when the page starts loading. */
@@ -83,7 +76,7 @@ internal class PathImageRegionDecoder(
     private var fileBytes: ByteArray? = null
 
     private fun checkCurrent() {
-        if (recycled || !isCurrent() || load?.isCancelled == true) {
+        if (recycled || !isCurrent()) {
             throw StaleDecoderException(null)
         }
     }

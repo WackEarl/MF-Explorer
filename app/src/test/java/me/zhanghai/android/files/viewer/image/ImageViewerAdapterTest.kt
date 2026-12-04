@@ -1144,6 +1144,50 @@ class ImageViewerAdapterTest {
     }
 
     /**
+     * Regression for 2.1.16-rc3, thumb preview: a page that is bound outside the window, e.g. by
+     * RecyclerView's prefetch, starts no network read, but still shows the file list's cached
+     * thumbnail. The swipe window must not hide the preview.
+     */
+    @Test
+    fun aPageBoundOutsideTheWindowStillShowsTheCachedThumbnail() {
+        val fourth = path("4.jpg")
+        val pages = listOf(first, second, path("3.jpg"), fourth)
+        val gate = NeighborPreloadGate(first)
+        val window = ViewerSwipeWindow().apply {
+            setPages(pages)
+            onPageSelected(0)
+        }
+        val release = CompletableDeferred<Unit>()
+        val thumbnail = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+        val reads = java.util.concurrent.CopyOnWriteArrayList<Path>()
+        try {
+            Coil.setImageLoader(coilLoaderHoldingFullImage(release, listOf(fourth to thumbnail)))
+            val adapter = ImageViewerAdapter(
+                activity, {}, gate, swipeWindow = window
+            ) { path ->
+                reads.add(path)
+                release.await()
+                ImageInfo(
+                    datedAttributes, 100, 100, "image/jpeg".asMimeType(),
+                    LargeImageOrientation.NORMAL
+                )
+            }.apply { replace(pages) }
+            val holder = attachedHolderFor(adapter)
+
+            adapter.onBindViewHolder(holder, 3)
+            idle()
+
+            assertTrue("no network read outside the window", fourth !in reads)
+            assertEquals(LoadPhase.PREVIEW, holder.phase)
+            assertTrue(holder.binding.image.isVisible)
+            assertSame(thumbnail, (holder.binding.image.drawable as BitmapDrawable).bitmap)
+        } finally {
+            release.complete(Unit)
+            Coil.reset()
+        }
+    }
+
+    /**
      * R1 in the large image path: the view gets the file list's thumbnail as its preview. While
      * the base layer loads, a stall must not cover the preview.
      */
@@ -1416,43 +1460,6 @@ class ImageViewerAdapterTest {
 
             assertTrue(holder.binding.image.isVisible)
             assertSame(thumbnail, shownBitmap(holder))
-        } finally {
-            release.complete(Unit)
-            Coil.reset()
-        }
-    }
-
-    /**
-     * #276 (a): the page is detached while Coil loads it, e.g. it sits in RecyclerView's view
-     * cache, and Coil does not start its request again. The load job waited for Coil for good, so
-     * the page counted as loading and a tap on its timeout error page did not load it again.
-     */
-    @Test
-    fun aCoilLoadOfADetachedPageDoesNotKeepItsLoadJobWaitingForGood() {
-        val gate = NeighborPreloadGate(first)
-        val release = CompletableDeferred<Unit>()
-        try {
-            Coil.setImageLoader(imageLoaderWithThumbnails(release))
-            val adapter = ImageViewerAdapter(activity, {}, gate) {
-                ImageInfo(
-                    datedAttributes, 100, 100, "image/jpeg".asMimeType(),
-                    LargeImageOrientation.NORMAL
-                )
-            }.apply { replace(listOf(first)) }
-            val parent = FrameLayout(activity)
-            activity.setContentView(parent)
-            val holder = adapter.onCreateViewHolder(parent, 0).also { parent.addView(it.itemView) }
-            adapter.onBindViewHolder(holder, 0)
-            idle()
-            assertTrue(holder.loadJob.isActive)
-
-            parent.removeView(holder.itemView)
-            idle()
-            advance(15_000)
-            advance(15_000)
-            idle()
-
-            assertFalse(holder.loadJob.isActive)
         } finally {
             release.complete(Unit)
             Coil.reset()

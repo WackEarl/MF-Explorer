@@ -22,8 +22,7 @@ import me.zhanghai.android.files.coil.PathAttributesKeyer
 internal fun ImageRequest.Builder.fullImage(
     path: Path,
     attributes: BasicFileAttributes,
-    timing: ViewerLoadTiming? = null,
-    load: ViewerPageWindow.Load? = null
+    timing: ViewerLoadTiming? = null
 ): ImageRequest.Builder =
     data(path to attributes)
         .size(Size.ORIGINAL)
@@ -35,9 +34,6 @@ internal fun ImageRequest.Builder.fullImage(
             // Also when the debug log is off: the byte count is the progress of the stall timer.
             if (timing != null) {
                 setParameter(VIEWER_TIMING_PARAMETER, timing)
-            }
-            if (load != null) {
-                setParameter(VIEWER_LOAD_PARAMETER, load)
             }
         }
 
@@ -51,6 +47,3 @@ internal const val VIEWER_IMAGE_PARAMETER = "mfx#viewer_image"
 
 /** The [ViewerLoadTiming] of the page, if the debug log is on when the page starts loading. */
 internal const val VIEWER_TIMING_PARAMETER = "mfx#viewer_timing"
-
-/** The [ViewerPageWindow.Load] of the bind, cancelled when its page leaves the window. */
-internal const val VIEWER_LOAD_PARAMETER = "mfx#viewer_load"
