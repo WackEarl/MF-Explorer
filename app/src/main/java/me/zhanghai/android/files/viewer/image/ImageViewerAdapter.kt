@@ -136,13 +136,49 @@ internal class ImageViewerAdapter(
             }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        bindPage(holder, position, reload = false)
+    }
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+        bindPage(holder, position, reload = payloads.contains(PAYLOAD_RELOAD))
+    }
+
+    /**
+     * RecyclerView binds a holder again for the page it already shows, e.g. after the data set
+     * changed. That bind keeps the load of the page: starting it again would cancel the running
+     * load, or throw away an image that is shown already. Only a reload that was asked for, e.g.
+     * of a page whose last load failed, loads the page again.
+     */
+    private fun bindPage(holder: ViewHolder, position: Int, reload: Boolean) {
         val path = getItem(position)
         val binding = holder.binding
         binding.image.setOnPhotoTapListener { view, _, _ -> listener(view) }
         binding.largeImage.setOnClickListener(listener)
         boundHolders.add(holder)
+        val samePath = holder.boundPath == path
         holder.boundPath = path
+        if (!reload && samePath && keepsItsLoad(holder, path)) {
+            return
+        }
         loadImage(holder, path)
+    }
+
+    /** The holder shows [path] and its load is running, shown, or waiting to enter the window. */
+    private fun keepsItsLoad(holder: ViewHolder, path: Path): Boolean {
+        val load = holder.load ?: return false
+        if (holder.phase == LoadPhase.LOADED) {
+            return true
+        }
+        if (holder.phase == LoadPhase.FAILED) {
+            return false
+        }
+        // The flag alone does not count: a coroutine of an earlier bind may have set it.
+        if (!load.isCancelled) {
+            return true
+        }
+        // Cancelled because the page was outside the window. It is loaded again when the page
+        // enters the window (see updateLoadsForWindow()).
+        return !pageWindow.isInWindow(path)
     }
 
     override fun onViewRecycled(holder: ViewHolder) {
@@ -196,7 +232,7 @@ internal class ImageViewerAdapter(
             preloadGate.awaitLoad(path)
             if (load.isCancelled) {
                 // Bound outside the window, e.g. prefetched. Loaded again when it enters it.
-                holder.cancelledOutsideWindow = true
+                holder.markCancelledOutsideWindow(load)
                 timing.finish(ViewerLoadTiming.Result.CANCELLED)
                 return@launch
             }
@@ -218,7 +254,7 @@ internal class ImageViewerAdapter(
             } catch (e: Exception) {
                 if (e is ViewerLoadCancelledException || load.isCancelled) {
                     // The page left the window. Loaded again when it enters it.
-                    holder.cancelledOutsideWindow = true
+                    holder.markCancelledOutsideWindow(load)
                     timing.finish(ViewerLoadTiming.Result.CANCELLED, e)
                     return@launch
                 }
@@ -779,11 +815,12 @@ internal class ImageViewerAdapter(
             val path = holder.boundPath ?: continue
             if (!pageWindow.isInWindow(path)) {
                 cancelOutsideWindow(holder)
-            } else if ((holder.cancelledOutsideWindow || holder.load?.isCancelled == true) &&
-                holder.phase != LoadPhase.LOADED
-            ) {
+            } else if (holder.load?.isCancelled == true && holder.phase != LoadPhase.LOADED) {
                 holder.cancelledOutsideWindow = false
                 loadImage(holder, path)
+            } else if (holder.cancelledOutsideWindow) {
+                // Set by an earlier bind of this holder. The load of this bind is running.
+                holder.cancelledOutsideWindow = false
             }
         }
     }
@@ -844,6 +881,17 @@ internal class ImageViewerAdapter(
 
         /** The load was cancelled because the page is outside the window. Loaded again in it. */
         internal var cancelledOutsideWindow = false
+
+        /**
+         * Marks the holder if [load] is still the load of its bind. A coroutine of an earlier bind
+         * ends after the holder was bound again, and must not mark the new load as cancelled: the
+         * next page selection would start the running load again.
+         */
+        internal fun markCancelledOutsideWindow(load: ViewerPageWindow.Load) {
+            if (this.load === load) {
+                cancelledOutsideWindow = true
+            }
+        }
 
         /**
          * The file list's thumbnail shown from the bind on, before the image info is read. Its key
