@@ -59,8 +59,6 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
     private lateinit var neighborPreloadGate: NeighborPreloadGate
 
-    private val pageWindow = ViewerPageWindow()
-
     private val deletingPaths = mutableSetOf<Path>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,12 +107,11 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         systemUiHelper.show()
         neighborPreloadGate = NeighborPreloadGate(paths.getOrNull(args.position))
         ViewerReadPriority.shared.onPageSelected(paths.getOrNull(args.position))
+        ViewerSwipeWindow.shared.setPages(paths)
+        ViewerSwipeWindow.shared.onPageSelected(args.position)
         adapter = ImageViewerAdapter(
-            viewLifecycleOwner, { systemUiHelper.toggle() }, neighborPreloadGate,
-            pageWindow = pageWindow
+            viewLifecycleOwner, { systemUiHelper.toggle() }, neighborPreloadGate
         ).apply { replace(paths) }
-        pageWindow.setPages(paths)
-        pageWindow.onPageSelected(args.position)
         binding.viewPager.apply {
             // Holders can be prepared ahead; the gate suspends their loads until the current
             // image has loaded. This also covers RecyclerView's own prefetch.
@@ -127,6 +124,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
                 override fun onPageSelected(position: Int) {
                     neighborPreloadGate.onPageSelected(paths.getOrNull(position))
                     ViewerReadPriority.shared.onPageSelected(paths.getOrNull(position))
+                    this@ImageViewerFragment.adapter.onPageSelected(position)
                     this@ImageViewerFragment.adapter.reloadIfFailed(position)
                     // ViewPager2 selects the page from a scroll callback of its RecyclerView,
                     // which may run inside a layout pass. Changing the title or subtitle there

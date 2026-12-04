@@ -76,11 +76,11 @@ class ViewerSwipeCancelTest {
     @Test(timeout = 20_000)
     fun swipingOnCancelsTheLoadOfThePageThatLeftTheWindow() {
         val gate = NeighborPreloadGate(pages[2])
-        val window = ViewerPageWindow()
+        val window = ViewerSwipeWindow()
         val reads = CopyOnWriteArrayList<Path>()
         val release = CompletableDeferred<Unit>()
         val adapter = ImageViewerAdapter(
-            activity, {}, gate, pageWindow = window
+            activity, {}, gate, swipeWindow = window
         ) { path ->
             reads.add(path)
             release.await()
@@ -101,10 +101,10 @@ class ViewerSwipeCancelTest {
         adapter.reloadIfFailed(3)
         idle()
 
-        assertTrue("page 1 must be cancelled", holders[1].load!!.isCancelled)
-        assertFalse("page 2 is the previous page now", holders[2].load!!.isCancelled)
-        assertFalse("page 3 is selected", holders[3].load!!.isCancelled)
-        assertFalse("page 4 is the next page", holders[4].load!!.isCancelled)
+        assertTrue("page 1 must be cancelled", holders[1].read!!.isCancelled)
+        assertFalse("page 2 is the previous page now", holders[2].read!!.isCancelled)
+        assertFalse("page 3 is selected", holders[3].read!!.isCancelled)
+        assertFalse("page 4 is the next page", holders[4].read!!.isCancelled)
         assertFalse(holders[1].loadJob.isActive)
         assertTrue(holders[2].loadJob.isActive)
         release.complete(Unit)
@@ -114,13 +114,13 @@ class ViewerSwipeCancelTest {
     @Test(timeout = 20_000)
     fun aPageBoundOutsideTheWindowDoesNotStartLoading() {
         val gate = NeighborPreloadGate(pages[0])
-        val window = ViewerPageWindow().apply {
+        val window = ViewerSwipeWindow().apply {
             setPages(pages)
             onPageSelected(0)
         }
         val reads = CopyOnWriteArrayList<Path>()
         val adapter = ImageViewerAdapter(
-            activity, {}, gate, pageWindow = window
+            activity, {}, gate, swipeWindow = window
         ) { path ->
             reads.add(path)
             imageInfo
@@ -134,20 +134,20 @@ class ViewerSwipeCancelTest {
         idle()
 
         assertFalse(pages[3] in reads)
-        assertTrue(far.load!!.isCancelled)
+        assertTrue(far.read!!.isCancelled)
     }
 
     /** A page that was cancelled outside the window loads again when it enters the window. */
     @Test(timeout = 20_000)
     fun aCancelledPageLoadsAgainWhenItEntersTheWindow() {
         val gate = NeighborPreloadGate(pages[3])
-        val window = ViewerPageWindow().apply {
+        val window = ViewerSwipeWindow().apply {
             setPages(pages)
             onPageSelected(3)
         }
         val reads = CopyOnWriteArrayList<Path>()
         val adapter = ImageViewerAdapter(
-            activity, {}, gate, pageWindow = window
+            activity, {}, gate, swipeWindow = window
         ) { path ->
             reads.add(path)
             imageInfo
@@ -156,7 +156,7 @@ class ViewerSwipeCancelTest {
         val holder = holderFor(adapter)
         adapter.onBindViewHolder(holder, 1)
         idle()
-        assertTrue(holder.load!!.isCancelled)
+        assertTrue(holder.read!!.isCancelled)
 
         // Swiped back to page 2, which is loaded: page 1 is its neighbor now.
         gate.onPageSelected(pages[2])

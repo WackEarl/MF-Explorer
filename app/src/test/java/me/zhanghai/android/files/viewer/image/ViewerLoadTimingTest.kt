@@ -182,17 +182,16 @@ class ViewerLoadTimingTest {
     /** Two window loads get different running numbers, and the lines show those numbers. */
     @Test
     fun loadIdsDifferBetweenLoads() {
-        val window = ViewerPageWindow()
-        val first = window.newLoad(path("first.jpg"))
-        val second = window.newLoad(path("second.jpg"))
-        assertNotEquals(first.id, second.id)
+        val first = ViewerLoadIds.next()
+        val second = ViewerLoadIds.next()
+        assertNotEquals(first, second)
 
-        val firstLine = lineFor(loadId = first.id, holderId = 1)
-        val secondLine = lineFor(loadId = second.id, holderId = 2)
-        assertTrue(firstLine, " load=${first.id} " in firstLine)
-        assertTrue(secondLine, " load=${second.id} " in secondLine)
-        assertFalse(firstLine.contains(" load=${second.id} "))
-        assertFalse(secondLine.contains(" load=${first.id} "))
+        val firstLine = lineFor(loadId = first, holderId = 1)
+        val secondLine = lineFor(loadId = second, holderId = 2)
+        assertTrue(firstLine, " load=$first " in firstLine)
+        assertTrue(secondLine, " load=$second " in secondLine)
+        assertFalse(firstLine.contains(" load=$second "))
+        assertFalse(secondLine.contains(" load=$first "))
         assertTrue(firstLine, " holder=1 " in firstLine)
         assertTrue(secondLine, " holder=2 " in secondLine)
         assertNotEquals(firstLine, secondLine)

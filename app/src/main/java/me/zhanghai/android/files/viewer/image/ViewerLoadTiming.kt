@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * The line names the file only by a hash of its file name and its extension, and the source only
  * by its type, so no path, host or share name ends up in the log. It also has a running number of
- * the window load, a number of the view holder, and the adapter position when it is known.
+ * the load, a number of the view holder, and the adapter position when it is known.
  */
 internal class ViewerLoadTiming(
     private val fileName: () -> String?,
