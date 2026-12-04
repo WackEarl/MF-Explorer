@@ -1,0 +1,72 @@
+/*
+ * Copyright (c) 2026 Hai Zhang <dreaming.in.code.zh@gmail.com>
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.debuglog
+
+import android.util.Log
+import me.zhanghai.android.files.app.application
+import me.zhanghai.android.files.settings.Settings
+import me.zhanghai.android.files.util.valueCompat
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * The optional debug log of the image viewer, for finding slow or hanging image loads on a
+ * device without adb. Off unless the setting is on. Lines go to a rotating file in the app's
+ * private storage and, with the same tag, to logcat.
+ *
+ * Lines never contain a path, host or share name, only a hash of the file name and the type of
+ * the source. See [me.zhanghai.android.files.viewer.image.ViewerLoadTiming].
+ */
+internal object DebugLog {
+    const val TAG = "MfxViewerTiming"
+
+    private const val DIRECTORY = "logs"
+    private const val FILE_NAME = "viewer-debug.log"
+
+    private val writer = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "DebugLog").apply { isDaemon = true }
+    }
+
+    @Volatile
+    private var logFile: RotatingLogFile? = null
+
+    val isEnabled: Boolean
+        get() = try {
+            Settings.DEBUG_LOG.valueCompat
+        } catch (t: Throwable) {
+            // E.g. in unit tests without the application.
+            false
+        }
+
+    fun logFile(): RotatingLogFile = logFile ?: synchronized(this) {
+        logFile ?: RotatingLogFile(File(File(application.filesDir, DIRECTORY), FILE_NAME))
+            .also { logFile = it }
+    }
+
+    /** Writes [line] if the debug log is on. Returns at once; writing happens on its own thread. */
+    fun write(line: String) = write(line, isEnabled, ::logFile)
+
+    internal fun write(line: String, enabled: Boolean, logFile: () -> RotatingLogFile) {
+        if (!enabled) {
+            return
+        }
+        Log.i(TAG, line)
+        writer.execute { writeNow(line, logFile) }
+    }
+
+    internal fun writeNow(line: String, logFile: () -> RotatingLogFile) {
+        try {
+            logFile().append(line)
+        } catch (e: Exception) {
+            Log.w(TAG, "Cannot write the debug log", e)
+        }
+    }
+
+    /** Waits until the lines written so far are in the file, e.g. before sharing it. */
+    fun flush() {
+        writer.submit {}.get()
+    }
+}

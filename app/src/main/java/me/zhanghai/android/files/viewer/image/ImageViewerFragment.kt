@@ -106,6 +106,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         // This will set up window flags.
         systemUiHelper.show()
         neighborPreloadGate = NeighborPreloadGate(paths.getOrNull(args.position))
+        ViewerReadPriority.shared.onPageSelected(paths.getOrNull(args.position))
         adapter = ImageViewerAdapter(
             viewLifecycleOwner, { systemUiHelper.toggle() }, neighborPreloadGate
         ).apply { replace(paths) }
@@ -120,8 +121,13 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
                     neighborPreloadGate.onPageSelected(paths.getOrNull(position))
+                    ViewerReadPriority.shared.onPageSelected(paths.getOrNull(position))
                     this@ImageViewerFragment.adapter.reloadIfFailed(position)
-                    updateTitle()
+                    // ViewPager2 selects the page from a scroll callback of its RecyclerView,
+                    // which may run inside a layout pass. Changing the title or subtitle there
+                    // makes the toolbar's TextViews call requestLayout() during layout, which
+                    // logs "requestLayout() improperly called". Post it to the next frame.
+                    binding.toolbar.post { if (view != null && paths.isNotEmpty()) updateTitle() }
                 }
             })
         }
@@ -138,6 +144,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
         // The pager may have restored another page than the one it was opened with.
         neighborPreloadGate.onPageSelected(currentPath)
+        ViewerReadPriority.shared.onPageSelected(currentPath)
         updateTitle()
     }
 
@@ -204,6 +211,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         }
         // Another image now sits at the current position without a page change.
         neighborPreloadGate.onPageSelected(currentPath)
+        ViewerReadPriority.shared.onPageSelected(currentPath)
         updateTitle()
         // Work around blank screen due to ViewPager2.PageTransformer not being called (and thus the
         // next item keeps its 0 alpha) when we have offscreenPageLimit = 1.

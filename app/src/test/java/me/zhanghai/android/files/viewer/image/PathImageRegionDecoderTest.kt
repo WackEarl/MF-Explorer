@@ -95,4 +95,81 @@ class PathImageRegionDecoderTest {
         assertSame(failure, error)
         assertFalse(decoder.isReady)
     }
+
+    @Test
+    fun fallsBackToAFullDecodeWhenTheRegionDecoderCannotOpenTheFile() {
+        val decoder = PathImageRegionDecoder(path, regionDecoderFactory = { null }, open = { ByteArrayInputStream(jpeg) })
+
+        val size = decoder.init(context, uri)
+
+        assertEquals(320, size.x)
+        assertEquals(240, size.y)
+        assertTrue(decoder.isReady)
+        val tile = decoder.decodeRegion(Rect(160, 0, 320, 120), 2)
+        assertEquals(80, tile.width)
+        assertEquals(60, tile.height)
+        val pixel = tile.getPixel(40, 30)
+        assertTrue(Color.green(pixel) > 200 && Color.red(pixel) < 60 && Color.blue(pixel) < 60)
+    }
+
+    @Test
+    fun aRecycledFallbackDecoderIsNotReadyAndRefusesTiles() {
+        val decoder = PathImageRegionDecoder(path, regionDecoderFactory = { null }, open = { ByteArrayInputStream(jpeg) })
+        decoder.init(context, uri)
+
+        decoder.recycle()
+
+        assertFalse(decoder.isReady)
+        val error = runCatching { decoder.decodeRegion(Rect(0, 0, 10, 10), 1) }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+    }
+
+    @Test
+    fun aTileThatFailsIsCroppedFromASampledFullDecode() {
+        val decoder = PathImageRegionDecoder(
+            path,
+            decodeTile = { _, _, _ -> throw RuntimeException("tile failed") },
+            open = { ByteArrayInputStream(jpeg) }
+        )
+        decoder.init(context, uri)
+
+        val tile = decoder.decodeRegion(Rect(160, 0, 320, 120), 2)
+
+        assertEquals(80, tile.width)
+        assertEquals(60, tile.height)
+        val pixel = tile.getPixel(40, 30)
+        assertTrue(Color.green(pixel) > 200 && Color.red(pixel) < 60 && Color.blue(pixel) < 60)
+    }
+
+    /** R6: the fallback of a failed tile uses the bytes read in init, not a second read. */
+    @Test
+    fun aTileFailureIsCroppedFromTheBytesReadInInitWithoutReadingAgain() {
+        var opens = 0
+        val decoder = PathImageRegionDecoder(
+            path,
+            decodeTile = { _, _, _ -> throw RuntimeException("tile failed") },
+            open = {
+                opens++
+                if (opens == 1) ByteArrayInputStream(jpeg) else throw IOException("share offline")
+            }
+        )
+        decoder.init(context, uri)
+
+        val tile = decoder.decodeRegion(Rect(0, 0, 10, 10), 1)
+
+        assertEquals(10, tile.width)
+        assertEquals(10, tile.height)
+        assertEquals(1, opens)
+    }
+
+    @Test
+    fun aFailedRegionDecoderDoesNotHideAnOpenError() {
+        val failure = IOException("share offline")
+        val decoder = PathImageRegionDecoder(path, regionDecoderFactory = { null }, open = { throw failure })
+
+        val error = runCatching { decoder.init(context, uri) }.exceptionOrNull()
+
+        assertSame(failure, error)
+        assertFalse(decoder.isReady)
+    }
 }

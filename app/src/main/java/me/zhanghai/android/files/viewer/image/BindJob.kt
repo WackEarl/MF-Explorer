@@ -21,6 +21,9 @@ internal class BindJob {
         return scope.launch(block = block).also { job = it }
     }
 
+    val isActive: Boolean
+        get() = job?.isActive == true
+
     fun cancel() {
         job?.cancel()
         job = null
