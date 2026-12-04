@@ -68,6 +68,32 @@ class ViewerLoadTimingTest {
         assertTrue(lines.isEmpty())
     }
 
+    /**
+     * A load that starts as a neighbor must log page=current once that page is selected,
+     * not the preload flag from the start of the load.
+     */
+    @Test
+    fun aLineSaysCurrentWhenAPreloadBecomesTheSelectedPage() {
+        var current = false
+        val timing = ViewerLoadTiming(
+            fileName = { "a.jpg" },
+            source = { "nfs" },
+            preload = true,
+            isCurrent = { current },
+            enabled = true,
+            clock = { now },
+            wallClock = { 0L },
+            sink = { lines += it }
+        )
+        timing.markStarted()
+        current = true
+        timing.finish(ViewerLoadTiming.Result.OK)
+
+        val line = lines.single()
+        assertTrue(line, " page=current " in line)
+        assertFalse(line, " page=preload " in line)
+    }
+
     @Test
     fun aLoadIsLoggedOnceAndATimeoutIsLoggedAtOnce() {
         val timing = timing(preload = true)
