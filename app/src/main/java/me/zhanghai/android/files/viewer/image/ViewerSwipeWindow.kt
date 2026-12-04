@@ -110,8 +110,13 @@ internal class ViewerSwipeWindow {
         return read
     }
 
+    /**
+     * The read is not needed any more, e.g. its holder was recycled or bound again. It is
+     * cancelled, so streams it still has open are closed, and it is forgotten.
+     */
     fun endRead(read: Read) {
         synchronized(lock) { reads.remove(read) }
+        read.cancel()
     }
 
     fun isInWindow(path: Path): Boolean = synchronized(lock) { isInWindowLocked(path) }
@@ -140,27 +145,6 @@ internal class ViewerSwipeWindow {
             ofPath.lastOrNull()?.let { return it }
         }
         return newRead(path)
-    }
-
-    /**
-     * Forgets the pages without cancelling reads. The viewer calls this when it closes, so a later
-     * viewer, or a test, is not limited by the window of a viewer that is gone.
-     */
-    fun reset() {
-        synchronized(lock) {
-            pages = emptyList()
-            selected = -1
-            reads.clear()
-        }
-    }
-
-    fun clear() {
-        val cancelled = synchronized(lock) {
-            pages = emptyList()
-            selected = -1
-            reads.toList().also { reads.clear() }
-        }
-        cancelled.forEach { it.cancel() }
     }
 
     /** [inputStream], which fails its next read once [read] is cancelled. */

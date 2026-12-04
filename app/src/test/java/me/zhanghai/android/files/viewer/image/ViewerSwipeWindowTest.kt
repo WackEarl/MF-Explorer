@@ -90,6 +90,39 @@ class ViewerSwipeWindowTest {
         assertTrue(bind.isCancelled)
     }
 
+    /** A recycled or rebound holder ends its read: streams it still has open are closed. */
+    @Test
+    fun endingAReadClosesItsOpenStreams() {
+        val window = ViewerSwipeWindow().apply {
+            setPages(pages)
+            onPageSelected(3)
+        }
+        val read = window.newRead(pages[3])
+        val stream = CloseTrackingStream()
+        window.cancellable(stream, read)
+
+        window.endRead(read)
+
+        assertTrue(read.isCancelled)
+        assertTrue(stream.closed)
+    }
+
+    /** A read that was ended is not handed to a later Coil or decoder read of the same page. */
+    @Test
+    fun anEndedReadIsNotJoinedByALaterRead() {
+        val window = ViewerSwipeWindow().apply {
+            setPages(pages)
+            onPageSelected(3)
+        }
+        val read = window.newRead(pages[3])
+        window.endRead(read)
+
+        val later = window.readFor(pages[3])
+
+        assertTrue(later !== read)
+        assertFalse(later.isCancelled)
+    }
+
     @Test
     fun aStreamThatIsClosedNormallyIsNotClosedAgainWhenThePageLeaves() {
         val window = ViewerSwipeWindow().apply {

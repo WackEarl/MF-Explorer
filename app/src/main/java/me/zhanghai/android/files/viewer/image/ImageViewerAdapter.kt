@@ -205,6 +205,10 @@ internal class ImageViewerAdapter(
         holder.boundPath = null
 
         holder.loadJob.cancel()
+        // Cancelling the coroutine does not end a read that is blocked on the share. Closing the
+        // streams of the read does, so a recycled holder does not keep the connection busy.
+        holder.read?.let { swipeWindow.endRead(it) }
+        holder.read = null
         holder.cancelLoadTimeout()
         holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
         holder.largeImageBind = null
