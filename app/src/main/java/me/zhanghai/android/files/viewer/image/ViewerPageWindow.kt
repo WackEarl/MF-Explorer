@@ -10,6 +10,7 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The pages around the selected one whose loads may run: the selected page and its two
@@ -24,6 +25,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class ViewerPageWindow {
     /** The load of one bind of a page. Cancelled when the page leaves the window. */
     class Load internal constructor(val path: Path) {
+        /** Running number of this load, for the viewer debug log. */
+        val id: Int = nextId.getAndIncrement()
+
         private val cancelled = AtomicBoolean()
         private val listenerLock = Any()
         private val listeners = ArrayList<() -> Unit>()
@@ -75,6 +79,10 @@ internal class ViewerPageWindow {
         /** [inputStream], which stops reading once this load is cancelled. */
         fun cancellable(inputStream: InputStream): InputStream =
             CancellableInputStream(inputStream, this)
+
+        companion object {
+            private val nextId = AtomicInteger(1)
+        }
     }
 
     private val lock = Any()

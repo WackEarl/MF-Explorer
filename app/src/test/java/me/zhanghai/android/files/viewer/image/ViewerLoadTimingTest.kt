@@ -6,8 +6,11 @@
 package me.zhanghai.android.files.viewer.image
 
 import java.io.IOException
+import java.lang.reflect.Proxy
+import java8.nio.file.Path
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -125,4 +128,101 @@ class ViewerLoadTimingTest {
 
         assertFalse("previewMs" in lines.single())
     }
+
+    /**
+     * A debug line names its window load, its view holder and the adapter position, and still
+     * has no path, host or share name.
+     */
+    @Test
+    fun aLineHasLoadHolderAndPositionIdsAndNoPathOrHost() {
+        val timing = ViewerLoadTiming(
+            fileName = { "Holiday on NAS.jpg" },
+            source = { "nfs" },
+            preload = false,
+            enabled = true,
+            clock = { now },
+            wallClock = { 0L },
+            sink = { lines += it },
+            loadId = 7,
+            holderId = 3,
+            position = 12
+        )
+        timing.finish(ViewerLoadTiming.Result.CANCELLED)
+
+        val line = lines.single()
+        assertTrue(line, " load=7 " in line)
+        assertTrue(line, " holder=3 " in line)
+        assertTrue(line, " position=12 " in line)
+        for (private in listOf("192.168", "private-share", "Holiday", "nfs://", "NAS", "/")) {
+            assertFalse("$private in $line", private in line)
+        }
+    }
+
+    @Test
+    fun theLineOmitsPositionWhenItIsNotKnown() {
+        val timing = ViewerLoadTiming(
+            fileName = { "a.jpg" },
+            source = { "nfs" },
+            preload = true,
+            enabled = true,
+            clock = { now },
+            wallClock = { 0L },
+            sink = { lines += it },
+            loadId = 1,
+            holderId = 1
+        )
+        timing.finish(ViewerLoadTiming.Result.CANCELLED)
+
+        val line = lines.single()
+        assertTrue(line, " load=1 " in line)
+        assertTrue(line, " holder=1 " in line)
+        assertFalse("position=" in line)
+    }
+
+    /** Two window loads get different running numbers, and the lines show those numbers. */
+    @Test
+    fun loadIdsDifferBetweenLoads() {
+        val window = ViewerPageWindow()
+        val first = window.newLoad(path("first.jpg"))
+        val second = window.newLoad(path("second.jpg"))
+        assertNotEquals(first.id, second.id)
+
+        val firstLine = lineFor(loadId = first.id, holderId = 1)
+        val secondLine = lineFor(loadId = second.id, holderId = 2)
+        assertTrue(firstLine, " load=${first.id} " in firstLine)
+        assertTrue(secondLine, " load=${second.id} " in secondLine)
+        assertFalse(firstLine.contains(" load=${second.id} "))
+        assertFalse(secondLine.contains(" load=${first.id} "))
+        assertTrue(firstLine, " holder=1 " in firstLine)
+        assertTrue(secondLine, " holder=2 " in secondLine)
+        assertNotEquals(firstLine, secondLine)
+    }
+
+    private fun lineFor(loadId: Int, holderId: Int): String {
+        val collected = mutableListOf<String>()
+        ViewerLoadTiming(
+            fileName = { "a.jpg" },
+            source = { "nfs" },
+            preload = true,
+            enabled = true,
+            clock = { 0L },
+            wallClock = { 0L },
+            sink = { collected += it },
+            loadId = loadId,
+            holderId = holderId,
+            position = 4
+        ).finish(ViewerLoadTiming.Result.CANCELLED)
+        return collected.single()
+    }
+
+    private fun path(name: String): Path =
+        Proxy.newProxyInstance(Path::class.java.classLoader, arrayOf(Path::class.java)) {
+            proxy, method, args ->
+            when (method.name) {
+                "toString" -> name
+                "hashCode" -> name.hashCode()
+                "equals" -> proxy === args?.get(0)
+                else -> throw AssertionError("$name touched: ${method.name}")
+            }
+        } as Path
 }
