@@ -100,4 +100,29 @@ class ViewerLoadTimingTest {
         // The exception class itself is not a host.
         assertEquals("java.io.IOException", ViewerLoadTiming.sanitize("java.io.IOException"))
     }
+
+    /** B1: the debug line says when the cached thumbnail was set as the preview. */
+    @Test
+    fun theLineHasPreviewMsWhenTheCachedThumbnailWasShown() {
+        val timing = timing()
+        now = 40
+        timing.markPreviewShown()
+        now = 90
+        timing.markPreviewShown()
+        timing.markStarted()
+        now = 700
+        timing.finish(ViewerLoadTiming.Result.OK)
+
+        val line = lines.single()
+        assertTrue(line, " previewMs=40 " in line)
+    }
+
+    @Test
+    fun theLineHasNoPreviewMsWithoutACachedThumbnail() {
+        val timing = timing()
+        timing.markStarted()
+        timing.finish(ViewerLoadTiming.Result.OK)
+
+        assertFalse("previewMs" in lines.single())
+    }
 }

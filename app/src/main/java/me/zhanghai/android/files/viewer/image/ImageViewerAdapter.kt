@@ -46,10 +46,13 @@ internal class ImageViewerAdapter(
     private val preloadGate: NeighborPreloadGate,
     private val newLargeImageDecoder: (Path) -> ImageRegionDecoder = { PathImageRegionDecoder(it) },
     private val largeImageDecodeTimeoutMillis: Long = LARGE_IMAGE_DECODE_TIMEOUT_MILLIS,
+    internal val pageWindow: ViewerPageWindow = ViewerPageWindow(),
     private val readPriority: ViewerReadPriority = ViewerReadPriority.shared,
     private val loadTimeoutMillis: Long = LOAD_TIMEOUT_MILLIS,
     private val readImageInfo: suspend (Path) -> ImageInfo = {
-        withContext(Dispatchers.IO) { it.loadImageInfo() }
+        // The stream stops at its next read if the page left the window meanwhile.
+        val load = imageInfoLoads.get()
+        withContext(Dispatchers.IO) { it.loadImageInfo { stream -> load?.cancellable(stream) ?: stream } }
     }
 ) : SimpleAdapter<Path, ImageViewerAdapter.ViewHolder>() {
     override val hasStableIds: Boolean
@@ -74,11 +77,15 @@ internal class ImageViewerAdapter(
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
         this.recyclerView = recyclerView
+        readPriority.window = pageWindow
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         super.onDetachedFromRecyclerView(recyclerView)
         this.recyclerView = null
+        if (readPriority.window === pageWindow) {
+            readPriority.window = null
+        }
     }
 
     /**
@@ -144,6 +151,9 @@ internal class ImageViewerAdapter(
         boundHolders.remove(holder)
         holder.boundPath = null
 
+        holder.load?.cancel()
+        holder.load = null
+        holder.cancelledOutsideWindow = false
         holder.loadJob.cancel()
         holder.cancelLoadTimeout()
         holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
@@ -162,9 +172,11 @@ internal class ImageViewerAdapter(
         holder.cancelLoadTimeout()
         holder.phase = LoadPhase.LOADING
         holder.loadStarted = false
+        holder.cancelledOutsideWindow = false
         holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
         // A decoder of the previous image may still be reading its file. Its callbacks see that
         // this bind is not theirs any more.
+        holder.load?.cancel()
         val bind = Any()
         holder.largeImageBind = bind
         val isCurrentBind = { holder.largeImageBind === bind }
@@ -178,8 +190,16 @@ internal class ImageViewerAdapter(
         val timing = ViewerLoadTiming(path, preload = !isSelectedPage(path))
         holder.timing = timing
         showCachedThumbnail(holder, path)
+        val load = pageWindow.newLoad(path)
+        holder.load = load
         holder.loadJob.launch(lifecycleOwner.lifecycleScope) {
             preloadGate.awaitLoad(path)
+            if (load.isCancelled) {
+                // Bound outside the window, e.g. prefetched. Loaded again when it enters it.
+                holder.cancelledOutsideWindow = true
+                timing.finish(ViewerLoadTiming.Result.CANCELLED)
+                return@launch
+            }
             timing.markStarted()
             // Counted from when the load may start, so a neighbor that waits for the selected
             // image is not reported as timed out before it has started. Every page that has
@@ -191,11 +211,17 @@ internal class ImageViewerAdapter(
                 scheduleLoadTimeout(holder, path, bind, loadTimeoutMillis)
             }
             val imageInfo = try {
-                readImageInfoInTurn(path, timing).also {
+                readImageInfoInTurn(path, timing, load).also {
                     timing.imageInfo = it
                     timing.markInfoRead()
                 }
             } catch (e: Exception) {
+                if (e is ViewerLoadCancelledException || load.isCancelled) {
+                    // The page left the window. Loaded again when it enters it.
+                    holder.cancelledOutsideWindow = true
+                    timing.finish(ViewerLoadTiming.Result.CANCELLED, e)
+                    return@launch
+                }
                 if (e is CancellationException && (!isActive || !isCurrentBind())) {
                     // Recycled or bound to another image. Its views belong to the new bind.
                     timing.finish(ViewerLoadTiming.Result.CANCELLED, e)
@@ -210,7 +236,7 @@ internal class ImageViewerAdapter(
                 preloadGate.onPageLoaded(path)
                 return@launch
             }
-            loadImageWithInfo(holder, path, imageInfo, bind, isCurrentBind, timing)
+            loadImageWithInfo(holder, path, imageInfo, bind, isCurrentBind, timing, load)
         }
     }
 
@@ -234,6 +260,7 @@ internal class ImageViewerAdapter(
         binding.image.setImageBitmap(thumbnail.bitmap)
         binding.image.isVisible = true
         holder.phase = LoadPhase.PREVIEW
+        holder.timing?.markPreviewShown()
     }
 
     /**
@@ -242,17 +269,37 @@ internal class ImageViewerAdapter(
      * turn ends with this read: Coil and the large image decoder take their own turns for their
      * reads, so a page that is only decoding in memory never keeps the selected image waiting.
      */
-    private suspend fun readImageInfoInTurn(path: Path, timing: ViewerLoadTiming): ImageInfo {
+    private suspend fun readImageInfoInTurn(
+        path: Path,
+        timing: ViewerLoadTiming,
+        load: ViewerPageWindow.Load
+    ): ImageInfo {
+        load.checkCancelled()
         if (!path.isRemotePathSafe) {
-            return readImageInfo(path)
+            return withImageInfoLoad(load) { readImageInfo(path) }
         }
         val waitStart = System.nanoTime()
-        val turn = readPriority.acquire(path)
+        val turn = readPriority.acquire(path, load)
         timing.addTurnWait(System.nanoTime() - waitStart)
         return try {
-            readImageInfo(path)
+            withImageInfoLoad(load) { readImageInfo(path) }
         } finally {
             readPriority.release(turn)
+        }
+    }
+
+    /**
+     * Runs [block] with [load] as the window load of the default image info read, whose stream
+     * then stops once the page left the window. The default read captures it on this thread
+     * before it moves to the IO dispatcher.
+     */
+    private suspend fun <T> withImageInfoLoad(load: ViewerPageWindow.Load, block: suspend () -> T): T {
+        val previous = imageInfoLoads.get()
+        imageInfoLoads.set(load)
+        try {
+            return block()
+        } finally {
+            imageInfoLoads.set(previous)
         }
     }
 
@@ -262,10 +309,11 @@ internal class ImageViewerAdapter(
         imageInfo: ImageInfo,
         bind: Any,
         isCurrentBind: () -> Boolean,
-        timing: ViewerLoadTiming
+        timing: ViewerLoadTiming,
+        load: ViewerPageWindow.Load
     ) {
         if (!imageInfo.shouldUseLargeImageView) {
-            loadNormalImage(holder, path, imageInfo, isCurrentBind, timing)
+            loadNormalImage(holder, path, imageInfo, isCurrentBind, timing, load)
         } else {
             loadLargeImage(holder, path, imageInfo, bind)
         }
@@ -283,7 +331,8 @@ internal class ImageViewerAdapter(
         path: Path,
         imageInfo: ImageInfo,
         isCurrentBind: () -> Boolean,
-        timing: ViewerLoadTiming
+        timing: ViewerLoadTiming,
+        load: ViewerPageWindow.Load
     ) {
         val binding = holder.binding
         // Completed when Coil ends this bind with the image or an error. The load job of the
@@ -311,7 +360,7 @@ internal class ImageViewerAdapter(
             binding.image.apply {
                 isVisible = true
                 load(path to imageInfo.attributes) {
-                    fullImage(path, imageInfo.attributes, timing)
+                    fullImage(path, imageInfo.attributes, timing, load)
                     fadeIn(context.shortAnimTime)
                     // After fadeIn(), which sets a transparent placeholder. The placeholder
                     // memory cache key wins over it if its thumbnail is still cached.
@@ -331,7 +380,7 @@ internal class ImageViewerAdapter(
                             }
                         },
                         onError = { _, result ->
-                            if (isCurrentBind()) {
+                            if (isCurrentBind() && !load.isCancelled) {
                                 result.throwable.logFailure(TAG, "Cannot load $path")
                                 showError(holder, binding, path, result.throwable)
                                 holder.cancelLoadTimeout()
@@ -341,7 +390,7 @@ internal class ImageViewerAdapter(
                             }
                         },
                         onCancel = { _ ->
-                            if (isCurrentBind() && isAttachedToWindow) {
+                            if (isCurrentBind() && isAttachedToWindow && !load.isCancelled) {
                                 if (restarts < MAX_CANCEL_RESTARTS) {
                                     restarts++
                                     post { if (isCurrentBind()) start() }
@@ -363,8 +412,43 @@ internal class ImageViewerAdapter(
                 }
             }
         }
-        start()
-        coilEnded.await()
+        // Coil disposes the request of a view that is detached, and starts it again when the
+        // view is attached. If the view stays detached, e.g. it sits in RecyclerView's view
+        // cache, or Coil does not start it again, nothing ends this bind and the load job waits
+        // here for good. Then a tap on the timeout error page would not load the page again. A
+        // page that stays detached for DETACHED_COIL_GRACE_MILLIS without ending ends this wait.
+        // Coil still starts its request again when the view is attached, and its result is shown.
+        val detachWatch = object : Runnable {
+            override fun run() {
+                if (coilEnded.isCompleted || !isCurrentBind()) {
+                    return
+                }
+                if (binding.image.isAttachedToWindow) {
+                    binding.image.postDelayed(this, DETACHED_COIL_GRACE_MILLIS)
+                } else {
+                    coilEnded.complete(Unit)
+                }
+            }
+        }
+        binding.image.postDelayed(detachWatch, DETACHED_COIL_GRACE_MILLIS)
+        try {
+            start()
+            coilEnded.await()
+        } catch (e: Exception) {
+            if (e is CancellationException) {
+                throw e
+            }
+            // start() failed before Coil could call a listener.
+            if (isCurrentBind()) {
+                e.logFailure(TAG, "Cannot load $path")
+                showError(holder, binding, path, e)
+                holder.cancelLoadTimeout()
+                holder.timing?.finish(ViewerLoadTiming.Result.ERROR, e)
+                preloadGate.onPageLoaded(path)
+            }
+        } finally {
+            binding.image.removeCallbacks(detachWatch)
+        }
     }
 
     /**
@@ -390,6 +474,10 @@ internal class ImageViewerAdapter(
         var hasPreview = false
         fun fail(e: Exception) {
             if (!finished.complete(Unit)) {
+                return
+            }
+            if (!isCurrent()) {
+                // Bound to another image, recycled, or cancelled outside the window.
                 return
             }
             e.logFailure(TAG, "Cannot load $path")
@@ -422,12 +510,12 @@ internal class ImageViewerAdapter(
             isVisible = true
             alpha = 0f
             setOnImageEventListener(object : DefaultOnImageEventListener() {
-                // With a preview this comes before the full image has loaded.
+                // Called once the view knows the image size and has something to draw: the
+                // preview, if there is one, otherwise the base layer.
                 override fun onReady() {
                     setDoubleTapZoomScale(binding.largeImage.cropScale)
                     binding.largeImage.fadeInUnsafe(true)
-                    // Without a preview this means the base layer is loaded, and onImageLoaded()
-                    // follows and ends the load. It is not the place to end the stall check.
+                    // Only a preview counts here. Without one, onImageLoaded() ends the load.
                     if (isCurrent() && hasPreview) {
                         holder.phase = LoadPhase.PREVIEW
                         holder.cancelLoadTimeout()
@@ -477,6 +565,7 @@ internal class ImageViewerAdapter(
             setBitmapDecoderFactory {
                 PathImageBitmapDecoder(path, isCurrent = isCurrent).also {
                     it.timing = holder.timing
+                    it.load = holder.load
                 }
             }
             setRegionDecoderFactory {
@@ -486,6 +575,7 @@ internal class ImageViewerAdapter(
                             (it as? PathImageRegionDecoder)?.apply {
                                 timing = holder.timing
                                 this.isCurrent = isCurrent
+                                load = holder.load
                             }
                         }
                     ) {
@@ -656,6 +746,9 @@ internal class ImageViewerAdapter(
      */
     fun onPageSelected(position: Int) {
         val path = list.getOrNull(position) ?: return
+        pageWindow.setPages(list)
+        pageWindow.onPageSelected(position)
+        updateLoadsForWindow()
         val holder = boundHolders.firstOrNull { it.boundPath == path }
             ?: return
         if (holder.phase != LoadPhase.LOADING || !holder.loadStarted) {
@@ -674,6 +767,40 @@ internal class ImageViewerAdapter(
         } else if (holder.loadTimeout == null) {
             scheduleLoadTimeout(holder, path, bind, loadTimeoutMillis)
         }
+    }
+
+    /**
+     * After the selected page changed: a bound page outside the window stops loading, also one
+     * in RecyclerView's view cache, which is not recycled. A page that entered the window and
+     * was cancelled before loads again, unless it has its image already.
+     */
+    private fun updateLoadsForWindow() {
+        for (holder in boundHolders.toList()) {
+            val path = holder.boundPath ?: continue
+            if (!pageWindow.isInWindow(path)) {
+                cancelOutsideWindow(holder)
+            } else if ((holder.cancelledOutsideWindow || holder.load?.isCancelled == true) &&
+                holder.phase != LoadPhase.LOADED
+            ) {
+                holder.cancelledOutsideWindow = false
+                loadImage(holder, path)
+            }
+        }
+    }
+
+    private fun cancelOutsideWindow(holder: ViewHolder) {
+        if (holder.phase == LoadPhase.LOADED || holder.cancelledOutsideWindow) {
+            return
+        }
+        holder.cancelledOutsideWindow = true
+        holder.load?.cancel()
+        holder.loadJob.cancel()
+        holder.cancelLoadTimeout()
+        // Coil's request. The stream it reads stops at its next chunk through the window load.
+        holder.binding.image.dispose()
+        // The decoders of the large image view see that this bind is not theirs any more.
+        holder.largeImageBind = null
+        holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
     }
 
     private fun isLoadActive(path: Path): Boolean {
@@ -712,6 +839,12 @@ internal class ImageViewerAdapter(
         /** The path this holder shows. */
         internal var boundPath: Path? = null
 
+        /** The window load of the current bind. Cancelled when the page leaves the window. */
+        internal var load: ViewerPageWindow.Load? = null
+
+        /** The load was cancelled because the page is outside the window. Loaded again in it. */
+        internal var cancelledOutsideWindow = false
+
         /**
          * The file list's thumbnail shown from the bind on, before the image info is read. Its key
          * is the placeholder of the Coil request.
@@ -743,6 +876,12 @@ internal class ImageViewerAdapter(
          * that a hanging read waits for.
          */
         private const val LOAD_TIMEOUT_MILLIS = 15_000L
+
+        /** How long a Coil load of a detached view may stay without ending its bind. */
+        private const val DETACHED_COIL_GRACE_MILLIS = 15_000L
+
+        /** The window load of the image info read that the default [readImageInfo] runs. */
+        private val imageInfoLoads = ThreadLocal<ViewerPageWindow.Load?>()
     }
 
 }

@@ -57,6 +57,7 @@ internal class ViewerLoadTiming(
     private val createdAt = clock()
     private var startedAt = createdAt
     private var infoEndedAt = -1L
+    private var previewShownAt = -1L
     private val openNanos = AtomicLong()
     private val openCount = AtomicLong()
     private val turnWaitNanos = AtomicLong()
@@ -75,6 +76,16 @@ internal class ViewerLoadTiming(
     /** The neighbor preload gate let the load start. */
     fun markStarted() {
         startedAt = clock()
+    }
+
+    /**
+     * The cached thumbnail of the file list was set as the preview, before the image info was
+     * read. Written as previewMs, from the bind of the page.
+     */
+    fun markPreviewShown() {
+        if (previewShownAt < 0) {
+            previewShownAt = clock()
+        }
     }
 
     fun markInfoRead() {
@@ -145,6 +156,9 @@ internal class ViewerLoadTiming(
             append(" totalMs=").append(total)
             if (gated > 0) {
                 append(" gatedMs=").append(gated)
+            }
+            if (previewShownAt >= 0) {
+                append(" previewMs=").append(previewShownAt - createdAt)
             }
             append(" infoMs=").append(info)
             append(" openMs=").append(open).append(" opens=").append(openCount.get())

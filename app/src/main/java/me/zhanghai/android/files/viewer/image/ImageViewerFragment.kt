@@ -59,6 +59,8 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
     private lateinit var neighborPreloadGate: NeighborPreloadGate
 
+    private val pageWindow = ViewerPageWindow()
+
     private val deletingPaths = mutableSetOf<Path>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,8 +110,11 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         neighborPreloadGate = NeighborPreloadGate(paths.getOrNull(args.position))
         ViewerReadPriority.shared.onPageSelected(paths.getOrNull(args.position))
         adapter = ImageViewerAdapter(
-            viewLifecycleOwner, { systemUiHelper.toggle() }, neighborPreloadGate
+            viewLifecycleOwner, { systemUiHelper.toggle() }, neighborPreloadGate,
+            pageWindow = pageWindow
         ).apply { replace(paths) }
+        pageWindow.setPages(paths)
+        pageWindow.onPageSelected(args.position)
         binding.viewPager.apply {
             // Holders can be prepared ahead; the gate suspends their loads until the current
             // image has loaded. This also covers RecyclerView's own prefetch.
@@ -145,6 +150,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         // The pager may have restored another page than the one it was opened with.
         neighborPreloadGate.onPageSelected(currentPath)
         ViewerReadPriority.shared.onPageSelected(currentPath)
+        adapter.onPageSelected(binding.viewPager.currentItem)
         updateTitle()
     }
 
@@ -212,6 +218,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         // Another image now sits at the current position without a page change.
         neighborPreloadGate.onPageSelected(currentPath)
         ViewerReadPriority.shared.onPageSelected(currentPath)
+        adapter.onPageSelected(binding.viewPager.currentItem)
         updateTitle()
         // Work around blank screen due to ViewPager2.PageTransformer not being called (and thus the
         // next item keeps its 0 alpha) when we have offscreenPageLimit = 1.
