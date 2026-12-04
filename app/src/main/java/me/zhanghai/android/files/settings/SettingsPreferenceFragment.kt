@@ -123,6 +123,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
                 // Lines still queued for writing must not reappear after the clear.
                 DebugLog.flush()
                 DebugLog.logFile().clear()
+                // The copy that "Share log" wrote, so nothing of the log is left to share.
+                File(requireContext().cacheDir, SHARED_DEBUG_LOG_NAME).delete()
                 showToast(R.string.settings_debug_log_cleared)
                 true
             }

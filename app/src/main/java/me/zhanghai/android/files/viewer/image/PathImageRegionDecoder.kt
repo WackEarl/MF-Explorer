@@ -17,6 +17,7 @@ import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.davemorrissey.labs.subscaleview.decoder.ImageRegionDecoder
 import java8.nio.file.Path
 import me.zhanghai.android.files.provider.common.newInputStream
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.locks.ReentrantReadWriteLock
@@ -47,10 +48,14 @@ internal class PathImageRegionDecoder(
         { decoder, rect, options -> decoder.decodeRegion(rect, options) },
     private val open: ((Path) -> InputStream)? = null
 ) : ImageRegionDecoder {
+    /** Whether the view still shows this image. Set by the adapter for each bind. */
+    @Volatile
+    var isCurrent: () -> Boolean = { true }
+
     private val openStream: (Path) -> InputStream = open ?: { path ->
         // A remote file is read in a turn of the viewer, the selected image first.
         if (path.isRemotePathSafe) {
-            ViewerReadPriority.shared.openBlocking(path, timing) { path.newInputStream() }
+            ViewerReadPriority.shared.openBlocking(path, timing, isCurrent) { path.newInputStream() }
         } else {
             path.newInputStream()
         }
@@ -67,22 +72,34 @@ internal class PathImageRegionDecoder(
     private var fallback: FullImageFallback.FallbackImage? = null
     private var recycled = false
 
+    /** The file as read in [init], for the fallback of a tile that fails later. */
+    private var fileBytes: ByteArray? = null
+
+    private fun checkCurrent() {
+        if (recycled || !isCurrent()) {
+            throw StaleDecoderException(null)
+        }
+    }
+
     @Throws(IOException::class)
     override fun init(context: Context, uri: Uri): Point {
         // An open error of the file itself is thrown as it is. A region decoder that cannot
         // read a file other apps can show falls back to a sampled full-image decode.
-        val region = openStream(path).use { stream ->
-            try {
-                regionDecoderFactory(stream)
-            } catch (_: IOException) {
-                null
-            }
+        // The file is read once and kept, so a tile that fails later is cropped from a full
+        // decode of these bytes without reading the file again, which on a remote share would
+        // be a network read inside decodeRegion().
+        val bytes = openStream(path).use { it.readBytes() }
+        checkCurrent()
+        lock.write { fileBytes = bytes }
+        val region = try {
+            regionDecoderFactory(ByteArrayInputStream(bytes))
+        } catch (_: IOException) {
+            null
         }
         if (region != null) {
             lock.write { this.decoder = region }
             return Point(region.width, region.height)
         }
-        val bytes = openStream(path).use { it.readBytes() }
         val image = try {
             FullImageFallback.decode(bytes, bitmapConfig)
         } catch (e: IOException) {
@@ -142,7 +159,7 @@ internal class PathImageRegionDecoder(
             decoder?.recycle()
             decoder = null
         }
-        val bytes = openStream(path).use { it.readBytes() }
+        val bytes = lock.read { fileBytes } ?: openStream(path).use { it.readBytes() }
         val image = try {
             FullImageFallback.decode(bytes, bitmapConfig)
         } catch (e: IOException) {
@@ -173,6 +190,7 @@ internal class PathImageRegionDecoder(
             decoder = null
             fallback?.recycle()
             fallback = null
+            fileBytes = null
         }
     }
 }

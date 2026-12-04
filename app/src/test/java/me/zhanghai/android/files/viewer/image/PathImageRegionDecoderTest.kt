@@ -141,23 +141,25 @@ class PathImageRegionDecoderTest {
         assertTrue(Color.green(pixel) > 200 && Color.red(pixel) < 60 && Color.blue(pixel) < 60)
     }
 
+    /** R6: the fallback of a failed tile uses the bytes read in init, not a second read. */
     @Test
-    fun aTileFailureDoesNotHideAnOpenErrorOfTheFallbackRead() {
+    fun aTileFailureIsCroppedFromTheBytesReadInInitWithoutReadingAgain() {
         var opens = 0
-        val failure = IOException("share offline")
         val decoder = PathImageRegionDecoder(
             path,
             decodeTile = { _, _, _ -> throw RuntimeException("tile failed") },
             open = {
                 opens++
-                if (opens == 1) ByteArrayInputStream(jpeg) else throw failure
+                if (opens == 1) ByteArrayInputStream(jpeg) else throw IOException("share offline")
             }
         )
         decoder.init(context, uri)
 
-        val error = runCatching { decoder.decodeRegion(Rect(0, 0, 10, 10), 1) }.exceptionOrNull()
+        val tile = decoder.decodeRegion(Rect(0, 0, 10, 10), 1)
 
-        assertSame(failure, error)
+        assertEquals(10, tile.width)
+        assertEquals(10, tile.height)
+        assertEquals(1, opens)
     }
 
     @Test

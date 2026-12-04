@@ -120,7 +120,6 @@ class PathAttributesFetcher(
         val isViewerImage = options.parameters.value<Boolean>(VIEWER_IMAGE_PARAMETER) == true
         val viewerTiming = if (isViewerImage) {
             options.parameters.value<ViewerLoadTiming>(VIEWER_TIMING_PARAMETER)
-                ?.takeIf { it.isEnabled }
         } else {
             null
         }

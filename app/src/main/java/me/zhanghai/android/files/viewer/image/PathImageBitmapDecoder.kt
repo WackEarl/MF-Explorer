@@ -36,7 +36,7 @@ internal class PathImageBitmapDecoder(
     private val openStream: (Path) -> InputStream = open ?: { path ->
         // A remote file is read in a turn of the viewer, the selected image first.
         if (path.isRemotePathSafe) {
-            ViewerReadPriority.shared.openBlocking(path, timing) { path.newInputStream() }
+            ViewerReadPriority.shared.openBlocking(path, timing, isCurrent) { path.newInputStream() }
         } else {
             path.newInputStream()
         }

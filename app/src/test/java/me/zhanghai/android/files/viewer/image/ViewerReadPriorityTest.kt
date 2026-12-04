@@ -121,4 +121,34 @@ class ViewerReadPriorityTest {
         thread.join(5000)
         assertTrue(started.isCompleted)
     }
+
+    /** R4: a decoder thread waiting for a turn stops waiting once its image is not shown. */
+    @Test
+    fun aBlockingWaitForATurnEndsWhenTheImageIsNotShownAnyMore() {
+        val priority = ViewerReadPriority()
+        val first = runBlocking { priority.acquire(selected) }
+        var current = true
+        val staleError = CompletableDeferred<Throwable?>()
+        val thread = Thread {
+            try {
+                priority.acquireBlocking(stale) { current }
+                staleError.complete(null)
+            } catch (e: Throwable) {
+                staleError.complete(e)
+            }
+        }
+        thread.start()
+        Thread.sleep(100)
+        assertFalse(staleError.isCompleted)
+        current = false
+        thread.join(5000)
+
+        assertTrue(staleError.isCompleted)
+        assertTrue(runBlocking { staleError.await() } is StaleDecoderException)
+        assertEquals(0, priority.waitingCount)
+        // The turn of the selected image was not taken by the stale waiter.
+        priority.release(first)
+        val next = priority.acquireBlocking(selected)
+        priority.release(next)
+    }
 }

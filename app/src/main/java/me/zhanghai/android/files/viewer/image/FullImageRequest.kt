@@ -31,7 +31,8 @@ internal fun ImageRequest.Builder.fullImage(
         .setParameter(VIEWER_IMAGE_PARAMETER, true)
         .apply {
             // Not part of the memory cache key: the parameter has no cache key.
-            if (timing != null && timing.isEnabled) {
+            // Also when the debug log is off: the byte count is the progress of the stall timer.
+            if (timing != null) {
                 setParameter(VIEWER_TIMING_PARAMETER, timing)
             }
         }

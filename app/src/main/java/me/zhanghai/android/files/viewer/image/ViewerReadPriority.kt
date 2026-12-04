@@ -17,6 +17,7 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -103,7 +104,8 @@ internal class ViewerReadPriority {
      * Waits for a hold on the turn of [path] on a thread that is not a coroutine, e.g. the decoder
      * thread of the large image view. The wait is not interrupted.
      */
-    fun acquireBlocking(path: Path): Turn {
+    @Throws(StaleDecoderException::class)
+    fun acquireBlocking(path: Path, isCurrent: () -> Boolean = { true }): Turn {
         val latch = CountDownLatch(1)
         val waiter = Waiter(path)
         waiter.grant = { latch.countDown() }
@@ -114,16 +116,40 @@ internal class ViewerReadPriority {
         var interrupted = false
         while (true) {
             try {
-                latch.await()
-                break
+                // Wakes up now and then to see whether the image is still shown.
+                if (latch.await(STALE_CHECK_MILLIS, TimeUnit.MILLISECONDS)) {
+                    break
+                }
             } catch (e: InterruptedException) {
                 interrupted = true
+            }
+            if (!isCurrent()) {
+                val grantedTurn = synchronized(lock) {
+                    if (waiter.turn == null) {
+                        waiting.remove(waiter)
+                    }
+                    waiter.turn
+                }
+                if (grantedTurn == null) {
+                    if (interrupted) {
+                        Thread.currentThread().interrupt()
+                    }
+                    throw StaleDecoderException(null)
+                }
+                // Granted in the moment the image changed: fall through and hand it back below.
+                break
             }
         }
         if (interrupted) {
             Thread.currentThread().interrupt()
         }
-        return waiter.turn!!
+        val granted = waiter.turn!!
+        if (!isCurrent()) {
+            // The view shows another image now. Do not keep the turn from the selected image.
+            release(granted)
+            throw StaleDecoderException(null)
+        }
+        return granted
     }
 
     /** Starts at once if no turn is held, or if the held turn is of the same path. */
@@ -192,14 +218,15 @@ internal class ViewerReadPriority {
         return openHoldingTurn(turn, timing, open)
     }
 
-    @Throws(IOException::class)
+    @Throws(IOException::class, StaleDecoderException::class)
     fun openBlocking(
         path: Path,
         timing: ViewerLoadTiming? = null,
+        isCurrent: () -> Boolean = { true },
         open: () -> InputStream
     ): InputStream {
         val waitStart = System.nanoTime()
-        val turn = acquireBlocking(path)
+        val turn = acquireBlocking(path, isCurrent)
         timing?.addTurnWait(System.nanoTime() - waitStart)
         return openAndHoldTurn(turn, timing, open)
     }
@@ -274,6 +301,9 @@ internal class ViewerReadPriority {
     companion object {
         /** Shared by the viewer and Coil's fetcher, which the viewer does not construct. */
         val shared = ViewerReadPriority()
+
+        /** How often a blocking wait for a turn looks whether its image is still shown. */
+        private const val STALE_CHECK_MILLIS = 200L
     }
 }
 

@@ -68,6 +68,10 @@ internal class ViewerLoadTiming(
     val isEnabled: Boolean
         get() = enabled
 
+    /** Bytes read for this load so far, also counted when the debug log is off. */
+    val progressBytes: Long
+        get() = bytesRead.get()
+
     /** The neighbor preload gate let the load start. */
     fun markStarted() {
         startedAt = clock()

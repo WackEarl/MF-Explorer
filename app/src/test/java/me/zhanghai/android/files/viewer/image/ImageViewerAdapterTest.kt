@@ -8,6 +8,7 @@ package me.zhanghai.android.files.viewer.image
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.net.Uri
@@ -699,5 +700,147 @@ class ImageViewerAdapterTest {
         advance(timeout * 2)
 
         assertFalse(neighbor.binding.errorText.isVisible)
+    }
+
+    /** A horizontal RecyclerView with the adapter laid out, as ViewPager2 uses it. */
+    private fun recyclerViewFor(adapter: ImageViewerAdapter, width: Int = 400): RecyclerView {
+        val recyclerView = RecyclerView(activity).apply {
+            layoutManager = LinearLayoutManager(activity, RecyclerView.HORIZONTAL, false)
+            this.adapter = adapter
+        }
+        activity.setContentView(recyclerView)
+        recyclerView.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY)
+        )
+        recyclerView.layout(0, 0, width, 300)
+        idle()
+        return recyclerView
+    }
+
+    /**
+     * C1: a neighbor starts loading after the selected image, then is selected while its read
+     * hangs. It gets the error page once it has stalled for the load timeout.
+     */
+    @Test
+    fun aNeighborThatStartedLoadingAndIsThenSelectedShowsTheErrorPageAfterTheTimeout() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val timeout = 15_000L
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, readPriority = readPriority, loadTimeoutMillis = timeout
+        ) { path ->
+            if (path === first) {
+                imageInfo().also { gate.onPageLoaded(first) }
+            } else {
+                CompletableDeferred<ImageInfo>().await()
+            }
+        }.apply { replace(listOf(first, second)) }
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val current = adapter.onCreateViewHolder(parent, 0).also { parent.addView(it.itemView) }
+        val neighbor = adapter.onCreateViewHolder(parent, 0).also { parent.addView(it.itemView) }
+        // The neighbor is bound ahead, starts after the selected image, and its read hangs.
+        adapter.onBindViewHolder(current, 0)
+        adapter.onBindViewHolder(neighbor, 1)
+        idle()
+        advance(timeout / 3)
+        assertFalse(neighbor.binding.errorText.isVisible)
+
+        // Swiped to the neighbor while it loads.
+        gate.onPageSelected(second)
+        readPriority.onPageSelected(second)
+        adapter.reloadIfFailed(1)
+        idle()
+        advance(timeout)
+
+        assertTrue(neighbor.binding.errorText.isVisible)
+    }
+
+    /** Test 3: the timeout shows the error page, a late image replaces it, no second read. */
+    @Test
+    fun aLateImageAfterTheTimeoutReplacesTheErrorPageWithoutASecondRead() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val timeout = 15_000L
+        val initGate = CountDownLatch(1)
+        val decoder = ColorDecoder(Color.BLUE, initGate)
+        var reads = 0
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, newLargeImageDecoder = { decoder },
+            readPriority = readPriority, loadTimeoutMillis = timeout
+        ) {
+            reads++
+            largeImageInfo()
+        }.apply { replace(listOf(first)) }
+        val recyclerView = recyclerViewFor(adapter)
+        val holder = recyclerView.findViewHolderForAdapterPosition(0)
+            as ImageViewerAdapter.ViewHolder
+        var reloads = 0
+        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) {
+                reloads++
+            }
+        })
+        try {
+            drawUntil(holder.binding.root) { holder.binding.largeImage.isVisible }
+            advance(timeout)
+            assertTrue(holder.binding.errorText.isVisible)
+
+            // Tap on the error page while the load is still running.
+            adapter.reloadIfFailed(0)
+            idle()
+            assertEquals(0, reloads)
+
+            initGate.countDown()
+            drawUntil(holder.binding.root) { !holder.binding.errorText.isVisible }
+
+            assertFalse(holder.binding.errorText.isVisible)
+            assertTrue(holder.binding.largeImage.isVisible)
+            assertEquals(1, reads)
+        } finally {
+            initGate.countDown()
+        }
+    }
+
+    /** R2: a load that keeps reading bytes is not stalled, however long it takes. */
+    @Test
+    fun aLoadThatKeepsReadingIsNotTimedOut() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val timeout = 15_000L
+        lateinit var adapter: ImageViewerAdapter
+        adapter = ImageViewerAdapter(
+            activity, {}, gate, readPriority = readPriority, loadTimeoutMillis = timeout
+        ) { CompletableDeferred<ImageInfo>().await() }.apply { replace(listOf(first)) }
+        val recyclerView = recyclerViewFor(adapter)
+        val holder = recyclerView.findViewHolderForAdapterPosition(0)
+            as ImageViewerAdapter.ViewHolder
+
+        repeat(4) {
+            advance(timeout * 2 / 3)
+            holder.timing!!.addRead(0, 1024)
+        }
+
+        assertFalse(holder.binding.errorText.isVisible)
+    }
+
+    /** Test 2 / R1: a page that already shows a preview is not covered by the timeout. */
+    @Test
+    fun aPageThatShowsAPreviewIsNotCoveredByTheLoadTimeout() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val timeout = 15_000L
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, readPriority = readPriority, loadTimeoutMillis = timeout
+        ) { CompletableDeferred<ImageInfo>().await() }.apply { replace(listOf(first)) }
+        val holder = attachedHolderFor(adapter)
+
+        adapter.onBindViewHolder(holder, 0)
+        idle()
+        holder.phase = LoadPhase.PREVIEW
+        advance(timeout * 3)
+
+        assertFalse(holder.binding.errorText.isVisible)
     }
 }

@@ -28,7 +28,10 @@ internal class RotatingLogFile(
             file.parentFile?.mkdirs()
             if (file.length() > 0 && file.length() + bytes.size > maxBytes) {
                 rotatedFile.delete()
-                file.renameTo(rotatedFile)
+                if (!file.renameTo(rotatedFile)) {
+                    // Without this the file would keep growing past the limit.
+                    file.delete()
+                }
             }
             FileOutputStream(file, true).use { it.write(bytes) }
         }
