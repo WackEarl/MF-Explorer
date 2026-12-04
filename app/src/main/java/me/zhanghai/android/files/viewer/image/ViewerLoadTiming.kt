@@ -37,6 +37,7 @@ internal class ViewerLoadTiming(
     private val fileName: () -> String?,
     private val source: () -> String,
     private val preload: Boolean,
+    private val isCurrent: () -> Boolean = { !preload },
     private val enabled: Boolean = DebugLog.isEnabled,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val wallClock: () -> Long = System::currentTimeMillis,
@@ -52,11 +53,13 @@ internal class ViewerLoadTiming(
         preload: Boolean,
         loadId: Int? = null,
         holderId: Int? = null,
-        position: Int? = null
+        position: Int? = null,
+        isCurrent: () -> Boolean = { !preload }
     ) : this(
         { runCatching { path.fileName?.toString() }.getOrNull() },
         { runCatching { sourceType(path) }.getOrDefault("unknown") },
         preload,
+        isCurrent = isCurrent,
         loadId = loadId,
         holderId = holderId,
         position = position
@@ -156,7 +159,7 @@ internal class ViewerLoadTiming(
         return buildString {
             append(timestamp)
             append(" result=").append(result.name.lowercase(Locale.US))
-            append(" page=").append(if (preload) "preload" else "current")
+            append(" page=").append(if (isCurrent()) "current" else "preload")
             append(" source=").append(source())
             val name = fileName()
             append(" file=").append(fileNameHash(name))
