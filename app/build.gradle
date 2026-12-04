@@ -20,8 +20,8 @@ android {
         // Not supporting the ACCESS_LOCAL_NETWORK runtime permission yet.
         //noinspection OldTargetApi
         targetSdk 36
-        versionCode 97
-        versionName '2.1.14'
+        versionCode 99
+        versionName '2.1.15'
         testInstrumentationRunner 'me.zhanghai.android.files.StorageAccessRunner'
         resValue 'string', 'app_version', versionName + ' (' + versionCode + ')'
         buildConfigField 'String', 'FILE_PROVIDIER_AUTHORITY', 'APPLICATION_ID + ".file_provider"'
