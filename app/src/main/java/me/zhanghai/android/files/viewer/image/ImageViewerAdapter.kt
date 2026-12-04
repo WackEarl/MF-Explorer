@@ -250,6 +250,7 @@ internal class ImageViewerAdapter(
         val timing = ViewerLoadTiming(
             path,
             preload = !isSelectedPage(path),
+            isCurrent = { isSelectedPage(path) },
             loadId = ViewerLoadIds.next(),
             holderId = holder.holderId,
             position = position
