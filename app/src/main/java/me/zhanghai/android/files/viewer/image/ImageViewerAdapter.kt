@@ -38,6 +38,7 @@ import me.zhanghai.android.files.util.layoutInflater
 import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.shortAnimTime
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
 internal class ImageViewerAdapter(
@@ -223,11 +224,20 @@ internal class ImageViewerAdapter(
         binding.errorText.fadeOutUnsafe()
         binding.image.isVisible = false
         binding.largeImage.isVisible = false
-        val timing = ViewerLoadTiming(path, preload = !isSelectedPage(path))
-        holder.timing = timing
-        showCachedThumbnail(holder, path)
         val load = pageWindow.newLoad(path)
         holder.load = load
+        val position = holder.bindingAdapterPosition
+            .takeIf { it != RecyclerView.NO_POSITION }
+            ?: list.indexOf(path).takeIf { it >= 0 }
+        val timing = ViewerLoadTiming(
+            path,
+            preload = !isSelectedPage(path),
+            loadId = load.id,
+            holderId = holder.holderId,
+            position = position
+        )
+        holder.timing = timing
+        showCachedThumbnail(holder, path)
         holder.loadJob.launch(lifecycleOwner.lifecycleScope) {
             preloadGate.awaitLoad(path)
             if (load.isCancelled) {
@@ -847,6 +857,9 @@ internal class ImageViewerAdapter(
 
 
     class ViewHolder(val binding: ImageViewerItemBinding) : RecyclerView.ViewHolder(binding.root) {
+        /** Short number of this holder, for the viewer debug log. Stable for the holder's life. */
+        internal val holderId: Int = nextHolderId.getAndIncrement()
+
         internal val loadJob = BindJob()
 
         /**
@@ -902,6 +915,10 @@ internal class ImageViewerAdapter(
         internal fun cancelLoadTimeout() {
             loadTimeout?.let { binding.root.removeCallbacks(it) }
             loadTimeout = null
+        }
+
+        companion object {
+            private val nextHolderId = AtomicInteger(1)
         }
     }
 

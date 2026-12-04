@@ -30,7 +30,8 @@ import java.util.concurrent.atomic.AtomicLong
  * - decode: from the end of the image info to the end of the load, minus open and read
  *
  * The line names the file only by a hash of its file name and its extension, and the source only
- * by its type, so no path, host or share name ends up in the log.
+ * by its type, so no path, host or share name ends up in the log. It also has a running number of
+ * the window load, a number of the view holder, and the adapter position when it is known.
  */
 internal class ViewerLoadTiming(
     private val fileName: () -> String?,
@@ -39,14 +40,26 @@ internal class ViewerLoadTiming(
     private val enabled: Boolean = DebugLog.isEnabled,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val wallClock: () -> Long = System::currentTimeMillis,
-    private val sink: (String) -> Unit = DebugLog::write
+    private val sink: (String) -> Unit = DebugLog::write,
+    private val loadId: Int? = null,
+    private val holderId: Int? = null,
+    private val position: Int? = null
 ) {
     // Read only when a line is written, and only if the path can tell: nothing of the path is
     // touched while the debug log is off.
-    constructor(path: Path, preload: Boolean) : this(
+    constructor(
+        path: Path,
+        preload: Boolean,
+        loadId: Int? = null,
+        holderId: Int? = null,
+        position: Int? = null
+    ) : this(
         { runCatching { path.fileName?.toString() }.getOrNull() },
         { runCatching { sourceType(path) }.getOrDefault("unknown") },
-        preload
+        preload,
+        loadId = loadId,
+        holderId = holderId,
+        position = position
     )
 
     enum class Result { OK, ERROR, TIMEOUT, CANCELLED }
@@ -148,6 +161,15 @@ internal class ViewerLoadTiming(
             val name = fileName()
             append(" file=").append(fileNameHash(name))
             append(" ext=").append(extension(name))
+            if (loadId != null) {
+                append(" load=").append(loadId)
+            }
+            if (holderId != null) {
+                append(" holder=").append(holderId)
+            }
+            if (position != null) {
+                append(" position=").append(position)
+            }
             imageInfo?.let {
                 append(" size=").append(runCatching { it.attributes.size() }.getOrDefault(-1L))
                 append(" dim=").append(it.width).append('x').append(it.height)
