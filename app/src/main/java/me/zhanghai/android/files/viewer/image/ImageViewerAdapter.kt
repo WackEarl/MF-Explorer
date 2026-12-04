@@ -8,6 +8,7 @@ package me.zhanghai.android.files.viewer.image
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -176,6 +177,7 @@ internal class ImageViewerAdapter(
         binding.largeImage.isVisible = false
         val timing = ViewerLoadTiming(path, preload = !isSelectedPage(path))
         holder.timing = timing
+        showCachedThumbnail(holder, path)
         holder.loadJob.launch(lifecycleOwner.lifecycleScope) {
             preloadGate.awaitLoad(path)
             timing.markStarted()
@@ -210,6 +212,28 @@ internal class ImageViewerAdapter(
             }
             loadImageWithInfo(holder, path, imageInfo, bind, isCurrentBind, timing)
         }
+    }
+
+    /**
+     * Shows the file list's thumbnail of [path], if it is in Coil's memory cache, while the page
+     * waits for its image info. The image info is read from the share, and on a remote share that
+     * read waits for its viewer turn behind pages the user has swiped past. Before that the
+     * thumbnail can be shown without any read, so the page does not stay black with the spinner.
+     * The normal view later gets the same thumbnail as Coil's placeholder, and the large image
+     * view is transparent until its preview or base layer is ready, so the thumbnail stays in
+     * sight until the image is there.
+     */
+    private fun showCachedThumbnail(holder: ViewHolder, path: Path) {
+        val binding = holder.binding
+        holder.earlyThumbnail = null
+        binding.image.setImageDrawable(null)
+        val thumbnail = ThumbnailPlaceholder.cachedThumbnail(
+            binding.root.context.imageLoader.memoryCache, path
+        ) ?: return
+        holder.earlyThumbnail = thumbnail
+        binding.image.setImageBitmap(thumbnail.bitmap)
+        binding.image.isVisible = true
+        holder.phase = LoadPhase.PREVIEW
     }
 
     /**
@@ -266,8 +290,17 @@ internal class ImageViewerAdapter(
         // holder waits for it, so a Coil load that is still running counts as active, like the
         // large image load, and a tap on the timeout error page does not start it again.
         val coilEnded = CompletableDeferred<Unit>()
-        val placeholderKey = ThumbnailPlaceholder.memoryCacheKey(path, imageInfo.attributes)
-        if (binding.root.context.imageLoader.memoryCache?.get(placeholderKey) != null) {
+        val memoryCache = binding.root.context.imageLoader.memoryCache
+        val exactKey = ThumbnailPlaceholder.memoryCacheKey(path, imageInfo.attributes)
+        // The attributes read now may differ from those the file list stored its thumbnail
+        // under. Then the thumbnail shown from the bind on is used, so Coil does not replace it
+        // with its transparent placeholder.
+        val placeholderKey = if (memoryCache?.get(exactKey) != null) {
+            exactKey
+        } else {
+            holder.earlyThumbnail?.key?.takeIf { memoryCache?.get(it) != null }
+        }
+        if (placeholderKey != null) {
             // The thumbnail of the file list is shown as a placeholder while the full image
             // loads. A stall must not cover it.
             holder.phase = LoadPhase.PREVIEW
@@ -280,6 +313,13 @@ internal class ImageViewerAdapter(
                 load(path to imageInfo.attributes) {
                     fullImage(path, imageInfo.attributes, timing)
                     fadeIn(context.shortAnimTime)
+                    // After fadeIn(), which sets a transparent placeholder. The placeholder
+                    // memory cache key wins over it if its thumbnail is still cached.
+                    if (placeholderKey != null) {
+                        placeholderMemoryCacheKey(placeholderKey)
+                    } else {
+                        holder.earlyThumbnail?.let { placeholder(it.bitmap.toDrawable(resources)) }
+                    }
                     listener(
                         onSuccess = { _, _ ->
                             if (isCurrentBind()) {
@@ -671,6 +711,12 @@ internal class ImageViewerAdapter(
 
         /** The path this holder shows. */
         internal var boundPath: Path? = null
+
+        /**
+         * The file list's thumbnail shown from the bind on, before the image info is read. Its key
+         * is the placeholder of the Coil request.
+         */
+        internal var earlyThumbnail: ThumbnailPlaceholder.CachedThumbnail? = null
 
         internal fun cancelLoadTimeout() {
             loadTimeout?.let { binding.root.removeCallbacks(it) }

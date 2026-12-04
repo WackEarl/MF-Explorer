@@ -1,0 +1,168 @@
+/*
+ * Copyright (c) 2026 Hai Zhang <dreaming.in.code.zh@gmail.com>
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.viewer.image
+
+import android.os.Looper
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import java8.nio.file.Path
+import java8.nio.file.attribute.BasicFileAttributes
+import kotlinx.coroutines.CompletableDeferred
+import me.zhanghai.android.files.file.asMimeType
+import me.zhanghai.android.files.provider.nfs.client.Authority
+import me.zhanghai.android.files.provider.nfs.createNfsRootPath
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * The viewer's read turns on a remote share, seen from the adapter: the image info of the page
+ * the user looks at is not read behind pages the user has swiped past.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ViewerReadPriorityAdapterTest {
+    private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+
+    private val attributes = Proxy.newProxyInstance(
+        BasicFileAttributes::class.java.classLoader, arrayOf(BasicFileAttributes::class.java)
+    ) { _, method, _ -> throw UnsupportedOperationException(method.name) } as BasicFileAttributes
+
+    private fun nfsFile(name: String): Path =
+        Authority("192.0.2.1", 0, "/export", Authority.DEFAULT_UID, Authority.DEFAULT_GID)
+            .createNfsRootPath().resolve(name)
+
+    private val first = nfsFile("1.jpg")
+    private val second = nfsFile("2.jpg")
+    private val third = nfsFile("3.jpg")
+
+    private val imageInfo =
+        ImageInfo(attributes, 100, 100, "image/jpeg".asMimeType(), LargeImageOrientation.NORMAL)
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun holderFor(adapter: ImageViewerAdapter): ImageViewerAdapter.ViewHolder =
+        adapter.onCreateViewHolder(FrameLayout(activity), 0)
+
+    /**
+     * A page the user swiped past is still reading (a blocking NFS read does not stop when its
+     * coroutine is cancelled). The selected page's image info waits for that read, and gets the
+     * next turn before a page swiped past earlier that is also waiting.
+     */
+    @Test(timeout = 20_000)
+    fun theSelectedPagesImageInfoReadsBeforeAWaitingPageSwipedPast() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        // The page swiped past holds the turn with a read that is still running.
+        val release = mapOf(
+            first to CompletableDeferred<Unit>(),
+            second to CompletableDeferred<Unit>(),
+            third to CompletableDeferred<Unit>()
+        )
+        val reads = CopyOnWriteArrayList<Path>()
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, readPriority = readPriority
+        ) { path ->
+            reads.add(path)
+            release.getValue(path).await()
+            imageInfo
+        }.apply { replace(listOf(first, second, third)) }
+        val firstHolder = holderFor(adapter)
+        val secondHolder = holderFor(adapter)
+        val thirdHolder = holderFor(adapter)
+
+        // The first image is selected and its read is running, holding its turn.
+        adapter.onBindViewHolder(firstHolder, 0)
+        awaitReads(reads, 1)
+
+        // Swiped on to the second image before the first was read. The first page keeps reading.
+        gate.onPageSelected(second)
+        readPriority.onPageSelected(second)
+        adapter.onBindViewHolder(secondHolder, 1)
+        idle()
+        assertEquals(1, readPriority.waitingCount)
+
+        // Swiped on to the third image. Both pages swiped past are ahead of it in the queue.
+        gate.onPageSelected(third)
+        readPriority.onPageSelected(third)
+        adapter.onBindViewHolder(thirdHolder, 2)
+        idle()
+        assertEquals(2, readPriority.waitingCount)
+        assertEquals(listOf<Path>(first), reads.toList())
+
+        release.getValue(first).complete(Unit)
+        awaitReads(reads, 2)
+
+        // The selected image got the turn before the second image, which waited longer.
+        assertEquals(listOf<Path>(first, third), reads.toList())
+
+        release.getValue(third).complete(Unit)
+        awaitReads(reads, 3)
+        assertEquals(listOf<Path>(first, third, second), reads.toList())
+        release.getValue(second).complete(Unit)
+    }
+
+    private fun awaitReads(reads: List<Path>, count: Int) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (reads.size < count && System.currentTimeMillis() < deadline) {
+            idle()
+            Thread.sleep(10)
+        }
+        assertEquals(count, reads.size)
+    }
+
+    /**
+     * Swiping on quickly: the page that was selected a moment ago is still reading, and the page
+     * the user swiped to now waits behind it only until that read ends.
+     */
+    @Test(timeout = 20_000)
+    fun theImageInfoOfTheNewSelectionWaitsOnlyForTheRunningRead() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val releaseFirst = CompletableDeferred<Unit>()
+        val reads = CopyOnWriteArrayList<Path>()
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, readPriority = readPriority
+        ) { path ->
+            reads.add(path)
+            if (path == first) {
+                releaseFirst.await()
+            }
+            imageInfo
+        }.apply { replace(listOf(first, second)) }
+        val firstHolder = holderFor(adapter)
+        val secondHolder = holderFor(adapter)
+
+        adapter.onBindViewHolder(firstHolder, 0)
+        awaitReads(reads, 1)
+
+        // The first page stays bound, e.g. in RecyclerView's view cache, and keeps reading.
+        gate.onPageSelected(second)
+        readPriority.onPageSelected(second)
+        adapter.onBindViewHolder(secondHolder, 1)
+        idle()
+        // The first page still holds its turn: the new selection waits.
+        assertFalse(reads.contains(second))
+
+        releaseFirst.complete(Unit)
+        // The read of the first page runs on the IO dispatcher.
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!reads.contains(second) && System.currentTimeMillis() < deadline) {
+            idle()
+            Thread.sleep(10)
+        }
+
+        assertTrue(reads.contains(second))
+    }
+}

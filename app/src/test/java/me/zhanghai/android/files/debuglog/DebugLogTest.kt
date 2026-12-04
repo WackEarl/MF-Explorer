@@ -61,4 +61,19 @@ class DebugLogTest {
         log.clear()
         assertTrue(log.files().isEmpty())
     }
+
+    /** N3: if the rotation rename fails, the log file is deleted instead of growing past its limit. */
+    @Test
+    fun aFailedRotationRenameDoesNotLetTheLogGrowPastItsLimit() {
+        val log = RotatingLogFile(File(folder.root, "viewer-debug.log"), maxBytes = 100)
+        val line = "x".repeat(39) // 40 bytes with the line break
+        repeat(2) { log.append(line) }
+        // A directory with something in it cannot be deleted, so the rename onto it fails.
+        assertTrue(log.rotatedFile.mkdirs())
+        File(log.rotatedFile, "child").writeText("y")
+
+        repeat(5) { log.append(line) }
+
+        assertTrue("log is ${log.file.length()} bytes", log.file.length() <= 100)
+    }
 }
