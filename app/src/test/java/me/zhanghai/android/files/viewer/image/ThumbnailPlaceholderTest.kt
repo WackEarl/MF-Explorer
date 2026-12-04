@@ -13,6 +13,7 @@ import coil.ImageLoader
 import coil.decode.DataSource
 import coil.fetch.DrawableResult
 import coil.fetch.Fetcher
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import java8.nio.file.Path
@@ -23,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import me.zhanghai.android.files.coil.PathAttributesKeyer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -146,5 +148,54 @@ class ThumbnailPlaceholderTest {
             result.getPixels(actual, 0, w, 0, 0, w, h)
             assertEquals("orientation $orientation", stored.toList(), actual.toList())
         }
+    }
+
+    private fun key(path: String, lastModified: Long, extras: Map<String, String> = emptyMap()) =
+        MemoryCache.Key("$path:$lastModified", extras)
+
+    private fun cacheOf(vararg entries: Pair<MemoryCache.Key, Bitmap>): MemoryCache =
+        MemoryCache.Builder(context).maxSizeBytes(8 * 1024 * 1024).build().apply {
+            entries.forEach { (key, bitmap) -> set(key, MemoryCache.Value(bitmap)) }
+        }
+
+    /** The viewer finds the file list's thumbnail of a path without reading its attributes. */
+    @Test
+    fun findsTheCachedThumbnailOfAPathWithoutItsAttributes() {
+        val thumbnail = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        val cache = cacheOf(key(path.toString(), 1_700_000_000_000) to thumbnail)
+
+        val found = ThumbnailPlaceholder.cachedThumbnail(cache, path)
+
+        assertNotNull(found)
+        assertSame(thumbnail, found!!.bitmap)
+        assertEquals(ThumbnailPlaceholder.memoryCacheKey(path, attributes), found.key)
+    }
+
+    @Test
+    fun theNewestThumbnailOfThePathWinsAndOtherPathsAreIgnored() {
+        val old = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val new = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val other = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val cache = cacheOf(
+            key(path.toString(), 1_000) to old,
+            key(path.toString(), 2_000) to new,
+            // Another file whose name starts with this path and a colon.
+            key("$path:1", 3_000) to other,
+            key("${path}x", 4_000) to other
+        )
+
+        val found = ThumbnailPlaceholder.cachedThumbnail(cache, path)
+
+        assertSame(new, found!!.bitmap)
+    }
+
+    /** The viewer's own full image is stored under the path with an extra, and is no thumbnail. */
+    @Test
+    fun theFullImageOfTheViewerIsNotUsedAsAThumbnail() {
+        val full = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val cache = cacheOf(key(path.toString(), 1_000, mapOf("mfx#full_image" to "true")) to full)
+
+        assertNull(ThumbnailPlaceholder.cachedThumbnail(cache, path))
+        assertNull(ThumbnailPlaceholder.cachedThumbnail(null, path))
     }
 }

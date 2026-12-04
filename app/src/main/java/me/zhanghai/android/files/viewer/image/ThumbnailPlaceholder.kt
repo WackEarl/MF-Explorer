@@ -22,6 +22,44 @@ internal object ThumbnailPlaceholder {
         MemoryCache.Key(PathAttributesKeyer.key(path, attributes))
 
     /**
+     * The file list's thumbnail of [path] in [memoryCache], found without the file's attributes.
+     *
+     * The key the file list stored it under ends in the file's last modified time, which the
+     * viewer only knows after it has read the attributes from the share. The path part of the key
+     * is known at once. Only a thumbnail is returned, never the viewer's own full image, which is
+     * stored under the same path with an extra.
+     */
+    fun cachedThumbnail(memoryCache: MemoryCache?, path: Path): CachedThumbnail? {
+        val cache = memoryCache ?: return null
+        val prefix = "$path$KEY_SEPARATOR"
+        var newest: CachedThumbnail? = null
+        for (key in cache.keys) {
+            if (key.extras.isNotEmpty() || !key.key.startsWith(prefix)) {
+                continue
+            }
+            val lastModified = key.key.substring(prefix.length).toLongOrNull() ?: continue
+            if (newest != null && lastModified <= newest.lastModified) {
+                continue
+            }
+            val bitmap = cache[key]?.bitmap ?: continue
+            newest = CachedThumbnail(key, bitmap, lastModified)
+        }
+        return newest
+    }
+
+    /**
+     * A thumbnail found by [cachedThumbnail]: its memory cache [key], so Coil can use it as the
+     * placeholder of the full image request, and its [bitmap].
+     */
+    class CachedThumbnail(
+        val key: MemoryCache.Key,
+        val bitmap: Bitmap,
+        internal val lastModified: Long
+    )
+
+    private const val KEY_SEPARATOR = ':'
+
+    /**
      * [displayed] has the EXIF orientation applied, as Coil decodes it. The large image view
      * rotates its preview like the image and mirrors the whole view, so it needs the stored
      * pixel orientation back: mirror first, then rotate back.

@@ -7,6 +7,7 @@ package me.zhanghai.android.files.viewer.image
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Point
@@ -38,6 +39,7 @@ import me.zhanghai.android.files.testing.TestJpegs
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -952,5 +954,163 @@ class ImageViewerAdapterTest {
         advance(timeout * 3)
 
         assertFalse(holder.binding.errorText.isVisible)
+    }
+
+    /**
+     * A Coil image loader whose memory cache holds [thumbnails] of the file list, and whose
+     * requests for the full image wait at [release].
+     */
+    private fun imageLoaderWithThumbnails(
+        release: CompletableDeferred<Unit>,
+        vararg thumbnails: Pair<Path, Bitmap>
+    ): ImageLoader =
+        ImageLoader.Builder(activity)
+            .components {
+                add(object : Interceptor {
+                    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+                        release.await()
+                        return chain.proceed(chain.request)
+                    }
+                })
+                add(Fetcher.Factory<Pair<Path, BasicFileAttributes>> { _, _, _ ->
+                    val jpeg = TestJpegs.encode(TestJpegs.quadrants(64, 48))
+                    Fetcher {
+                        SourceResult(
+                            coil.decode.ImageSource(Buffer().write(jpeg), activity),
+                            "image/jpeg", DataSource.NETWORK
+                        )
+                    }
+                })
+            }
+            .build()
+            .also { loader ->
+                thumbnails.forEach { (path, bitmap) ->
+                    loader.memoryCache!![ThumbnailPlaceholder.memoryCacheKey(path, datedAttributes)] =
+                        coil.memory.MemoryCache.Value(bitmap)
+                }
+            }
+
+    private fun shownBitmap(holder: ImageViewerAdapter.ViewHolder): Bitmap? =
+        (holder.binding.image.drawable as? BitmapDrawable)?.bitmap
+
+    /**
+     * Regression: the thumbnail preview came later than in 2.1.13. The page waited for its image
+     * info, which on a remote share waits for a viewer read turn, before Coil could show the
+     * thumbnail as its placeholder. The cached thumbnail is now shown from the bind on, while the
+     * image info is still being read.
+     */
+    @Test
+    fun theCachedThumbnailIsShownWhileTheImageInfoIsStillRead() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val release = CompletableDeferred<Unit>()
+        val thumbnail = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+        try {
+            Coil.setImageLoader(imageLoaderWithThumbnails(release, first to thumbnail))
+            val adapter = ImageViewerAdapter(
+                activity, {}, gate, readPriority = readPriority
+            ) { CompletableDeferred<ImageInfo>().await() }.apply { replace(listOf(first)) }
+            val holder = attachedHolderFor(adapter)
+
+            adapter.onBindViewHolder(holder, 0)
+            idle()
+
+            assertTrue(holder.binding.image.isVisible)
+            assertSame(thumbnail, shownBitmap(holder))
+            assertEquals(LoadPhase.PREVIEW, holder.phase)
+        } finally {
+            release.complete(Unit)
+            Coil.reset()
+        }
+    }
+
+    @Test
+    fun aPageWithoutACachedThumbnailStaysBlackWhileTheImageInfoIsRead() {
+        val gate = NeighborPreloadGate(first)
+        val release = CompletableDeferred<Unit>()
+        try {
+            Coil.setImageLoader(imageLoaderWithThumbnails(release))
+            val adapter = ImageViewerAdapter(activity, {}, gate) {
+                CompletableDeferred<ImageInfo>().await()
+            }.apply { replace(listOf(first)) }
+            val holder = attachedHolderFor(adapter)
+
+            adapter.onBindViewHolder(holder, 0)
+            idle()
+
+            assertFalse(holder.binding.image.isVisible)
+            assertEquals(LoadPhase.LOADING, holder.phase)
+        } finally {
+            release.complete(Unit)
+            Coil.reset()
+        }
+    }
+
+    /** A holder reused for another image never keeps the thumbnail of the previous one. */
+    @Test
+    fun aReboundHolderDoesNotKeepTheThumbnailOfThePreviousImage() {
+        val gate = NeighborPreloadGate(first)
+        val release = CompletableDeferred<Unit>()
+        val thumbnail = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+        try {
+            Coil.setImageLoader(imageLoaderWithThumbnails(release, first to thumbnail))
+            val adapter = ImageViewerAdapter(activity, {}, gate) {
+                CompletableDeferred<ImageInfo>().await()
+            }.apply { replace(listOf(first, second)) }
+            val holder = attachedHolderFor(adapter)
+
+            adapter.onBindViewHolder(holder, 0)
+            idle()
+            assertSame(thumbnail, shownBitmap(holder))
+
+            gate.onPageSelected(second)
+            adapter.onBindViewHolder(holder, 1)
+            idle()
+
+            assertFalse(holder.binding.image.isVisible)
+            assertEquals(null, shownBitmap(holder))
+        } finally {
+            release.complete(Unit)
+            Coil.reset()
+        }
+    }
+
+    /**
+     * The normal view keeps the early thumbnail when Coil starts its request, also if the
+     * attributes read now give another key than the one the file list stored the thumbnail under.
+     */
+    @Test
+    fun coilKeepsTheEarlyThumbnailWhenItStartsWithOtherAttributes() {
+        val gate = NeighborPreloadGate(first)
+        val release = CompletableDeferred<Unit>()
+        val thumbnail = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+        val laterAttributes = Proxy.newProxyInstance(
+            BasicFileAttributes::class.java.classLoader, arrayOf(BasicFileAttributes::class.java)
+        ) { _, method, _ ->
+            when (method.name) {
+                "lastModifiedTime" -> FileTime.fromMillis(5_000)
+                else -> throw UnsupportedOperationException(method.name)
+            }
+        } as BasicFileAttributes
+        try {
+            Coil.setImageLoader(imageLoaderWithThumbnails(release, first to thumbnail))
+            val adapter = ImageViewerAdapter(activity, {}, gate) {
+                ImageInfo(
+                    laterAttributes, 100, 100, "image/jpeg".asMimeType(),
+                    LargeImageOrientation.NORMAL
+                )
+            }.apply { replace(listOf(first)) }
+            val holder = attachedHolderFor(adapter)
+
+            adapter.onBindViewHolder(holder, 0)
+            idle()
+            advance(100)
+
+            assertTrue(holder.binding.image.isVisible)
+            assertSame(thumbnail, shownBitmap(holder))
+        } finally {
+            release.complete(Unit)
+            Coil.reset()
+        }
     }
 }
