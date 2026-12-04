@@ -240,7 +240,6 @@ internal class ImageViewerAdapter(
         isCurrentBind: () -> Boolean,
         timing: ViewerLoadTiming
     ) {
-        val binding = holder.binding
         if (!imageInfo.shouldUseLargeImageView) {
             loadNormalImage(holder, path, imageInfo, isCurrentBind, timing)
         } else {
@@ -255,7 +254,7 @@ internal class ImageViewerAdapter(
      * back without being bound again nothing would end its loading indicator. When the request of
      * the current bind is cancelled and its view is still attached, it is started again here.
      */
-    private fun loadNormalImage(
+    private suspend fun loadNormalImage(
         holder: ViewHolder,
         path: Path,
         imageInfo: ImageInfo,
@@ -263,6 +262,10 @@ internal class ImageViewerAdapter(
         timing: ViewerLoadTiming
     ) {
         val binding = holder.binding
+        // Completed when Coil ends this bind with the image or an error. The load job of the
+        // holder waits for it, so a Coil load that is still running counts as active, like the
+        // large image load, and a tap on the timeout error page does not start it again.
+        val coilEnded = CompletableDeferred<Unit>()
         val placeholderKey = ThumbnailPlaceholder.memoryCacheKey(path, imageInfo.attributes)
         if (binding.root.context.imageLoader.memoryCache?.get(placeholderKey) != null) {
             // The thumbnail of the file list is shown as a placeholder while the full image
@@ -284,6 +287,7 @@ internal class ImageViewerAdapter(
                                 holder.cancelLoadTimeout()
                                 holder.timing?.finish(ViewerLoadTiming.Result.OK)
                                 preloadGate.onPageLoaded(path)
+                                coilEnded.complete(Unit)
                             }
                         },
                         onError = { _, result ->
@@ -293,6 +297,7 @@ internal class ImageViewerAdapter(
                                 holder.cancelLoadTimeout()
                                 holder.timing?.finish(ViewerLoadTiming.Result.ERROR, result.throwable)
                                 preloadGate.onPageLoaded(path)
+                                coilEnded.complete(Unit)
                             }
                         },
                         onCancel = { _ ->
@@ -306,7 +311,12 @@ internal class ImageViewerAdapter(
                                     holder.cancelLoadTimeout()
                                     holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED, cancelled)
                                     preloadGate.onPageLoaded(path)
+                                    coilEnded.complete(Unit)
                                 }
+                            } else if (isCurrentBind()) {
+                                // Detached before the request started. Coil starts it again when
+                                // the view is attached, also without a new bind, so the load goes
+                                // on. Only this bind being replaced or its holder recycled ends it.
                             }
                         }
                     )
@@ -314,6 +324,7 @@ internal class ImageViewerAdapter(
             }
         }
         start()
+        coilEnded.await()
     }
 
     /**
@@ -336,6 +347,7 @@ internal class ImageViewerAdapter(
         val decodeStarted = CompletableDeferred<Unit>()
         val finished = CompletableDeferred<Unit>()
         var loaded = false
+        var hasPreview = false
         fun fail(e: Exception) {
             if (!finished.complete(Unit)) {
                 return
@@ -374,8 +386,9 @@ internal class ImageViewerAdapter(
                 override fun onReady() {
                     setDoubleTapZoomScale(binding.largeImage.cropScale)
                     binding.largeImage.fadeInUnsafe(true)
-                    // The preview or the base layer is on screen. A stall must not cover it.
-                    if (isCurrent()) {
+                    // Without a preview this means the base layer is loaded, and onImageLoaded()
+                    // follows and ends the load. It is not the place to end the stall check.
+                    if (isCurrent() && hasPreview) {
                         holder.phase = LoadPhase.PREVIEW
                         holder.cancelLoadTimeout()
                     }
@@ -443,6 +456,7 @@ internal class ImageViewerAdapter(
             }
             val imageSource = ImageSource.uri(LARGE_IMAGE_URI)
             val previewSource = binding.largeImagePreview(path, imageInfo)
+            hasPreview = previewSource != null
             if (previewSource != null) {
                 // A preview needs the dimensions of the image.
                 imageSource.dimensions(imageInfo.width, imageInfo.height)
@@ -602,7 +616,7 @@ internal class ImageViewerAdapter(
      */
     fun onPageSelected(position: Int) {
         val path = list.getOrNull(position) ?: return
-        val holder = boundHolders.firstOrNull { it.boundPath === path }
+        val holder = boundHolders.firstOrNull { it.boundPath == path }
             ?: return
         if (holder.phase != LoadPhase.LOADING || !holder.loadStarted) {
             return
@@ -623,7 +637,7 @@ internal class ImageViewerAdapter(
     }
 
     private fun isLoadActive(path: Path): Boolean {
-        val holder = boundHolders.firstOrNull { it.boundPath === path }
+        val holder = boundHolders.firstOrNull { it.boundPath == path }
         return holder?.loadJob?.isActive == true && holder.phase == LoadPhase.LOADING
     }
 

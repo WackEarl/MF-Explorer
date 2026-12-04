@@ -19,6 +19,13 @@ import androidx.activity.ComponentActivity
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil.Coil
+import coil.ImageLoader
+import coil.decode.DataSource
+import coil.fetch.Fetcher
+import coil.fetch.SourceResult
+import coil.intercept.Interceptor
+import coil.request.ImageResult
 import com.davemorrissey.labs.subscaleview.decoder.ImageRegionDecoder
 import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
@@ -28,6 +35,7 @@ import kotlinx.coroutines.CompletableDeferred
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.testing.TestJpegs
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -800,6 +808,108 @@ class ImageViewerAdapterTest {
             assertEquals(1, reads)
         } finally {
             initGate.countDown()
+        }
+    }
+
+    /**
+     * N-A: like the large image path, a Coil load (view=normal) that is still running counts as
+     * active. A tap on the timeout error page does not throw it away and start it again, and the
+     * image replaces the error page when it arrives.
+     */
+    @Test
+    fun aTapOnTheTimeoutErrorPageDoesNotRestartACoilLoadThatIsStillRunning() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val timeout = 15_000L
+        val release = CompletableDeferred<Unit>()
+        val jpeg = TestJpegs.encode(TestJpegs.quadrants(64, 48))
+        try {
+            Coil.setImageLoader(
+                ImageLoader.Builder(activity)
+                    .components {
+                        add(object : Interceptor {
+                            override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+                                release.await()
+                                return chain.proceed(chain.request)
+                            }
+                        })
+                        add(Fetcher.Factory<Pair<Path, BasicFileAttributes>> { _, options, _ ->
+                            Fetcher {
+                                SourceResult(
+                                    coil.decode.ImageSource(Buffer().write(jpeg), activity),
+                                    "image/jpeg", DataSource.NETWORK
+                                )
+                            }
+                        })
+                    }
+                    .build()
+            )
+            var reads = 0
+            val adapter = ImageViewerAdapter(
+                activity, {}, gate, readPriority = readPriority, loadTimeoutMillis = timeout
+            ) {
+                reads++
+                ImageInfo(
+                    datedAttributes, 100, 100, "image/jpeg".asMimeType(),
+                    LargeImageOrientation.NORMAL
+                )
+            }.apply { replace(listOf(first)) }
+            val holder = attachedHolderFor(adapter)
+            var reloads = 0
+            adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+                override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) {
+                    reloads++
+                }
+            })
+
+            adapter.onBindViewHolder(holder, 0)
+            idle()
+            advance(timeout)
+            assertTrue(holder.binding.errorText.isVisible)
+
+            // Tap on the error page while Coil is still loading.
+            adapter.reloadIfFailed(0)
+            idle()
+            assertEquals(0, reloads)
+
+            release.complete(Unit)
+            drawUntil(holder.binding.root) { !holder.binding.errorText.isVisible }
+
+            assertFalse(holder.binding.errorText.isVisible)
+            assertTrue(holder.binding.image.isVisible)
+            assertEquals(1, reads)
+        } finally {
+            release.complete(Unit)
+            Coil.reset()
+        }
+    }
+
+    /** N-B: without a preview, onReady() does not end the stall check of a large image. */
+    @Test
+    fun aLargeImageWithoutAPreviewStillShowsTheErrorPageWhenItStalls() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val hang = CountDownLatch(1)
+        val decoder = UndecodableDecoder(8000, 6000, hang)
+        val timeout = 15_000L
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, newLargeImageDecoder = { decoder },
+            readPriority = readPriority, loadTimeoutMillis = timeout,
+            largeImageDecodeTimeoutMillis = 10 * timeout
+        ) { largeImageInfo() }.apply { replace(listOf(first)) }
+        val recyclerView = recyclerViewFor(adapter)
+        val holder = recyclerView.findViewHolderForAdapterPosition(0)
+            as ImageViewerAdapter.ViewHolder
+        try {
+            drawUntil(holder.binding.root) { decoder.decodeAttempts.get() > 0 }
+            assertTrue(decoder.decodeAttempts.get() > 0)
+            assertEquals(LoadPhase.LOADING, holder.phase)
+
+            advance(timeout)
+
+            assertTrue(holder.binding.errorText.isVisible)
+        } finally {
+            hang.countDown()
         }
     }
 
