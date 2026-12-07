@@ -57,6 +57,31 @@ class PathImageRegionDecoderTest {
         }
     }
 
+    /** Review of #115: the message must not carry the path, the view logs it. */
+    @Test
+    fun anUndecodableFileFailsWithoutItsPathInTheMessage() {
+        val secret = Proxy.newProxyInstance(
+            Path::class.java.classLoader, arrayOf(Path::class.java)
+        ) { proxy, method, args ->
+            when (method.name) {
+                "toString" -> "/mnt/private-share/IMG_0042.jpg"
+                "hashCode" -> 42
+                "equals" -> proxy === args?.get(0)
+                else -> throw AssertionError(method.name)
+            }
+        } as Path
+        val decoder = PathImageRegionDecoder(secret) {
+            ByteArrayInputStream("not an image".toByteArray())
+        }
+        try {
+            decoder.init(context, uri)
+            org.junit.Assert.fail("Expected IOException")
+        } catch (e: IOException) {
+            val text = generateSequence<Throwable>(e) { it.cause }.joinToString { it.toString() }
+            assertFalse(text, "private-share" in text || "IMG_0042" in text)
+        }
+    }
+
     @Test
     fun readsThePathAndClosesItsStream() {
         val opened = mutableListOf<Path>()

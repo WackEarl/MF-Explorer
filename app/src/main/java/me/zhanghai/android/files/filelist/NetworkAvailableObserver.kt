@@ -13,6 +13,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import me.zhanghai.android.files.util.LogRedaction
 
 /**
  * Calls [onAvailable] on the main thread when a default network becomes available while the
@@ -46,7 +47,7 @@ internal class NetworkAvailableObserver(
             true
         } catch (e: RuntimeException) {
             // SecurityException or too many callbacks: onResume still retries.
-            Log.w(TAG, "Cannot watch the default network", e)
+            Log.w(TAG, "Cannot watch the default network", LogRedaction.copyForLog(e))
             false
         }
     }
@@ -62,7 +63,7 @@ internal class NetworkAvailableObserver(
                 ?.unregisterNetworkCallback(callback)
         } catch (e: IllegalArgumentException) {
             // Not registered.
-            Log.w(TAG, "Cannot unregister the network callback", e)
+            Log.w(TAG, "Cannot unregister the network callback", LogRedaction.copyForLog(e))
         }
     }
 

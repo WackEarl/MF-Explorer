@@ -16,6 +16,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.os.LocaleListCompat
 import org.xmlpull.v1.XmlPullParser
 import java.io.FileNotFoundException
+import me.zhanghai.android.files.util.LogRedaction
 
 /**
  * @see android.app.LocaleConfig
@@ -70,7 +71,7 @@ class LocaleConfigCompat(context: Context) {
             val resourceId = try {
                 getLocaleConfigResourceId(context)
             } catch (e: Exception) {
-                Log.w(TAG, "The resource file pointed to by the given resource ID isn't found.", e)
+                Log.w(TAG, "The resource file pointed to by the given resource ID isn't found.", LogRedaction.copyForLog(e))
             }
             if (resourceId == ResourcesCompat.ID_NULL) {
                 status = STATUS_NOT_SPECIFIED
@@ -81,7 +82,7 @@ class LocaleConfigCompat(context: Context) {
                     status = STATUS_SUCCESS
                 } catch (e: Exception) {
                     val resourceEntryName = resources.getResourceEntryName(resourceId)
-                    Log.w(TAG, "Failed to parse XML configuration from $resourceEntryName", e)
+                    Log.w(TAG, "Failed to parse XML configuration from $resourceEntryName", LogRedaction.copyForLog(e))
                     status = STATUS_PARSING_FAILED
                 }
             }
