@@ -883,6 +883,52 @@ class ImageViewerAdapterTest {
         assertTrue(neighbor.binding.errorText.isVisible)
     }
 
+    /**
+     * A holder whose neighbor page stalled is recycled and bound to another page. When that page
+     * is selected right after its load started, it gets the full load timeout, not the error
+     * page that the stall of the previous page had left pending.
+     */
+    @Test
+    fun aStallOfThePreviousPageDoesNotTimeOutTheNextPageOfTheHolder() {
+        val third = path("3.jpg")
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val timeout = 15_000L
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, readPriority = readPriority, swipeWindow = ViewerSwipeWindow(),
+            loadTimeoutMillis = timeout
+        ) { path ->
+            if (path === first) {
+                imageInfo().also { gate.onPageLoaded(first) }
+            } else {
+                CompletableDeferred<ImageInfo>().await()
+            }
+        }.apply { replace(listOf(first, second, third)) }
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val current = adapter.onCreateViewHolder(parent, 0).also { parent.addView(it.itemView) }
+        val neighbor = adapter.onCreateViewHolder(parent, 0).also { parent.addView(it.itemView) }
+        adapter.onBindViewHolder(current, 0)
+        adapter.onBindViewHolder(neighbor, 1)
+        idle()
+        // The neighbor stalls while it is not selected.
+        advance(timeout * 2)
+        assertFalse(neighbor.binding.errorText.isVisible)
+
+        // Its holder is recycled and bound to the next page, whose load starts.
+        adapter.onViewRecycled(neighbor)
+        adapter.onBindViewHolder(neighbor, 2)
+        idle()
+        gate.onPageSelected(third)
+        readPriority.onPageSelected(third)
+        adapter.reloadIfFailed(2)
+        idle()
+
+        assertFalse(neighbor.binding.errorText.isVisible)
+        advance(timeout)
+        assertTrue(neighbor.binding.errorText.isVisible)
+    }
+
     /** Test 3: the timeout shows the error page, a late image replaces it, no second read. */
     @Test
     fun aLateImageAfterTheTimeoutReplacesTheErrorPageWithoutASecondRead() {
@@ -1021,7 +1067,7 @@ class ImageViewerAdapterTest {
         try {
             drawUntil(holder.binding.root) { decoder.decodeAttempts.get() > 0 }
             assertTrue(decoder.decodeAttempts.get() > 0)
-            assertEquals(LoadPhase.LOADING, holder.phase)
+            assertEquals(LoadPhase.LOADING, holder.load.phase)
 
             advance(timeout)
 
@@ -1063,7 +1109,7 @@ class ImageViewerAdapterTest {
             assertTrue(holder.binding.largeImage.isVisible)
 
             largeImageEventListener(holder).onReady()
-            assertEquals(LoadPhase.LOADING, holder.phase)
+            assertEquals(LoadPhase.LOADING, holder.load.phase)
 
             advance(timeout)
 
@@ -1132,7 +1178,7 @@ class ImageViewerAdapterTest {
 
             adapter.onBindViewHolder(holder, 0)
             idle()
-            assertEquals(LoadPhase.PREVIEW, holder.phase)
+            assertEquals(LoadPhase.PREVIEW, holder.load.phase)
 
             advance(timeout * 3)
 
@@ -1178,7 +1224,7 @@ class ImageViewerAdapterTest {
             idle()
 
             assertTrue("no network read outside the window", fourth !in reads)
-            assertEquals(LoadPhase.PREVIEW, holder.phase)
+            assertEquals(LoadPhase.PREVIEW, holder.load.phase)
             assertTrue(holder.binding.image.isVisible)
             assertSame(thumbnail, (holder.binding.image.drawable as BitmapDrawable).bitmap)
         } finally {
@@ -1211,7 +1257,7 @@ class ImageViewerAdapterTest {
             adapter.onBindViewHolder(holder, 0)
             idle()
             assertTrue(holder.binding.largeImage.isVisible)
-            assertEquals(LoadPhase.PREVIEW, holder.phase)
+            assertEquals(LoadPhase.PREVIEW, holder.load.phase)
 
             advance(timeout * 3)
 
@@ -1302,7 +1348,7 @@ class ImageViewerAdapterTest {
 
         adapter.onBindViewHolder(holder, 0)
         idle()
-        holder.phase = LoadPhase.PREVIEW
+        holder.load.phase = LoadPhase.PREVIEW
         advance(timeout * 3)
 
         assertFalse(holder.binding.errorText.isVisible)
@@ -1369,7 +1415,7 @@ class ImageViewerAdapterTest {
 
             assertTrue(holder.binding.image.isVisible)
             assertSame(thumbnail, shownBitmap(holder))
-            assertEquals(LoadPhase.PREVIEW, holder.phase)
+            assertEquals(LoadPhase.PREVIEW, holder.load.phase)
         } finally {
             release.complete(Unit)
             Coil.reset()
@@ -1391,7 +1437,7 @@ class ImageViewerAdapterTest {
             idle()
 
             assertFalse(holder.binding.image.isVisible)
-            assertEquals(LoadPhase.LOADING, holder.phase)
+            assertEquals(LoadPhase.LOADING, holder.load.phase)
         } finally {
             release.complete(Unit)
             Coil.reset()
