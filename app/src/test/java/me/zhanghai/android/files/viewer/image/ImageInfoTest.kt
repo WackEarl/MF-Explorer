@@ -110,4 +110,68 @@ class ImageInfoTest {
         assertTrue(info.shouldUseLargeImageView)
         assertTrue(1676L * 5460 * 4 < 100L * 1024 * 1024)
     }
+
+    @Test
+    fun aLargeJpegKeepsItsExifThumbnailFromTheHeaderRead() {
+        val main = TestJpegs.encode(TestJpegs.quadrants(4400, 2000, noise = true))
+        // 2.2:1 like the image, so it shows all of it.
+        val thumbnail = TestJpegs.encode(TestJpegs.quadrants(176, 80))
+        val jpeg = TestJpegs.withExif(main, orientation = 1, thumbnail = thumbnail)
+        val opened = mutableListOf<CountingSource>()
+
+        val info = readImageInfo(attributes, "image/jpeg".asMimeType()) {
+            jpeg.countingSource().also { opened += it.first }.second
+        }
+
+        val bitmap = info.exifThumbnail!!
+        assertEquals(176, bitmap.width)
+        assertEquals(80, bitmap.height)
+        assertEquals("176x80", info.exifThumbnailState)
+        // Still one open and the header bytes only.
+        assertEquals(1, opened.size)
+        assertTrue("read ${opened[0].bytesRead} bytes", opened[0].bytesRead <= 64 * 1024)
+    }
+
+    @Test
+    fun aLargeJpegWithoutAnExifThumbnailSaysSo() {
+        val main = TestJpegs.encode(TestJpegs.quadrants(4400, 2000))
+        val jpeg = TestJpegs.withExif(main, orientation = 6, thumbnail = null)
+
+        val info = readImageInfo(attributes, "image/jpeg".asMimeType()) {
+            jpeg.countingSource().second
+        }
+
+        assertEquals(null, info.exifThumbnail)
+        assertEquals("absent", info.exifThumbnailState)
+    }
+
+    @Test
+    fun anExifThumbnailThatDoesNotShowTheWholeImageIsNotUsed() {
+        val main = TestJpegs.encode(TestJpegs.quadrants(4400, 2000))
+        // 4:3 and not padded with black bars: a crop, not the whole 2.2:1 image.
+        val thumbnail = TestJpegs.encode(TestJpegs.quadrants(160, 120))
+        val jpeg = TestJpegs.withExif(main, orientation = 1, thumbnail = thumbnail)
+
+        val info = readImageInfo(attributes, "image/jpeg".asMimeType()) {
+            jpeg.countingSource().second
+        }
+
+        assertEquals(null, info.exifThumbnail)
+        assertEquals("unusable", info.exifThumbnailState)
+    }
+
+    @Test
+    fun aNormalViewImageDoesNotLookForAnExifThumbnail() {
+        val main = TestJpegs.encode(TestJpegs.quadrants(400, 300))
+        val jpeg = TestJpegs.withExif(main, orientation = 1, thumbnail = TestJpegs.encode(
+            TestJpegs.quadrants(160, 120)
+        ))
+
+        val info = readImageInfo(attributes, "image/jpeg".asMimeType()) {
+            jpeg.countingSource().second
+        }
+
+        assertFalse(info.shouldUseLargeImageView)
+        assertEquals(null, info.exifThumbnailState)
+    }
 }
