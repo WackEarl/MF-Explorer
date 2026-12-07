@@ -33,8 +33,14 @@ class PathImageRegionDecoderTest {
 
     private val path = Proxy.newProxyInstance(
         Path::class.java.classLoader, arrayOf(Path::class.java)
-    ) { _, method, _ ->
-        if (method.name == "toString") "image.jpg" else throw AssertionError(method.name)
+    ) { proxy, method, args ->
+        // The decode turn compares paths. Nothing else of the path may be touched.
+        when (method.name) {
+            "toString" -> "image.jpg"
+            "equals" -> proxy === args?.get(0)
+            "hashCode" -> 1
+            else -> throw AssertionError(method.name)
+        }
     } as Path
 
     // Not served by anyone: a decoder that opened the URI would fail.

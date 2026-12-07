@@ -324,9 +324,47 @@ internal class ViewerReadPriority {
         }
     }
 
+    /**
+     * Runs [block] in a turn of [path], waiting for it on this thread like [acquireBlocking], and
+     * adds the time waited to [timing] as decode wait.
+     */
+    @Throws(StaleDecoderException::class)
+    fun <T> inTurnBlocking(
+        path: Path,
+        timing: ViewerLoadTiming?,
+        isCurrent: () -> Boolean,
+        block: () -> T
+    ): T {
+        val waitStart = System.nanoTime()
+        val turn = try {
+            acquireBlocking(path, isCurrent = isCurrent)
+        } finally {
+            timing?.addDecodeWait(System.nanoTime() - waitStart)
+        }
+        try {
+            return block()
+        } finally {
+            release(turn)
+        }
+    }
+
     companion object {
         /** Shared by the viewer and Coil's fetcher, which the viewer does not construct. */
         val shared = ViewerReadPriority()
+
+        /**
+         * Turns for the large image view's decodes, apart from the read turns: one image decodes
+         * at a time, the selected image first. A neighbor that decodes at the same time as the
+         * selected image made both of them about twice as slow on a phone, and its decode does
+         * not hold up any read.
+         */
+        val decodes = ViewerReadPriority()
+
+        /** The page of [path] is selected: its reads and decodes go first. */
+        fun selectPage(path: Path?) {
+            shared.onPageSelected(path)
+            decodes.onPageSelected(path)
+        }
 
         /** How often a blocking wait for a turn looks whether its image is still shown. */
         private const val STALE_CHECK_MILLIS = 200L

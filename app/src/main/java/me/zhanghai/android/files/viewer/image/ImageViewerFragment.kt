@@ -106,7 +106,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         // This will set up window flags.
         systemUiHelper.show()
         neighborPreloadGate = NeighborPreloadGate(paths.getOrNull(args.position))
-        ViewerReadPriority.shared.onPageSelected(paths.getOrNull(args.position))
+        ViewerReadPriority.selectPage(paths.getOrNull(args.position))
         ViewerSwipeWindow.shared.setPages(paths)
         ViewerSwipeWindow.shared.onPageSelected(args.position)
         adapter = ImageViewerAdapter(
@@ -123,7 +123,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
                     neighborPreloadGate.onPageSelected(paths.getOrNull(position))
-                    ViewerReadPriority.shared.onPageSelected(paths.getOrNull(position))
+                    ViewerReadPriority.selectPage(paths.getOrNull(position))
                     this@ImageViewerFragment.adapter.onPageSelected(position)
                     this@ImageViewerFragment.adapter.reloadIfFailed(position)
                     // ViewPager2 selects the page from a scroll callback of its RecyclerView,
@@ -147,7 +147,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
         // The pager may have restored another page than the one it was opened with.
         neighborPreloadGate.onPageSelected(currentPath)
-        ViewerReadPriority.shared.onPageSelected(currentPath)
+        ViewerReadPriority.selectPage(currentPath)
         adapter.onPageSelected(binding.viewPager.currentItem)
         updateTitle()
     }
@@ -215,7 +215,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         }
         // Another image now sits at the current position without a page change.
         neighborPreloadGate.onPageSelected(currentPath)
-        ViewerReadPriority.shared.onPageSelected(currentPath)
+        ViewerReadPriority.selectPage(currentPath)
         adapter.onPageSelected(binding.viewPager.currentItem)
         updateTitle()
         // Work around blank screen due to ViewPager2.PageTransformer not being called (and thus the
