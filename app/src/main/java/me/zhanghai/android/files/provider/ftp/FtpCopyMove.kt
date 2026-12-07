@@ -5,13 +5,17 @@
 
 package me.zhanghai.android.files.provider.ftp
 
-import java8.nio.file.FileAlreadyExistsException
-import java8.nio.file.NoSuchFileException
 import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.common.CopyOptions
-import me.zhanghai.android.files.provider.common.copyTo
+import me.zhanghai.android.files.provider.common.Move
+import me.zhanghai.android.files.provider.common.StreamCopy
+import me.zhanghai.android.files.provider.common.checkExistingTarget
+import me.zhanghai.android.files.provider.common.copyStreams
+import me.zhanghai.android.files.provider.common.moveByRenameOrCopy
 import me.zhanghai.android.files.provider.ftp.client.Client
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 internal object FtpCopyMove {
     @Throws(IOException::class)
@@ -30,14 +34,10 @@ internal object FtpCopyMove {
             throw e.toFileSystemExceptionForFtp(target.toString())
         }
         val sourceSize = sourceFile.size
+        if (checkExistingTarget(source, target, targetFile != null, sourceSize, copyOptions)) {
+            return
+        }
         if (targetFile != null) {
-            if (source == target) {
-                copyOptions.progressListener?.invoke(sourceSize)
-                return
-            }
-            if (!copyOptions.replaceExisting) {
-                throw FileAlreadyExistsException(source.toString(), target.toString(), null)
-            }
             try {
                 Client.delete(target, targetFile.isDirectory)
             } catch (e: IOException) {
@@ -56,46 +56,40 @@ internal object FtpCopyMove {
             sourceFile.isSymbolicLink ->
                 throw UnsupportedOperationException("Cannot copy symbolic links")
             else -> {
-                val sourceInputStream = try {
-                    Client.retrieveFile(source)
-                } catch (e: IOException) {
-                    throw e.toFileSystemExceptionForFtp(source.toString())
-                }
-                try {
-                    val targetOutputStream = try {
-                        Client.storeFile(target)
-                    } catch (e: IOException) {
-                        throw e.toFileSystemExceptionForFtp(target.toString())
-                    }
-                    var successful = false
-                    try {
-                        sourceInputStream.copyTo(
-                            targetOutputStream, copyOptions.progressIntervalMillis,
-                            copyOptions.progressListener
-                        )
-                        successful = true
-                    } finally {
-                        try {
-                            targetOutputStream.close()
-                        } catch (e: IOException) {
-                            throw e.toFileSystemExceptionForFtp(target.toString())
-                        } finally {
-                            if (!successful) {
-                                try {
-                                    Client.delete(target, sourceFile.isDirectory)
-                                } catch (e: IOException) {
-                                    e.printStackTrace()
-                                }
+                copyStreams(
+                    object : StreamCopy {
+                        override fun openSource(): InputStream =
+                            try {
+                                Client.retrieveFile(source)
+                            } catch (e: IOException) {
+                                throw e.toFileSystemExceptionForFtp(source.toString())
+                            }
+
+                        override fun openTarget(): OutputStream =
+                            try {
+                                Client.storeFile(target)
+                            } catch (e: IOException) {
+                                throw e.toFileSystemExceptionForFtp(target.toString())
+                            }
+
+                        override fun commit() {}
+
+                        override fun discard() {
+                            try {
+                                Client.delete(target, sourceFile.isDirectory)
+                            } catch (e: IOException) {
+                                e.printStackTrace()
                             }
                         }
-                    }
-                } finally {
-                    try {
-                        sourceInputStream.close()
-                    } catch (e: IOException) {
-                        throw e.toFileSystemExceptionForFtp(source.toString())
-                    }
-                }
+
+                        override fun sourceCloseFailed(e: IOException): IOException =
+                            e.toFileSystemExceptionForFtp(source.toString())
+
+                        override fun targetCloseFailed(e: IOException): IOException =
+                            e.toFileSystemExceptionForFtp(target.toString())
+                    },
+                    copyOptions
+                )
             }
         }
         // We don't take error when copying attribute fatal, so errors will only be logged from now
@@ -125,56 +119,51 @@ internal object FtpCopyMove {
             throw e.toFileSystemExceptionForFtp(target.toString())
         }
         val sourceSize = sourceFile.size
+        if (checkExistingTarget(source, target, targetFile != null, sourceSize, copyOptions)) {
+            return
+        }
         if (targetFile != null) {
-            if (source == target) {
-                copyOptions.progressListener?.invoke(sourceSize)
-                return
-            }
-            if (!copyOptions.replaceExisting) {
-                throw FileAlreadyExistsException(source.toString(), target.toString(), null)
-            }
             try {
                 Client.delete(target, targetFile.isDirectory)
             } catch (e: IOException) {
                 throw e.toFileSystemExceptionForFtp(target.toString())
             }
         }
-        var renameSuccessful = false
-        try {
-            Client.renameFile(source, target)
-            renameSuccessful = true
-        } catch (e: IOException) {
-            if (copyOptions.atomicMove) {
-                throw e.toFileSystemExceptionForFtp(source.toString(), target.toString())
-            }
-            // Ignored.
-        }
-        if (renameSuccessful) {
-            copyOptions.progressListener?.invoke(sourceSize)
-            return
-        }
-        if (copyOptions.atomicMove) {
-            throw AssertionError()
-        }
-        var copyOptions = copyOptions
-        if (!copyOptions.copyAttributes || !copyOptions.noFollowLinks) {
-            copyOptions = CopyOptions(
-                copyOptions.replaceExisting, true, false, true, copyOptions.progressIntervalMillis,
-                copyOptions.progressListener
-            )
-        }
-        copy(source, target, copyOptions)
-        try {
-            Client.delete(source, sourceFile.isDirectory)
-        } catch (e: IOException) {
-            if (e.toFileSystemExceptionForFtp(source.toString()) !is NoSuchFileException) {
-                try {
-                    Client.delete(target, sourceFile.isDirectory)
-                } catch (e2: IOException) {
-                    e.addSuppressed(e2.toFileSystemExceptionForFtp(target.toString()))
+        moveByRenameOrCopy(
+            object : Move {
+                override fun rename(): Boolean {
+                    try {
+                        Client.renameFile(source, target)
+                        return true
+                    } catch (e: IOException) {
+                        if (copyOptions.atomicMove) {
+                            throw e.toFileSystemExceptionForFtp(source.toString(), target.toString())
+                        }
+                        return false
+                    }
                 }
-            }
-            throw e.toFileSystemExceptionForFtp(source.toString())
-        }
+
+                override fun copy(copyOptions: CopyOptions) {
+                    FtpCopyMove.copy(source, target, copyOptions)
+                }
+
+                override fun deleteSource() {
+                    try {
+                        Client.delete(source, sourceFile.isDirectory)
+                    } catch (e: IOException) {
+                        throw e.toFileSystemExceptionForFtp(source.toString())
+                    }
+                }
+
+                override fun deleteTarget() {
+                    try {
+                        Client.delete(target, sourceFile.isDirectory)
+                    } catch (e: IOException) {
+                        throw e.toFileSystemExceptionForFtp(target.toString())
+                    }
+                }
+            },
+            copyOptions, sourceSize
+        )
     }
 }

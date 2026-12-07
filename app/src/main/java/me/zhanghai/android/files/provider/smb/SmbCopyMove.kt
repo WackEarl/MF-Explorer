@@ -14,7 +14,10 @@ import java8.nio.file.FileSystemException
 import java8.nio.file.NoSuchFileException
 import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.common.CopyOptions
-import me.zhanghai.android.files.provider.common.toByteString
+import me.zhanghai.android.files.provider.common.Move
+import me.zhanghai.android.files.provider.common.checkExistingTarget
+import me.zhanghai.android.files.provider.common.moveByRenameOrCopy
+import me.zhanghai.android.files.provider.common.tempCopyFileName
 import me.zhanghai.android.files.provider.smb.client.Client
 import me.zhanghai.android.files.provider.smb.client.ClientException
 import me.zhanghai.android.files.provider.smb.client.FileInformation
@@ -49,16 +52,16 @@ internal object SmbCopyMove {
         if (targetInformation != null) {
             targetInformation as? FileInformation
                 ?: throw FileSystemException(target.toString(), null, "Cannot copy shares")
-            if (SmbFileKey(source, sourceInformation.fileId)
-                == SmbFileKey(target, targetInformation.fileId)) {
-                copyOptions.progressListener?.invoke(sourceInformation.endOfFile)
-                return
-            }
-            if (!copyOptions.replaceExisting) {
-                throw FileAlreadyExistsException(source.toString(), target.toString(), null)
-            }
-            // Symbolic links may not be supported so we cannot simply delete the target here.
         }
+        if (checkExistingTarget(
+                source, target, targetInformation != null, sourceInformation.endOfFile, copyOptions
+            ) {
+                SmbFileKey(source, sourceInformation.fileId) ==
+                    SmbFileKey(target, (targetInformation as FileInformation).fileId)
+            }) {
+            return
+        }
+        // Symbolic links may not be supported so we cannot simply delete an existing target here.
         val sourceIsReparsePoint = sourceInformation.fileAttributes
             .hasBits(FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value)
         val sourceIsDirectory = !sourceIsReparsePoint &&
@@ -216,58 +219,56 @@ internal object SmbCopyMove {
         if (targetInformation != null) {
             targetInformation as? FileInformation
                 ?: throw FileSystemException(target.toString(), null, "Cannot move shares")
-            if (SmbFileKey(source, sourceInformation.fileId)
-                == SmbFileKey(target, targetInformation.fileId)) {
-                copyOptions.progressListener?.invoke(sourceInformation.endOfFile)
-                return
-            }
-            if (!copyOptions.replaceExisting) {
-                throw FileAlreadyExistsException(source.toString(), target.toString(), null)
-            }
         }
-        var renameSuccessful = false
-        try {
-            Client.rename(source, target)
-            renameSuccessful = true
-        } catch (e: ClientException) {
-            if (copyOptions.atomicMove) {
-                e.maybeThrowAtomicMoveNotSupportedException(source.toString(), target.toString())
-                e.maybeThrowInvalidFileNameException(target.toString())
-                throw e.toFileSystemException(source.toString(), target.toString())
-            }
-            // Ignored.
-        }
-        if (renameSuccessful) {
-            copyOptions.progressListener?.invoke(sourceInformation.endOfFile)
+        if (checkExistingTarget(
+                source, target, targetInformation != null, sourceInformation.endOfFile, copyOptions
+            ) {
+                SmbFileKey(source, sourceInformation.fileId) ==
+                    SmbFileKey(target, (targetInformation as FileInformation).fileId)
+            }) {
             return
         }
-        if (copyOptions.atomicMove) {
-            throw AssertionError()
-        }
-        var copyOptions = copyOptions
-        if (!copyOptions.copyAttributes || !copyOptions.noFollowLinks) {
-            copyOptions = CopyOptions(
-                copyOptions.replaceExisting, true, false, true, copyOptions.progressIntervalMillis,
-                copyOptions.progressListener
-            )
-        }
-        copy(source, target, copyOptions)
-        try {
-            Client.delete(source)
-        } catch (e: ClientException) {
-            if (e.toFileSystemException(source.toString()) !is NoSuchFileException) {
-                try {
-                    Client.delete(target)
-                } catch (e2: ClientException) {
-                    e.addSuppressed(e2.toFileSystemException(target.toString()))
+        moveByRenameOrCopy(
+            object : Move {
+                override fun rename(): Boolean {
+                    try {
+                        Client.rename(source, target)
+                        return true
+                    } catch (e: ClientException) {
+                        if (copyOptions.atomicMove) {
+                            e.maybeThrowAtomicMoveNotSupportedException(
+                                source.toString(), target.toString()
+                            )
+                            e.maybeThrowInvalidFileNameException(target.toString())
+                            throw e.toFileSystemException(source.toString(), target.toString())
+                        }
+                        return false
+                    }
                 }
-            }
-            throw e.toFileSystemException(source.toString())
-        }
+
+                override fun copy(copyOptions: CopyOptions) {
+                    SmbCopyMove.copy(source, target, copyOptions)
+                }
+
+                override fun deleteSource() {
+                    try {
+                        Client.delete(source)
+                    } catch (e: ClientException) {
+                        throw e.toFileSystemException(source.toString())
+                    }
+                }
+
+                override fun deleteTarget() {
+                    try {
+                        Client.delete(target)
+                    } catch (e: ClientException) {
+                        throw e.toFileSystemException(target.toString())
+                    }
+                }
+            },
+            copyOptions, sourceInformation.endOfFile
+        )
     }
 
-    private fun SmbPath.tempCopy(): SmbPath {
-        val name = fileNameByteString?.toString().orEmpty()
-        return resolveSibling(".$name.mftmp${System.nanoTime()}".toByteString())
-    }
+    private fun SmbPath.tempCopy(): SmbPath = resolveSibling(tempCopyFileName(fileNameByteString))
 }
