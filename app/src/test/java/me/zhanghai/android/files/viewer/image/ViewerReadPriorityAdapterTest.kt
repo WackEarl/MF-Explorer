@@ -213,4 +213,32 @@ class ViewerReadPriorityAdapterTest {
         assertFalse(releaseFirst.isCompleted)
         releaseFirst.complete(Unit)
     }
+
+    @Test
+    fun aHolderHasReadItsWholeFileOnceItsLoadReadAsManyBytesAsTheFileHas() {
+        val sized = Proxy.newProxyInstance(
+            BasicFileAttributes::class.java.classLoader, arrayOf(BasicFileAttributes::class.java)
+        ) { _, method, _ ->
+            if (method.name == "size") 1000L else throw UnsupportedOperationException(method.name)
+        } as BasicFileAttributes
+        val adapter = ImageViewerAdapter(activity, {}, NeighborPreloadGate(first)) { imageInfo }
+        val holder = holderFor(adapter)
+        assertFalse(holder.hasReadWholeFile)
+        val timing = ViewerLoadTiming({ "1.jpg" }, { "nfs" }, preload = true, enabled = false)
+        holder.timing = timing
+        // No image info yet: the size of the file is not known.
+        timing.addRead(1_000_000, 1000)
+        assertFalse(holder.hasReadWholeFile)
+
+        timing.imageInfo = ImageInfo(
+            sized, 100, 100, "image/jpeg".asMimeType(), LargeImageOrientation.NORMAL
+        )
+        assertTrue(holder.hasReadWholeFile)
+
+        val partly = ViewerLoadTiming({ "1.jpg" }, { "nfs" }, preload = true, enabled = false)
+        partly.imageInfo = timing.imageInfo
+        partly.addRead(1_000_000, 999)
+        holder.timing = partly
+        assertFalse(holder.hasReadWholeFile)
+    }
 }

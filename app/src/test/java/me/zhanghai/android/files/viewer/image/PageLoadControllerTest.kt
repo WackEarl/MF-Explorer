@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.viewer.image
 
 import java8.nio.file.Path
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -157,7 +158,8 @@ class PageLoadControllerTest {
         phase: LoadPhase = LoadPhase.LOADING,
         override val read: ViewerSwipeWindow.Read? = boundPath?.let { ViewerSwipeWindow.Read(it) },
         override var cancelledOutsideWindow: Boolean = false,
-        override val isAttached: Boolean = true
+        override val isAttached: Boolean = true,
+        override val hasReadWholeFile: Boolean = false
     ) : LoadSlot {
         override val load = PageLoadState().also { it.phase = phase }
     }
@@ -355,5 +357,46 @@ class PageLoadControllerTest {
         )
 
         assertTrue(yielding.isEmpty())
+    }
+
+    /**
+     * A neighbor that has read its file and only decodes it now holds no read turn, so the
+     * selected page never waits for it. Stopping it would throw a whole read away: in a device
+     * log a 29 MB file was read completely, yielded while it decoded, and read again.
+     */
+    @Test
+    fun aNeighborThatNeitherHoldsNorWaitsForAReadTurnDoesNotYield() {
+        val neighbor = path("2.jpg")
+        windowPaths.add(neighbor)
+        remotePaths += listOf(page, neighbor)
+        val readPriority = ViewerReadPriority()
+        val turnAwareLoads = PageLoadController(
+            isInWindow = { it in windowPaths }, isSelected = { it == selected },
+            isRemote = { it in remotePaths }, usesReadTurn = readPriority::isHoldingOrWaiting
+        )
+        val decoding = started(slot(path = neighbor))
+
+        assertTrue(turnAwareLoads.loadsToYield(listOf(decoding), page).isEmpty())
+
+        // While it reads, it holds the turn and yields as before.
+        val turn = runBlocking { readPriority.acquire(neighbor) }
+        assertEquals(listOf(decoding), turnAwareLoads.loadsToYield(listOf(decoding), page))
+        readPriority.release(turn)
+        assertTrue(turnAwareLoads.loadsToYield(listOf(decoding), page).isEmpty())
+    }
+
+    @Test
+    fun aNeighborThatHasReadItsWholeFileDoesNotYield() {
+        val neighbor = path("2.jpg")
+        windowPaths.add(neighbor)
+        remotePaths += listOf(page, neighbor)
+        val readAll = started(
+            FakeSlot(neighbor, read = ViewerSwipeWindow.Read(neighbor), hasReadWholeFile = true)
+        )
+        val stillReading = started(slot(path = neighbor))
+
+        assertEquals(
+            listOf(stillReading), yieldingLoads.loadsToYield(listOf(readAll, stillReading), page)
+        )
     }
 }

@@ -50,7 +50,8 @@ internal class ImageViewerAdapter(
 
     /** Failed and timed out pages, the stall checks and the swipe window of the loads. */
     private val loads = PageLoadController(
-        isInWindow = swipeWindow::isInWindow, isSelected = ::isSelectedPage
+        isInWindow = swipeWindow::isInWindow, isSelected = ::isSelectedPage,
+        usesReadTurn = readPriority::isHoldingOrWaiting
     )
 
     private val pageLoader = ImagePageLoader(
@@ -356,6 +357,14 @@ internal class ImageViewerAdapter(
 
         override val isAttached: Boolean
             get() = itemView.isAttachedToWindow
+
+        override val hasReadWholeFile: Boolean
+            get() {
+                val timing = timing ?: return false
+                val size = timing.imageInfo?.let { runCatching { it.attributes.size() }.getOrNull() }
+                    ?: return false
+                return size > 0 && timing.progressBytes >= size
+            }
 
         internal fun markCancelledOutsideWindow(read: ViewerSwipeWindow.Read?) {
             if (this.read === read) {
