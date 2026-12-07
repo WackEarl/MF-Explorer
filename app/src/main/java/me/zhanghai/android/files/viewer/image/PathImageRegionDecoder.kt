@@ -16,6 +16,7 @@ import android.os.Build
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.davemorrissey.labs.subscaleview.decoder.ImageRegionDecoder
 import java8.nio.file.Path
+import java8.nio.file.attribute.BasicFileAttributes
 import me.zhanghai.android.files.provider.common.newInputStream
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -65,8 +66,19 @@ internal class PathImageRegionDecoder(
     @Volatile
     var timing: ViewerLoadTiming? = null
 
+    /**
+     * The attributes the file's bytes are cached under, so a later bind of the page does not
+     * read the file again. Null keeps them out of [bytesCache], e.g. for a local file.
+     */
+    @Volatile
+    var attributes: BasicFileAttributes? = null
+
+    internal var bytesCache = ViewerFileBytesCache.shared
+
+    // The view's own default is RGB_565, which shows banding in skies and other gradients. A
+    // photo that the normal view would show with Coil in ARGB_8888 must not look worse here.
     private val bitmapConfig =
-        SubsamplingScaleImageView.getPreferredBitmapConfig() ?: Bitmap.Config.RGB_565
+        SubsamplingScaleImageView.getPreferredBitmapConfig() ?: Bitmap.Config.ARGB_8888
     private val lock = ReentrantReadWriteLock(true)
     private var decoder: BitmapRegionDecoder? = null
     private var fallback: FullImageFallback.FallbackImage? = null
@@ -88,7 +100,9 @@ internal class PathImageRegionDecoder(
         // The file is read once and kept, so a tile that fails later is cropped from a full
         // decode of these bytes without reading the file again, which on a remote share would
         // be a network read inside decodeRegion().
-        val bytes = openStream(path).use { it.readBytes() }
+        val bytes = bytesCache.getOrRead(path, attributes) {
+            openStream(path).use { it.readBytes() }
+        }
         checkCurrent()
         lock.write { fileBytes = bytes }
         val region = try {

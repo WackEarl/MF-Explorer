@@ -374,6 +374,9 @@ internal class ImagePageLoader(
             holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
             return
         }
+        // A remote file is kept in memory once read, so binding the page again does not read it
+        // again. A local file is cheap to read again.
+        val cachedBytesAttributes = imageInfo.attributes.takeIf { path.isRemotePathSafe }
         binding.largeImage.apply {
             setDoubleTapZoomDuration(300)
             // ORIENTATION_USE_EXIF only works for file URIs, and the view cannot mirror.
@@ -438,6 +441,7 @@ internal class ImagePageLoader(
             setBitmapDecoderFactory {
                 PathImageBitmapDecoder(path, isCurrent = isCurrent).also {
                     it.timing = holder.timing
+                    it.attributes = cachedBytesAttributes
                 }
             }
             setRegionDecoderFactory {
@@ -447,6 +451,7 @@ internal class ImagePageLoader(
                             (it as? PathImageRegionDecoder)?.apply {
                                 timing = holder.timing
                                 this.isCurrent = isCurrent
+                                attributes = cachedBytesAttributes
                             }
                         }
                     ) {
