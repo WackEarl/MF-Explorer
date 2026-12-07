@@ -62,14 +62,6 @@ internal object Client {
          * thread holds [lock] and must not see the context freed under it.
          */
         val destroyLock = ReentrantLock()
-
-        /** [abortSessions] ended its TCP session: its open files cannot be served any more. */
-        @Volatile
-        var aborted: Boolean = false
-
-        /** When it was taken out of service with files still open, for the log. */
-        @Volatile
-        var detachedAtNanos: Long = 0L
     }
 
     interface Path {
@@ -120,8 +112,7 @@ internal object Client {
                     )) {
                     continue
                 }
-                mount.stale = true
-                mount.aborted = true
+                mount.abortSession()
                 Log.i(TAG, "Network lost, ending the NFS session to ${mount.authority} " +
                     "(open files: ${mount.files})")
                 nfs.shutdownSocket(context)
@@ -138,7 +129,7 @@ internal object Client {
      */
     fun onNetworkChanged() {
         for (mount in table.currentMounts()) {
-            mount.stale = true
+            mount.markStale()
             if (!mount.lock.tryLock()) {
                 Log.i(TAG, "NFS context for ${mount.authority} is busy, replacing it on next use")
                 continue
@@ -254,15 +245,16 @@ internal object Client {
             }
             var timeoutChanged = false
             try {
-                if (!mount.alive) {
-                    continue
-                }
-                if (mount.stale) {
-                    // Open files keep this context; this call and later ones get a new one.
-                    Log.i(TAG, "Replacing stale NFS context for $authority (open files: " +
-                        "${mount.files})")
-                    retireLocked(mount)
-                    continue
+                when (mount.phase) {
+                    MountTable.Phase.ACTIVE -> {}
+                    MountTable.Phase.DESTROYED -> continue
+                    MountTable.Phase.STALE, MountTable.Phase.DETACHED -> {
+                        // Open files keep this context; this call and later ones get a new one.
+                        Log.i(TAG, "Replacing stale NFS context for $authority (open files: " +
+                            "${mount.files})")
+                        retireLocked(mount)
+                        continue
+                    }
                 }
                 try {
                     mount.ensureSession()
@@ -283,7 +275,7 @@ internal object Client {
                                 "${mount.files}): errno ${e.errno}, ${e.message}"
                         )
                         // Not for new calls any more. Open files stay on it until closed.
-                        mount.stale = true
+                        mount.markStale()
                     }
                     if (transportRetry && transport) {
                         transportRetry = false
@@ -382,9 +374,6 @@ internal object Client {
             destroyLocked(mount)
             return
         }
-        if (mount.detachedAtNanos == 0L) {
-            mount.detachedAtNanos = System.nanoTime()
-        }
         destroyIfDeadLocked(mount)
     }
 
@@ -393,7 +382,7 @@ internal object Client {
      * after libnfs gave up reconnecting. [Mount.lock] must be held.
      */
     private fun isSessionDeadLocked(mount: Mount): Boolean =
-        mount.aborted || mount.context == 0L || !nfs.sessionUp(mount.context)
+        mount.sessionAborted || mount.context == 0L || !nfs.sessionUp(mount.context)
 
     /**
      * Destroys a detached context whose session is dead instead of keeping it until its last
@@ -413,7 +402,7 @@ internal object Client {
     }
 
     private fun destroyLocked(mount: Mount) {
-        mount.alive = false
+        mount.advanceTo(MountTable.Phase.DESTROYED)
         mount.destroyLock.lock()
         try {
             val context = mount.context
@@ -456,7 +445,7 @@ internal object Client {
             } catch (e: ClientException) {
                 if (e.isTransportFailure()) {
                     // No new calls on it; and if the session is dead, nothing at all.
-                    mount.stale = true
+                    mount.markStale()
                     if (isSessionDeadLocked(mount)) {
                         retireLocked(mount)
                     }
