@@ -15,6 +15,9 @@ import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
 import me.zhanghai.android.files.provider.common.copyTo
 import me.zhanghai.android.files.provider.common.moveTo
+import me.zhanghai.android.files.provider.root.RootStrategy
+import me.zhanghai.android.files.settings.Settings
+import me.zhanghai.android.files.util.valueCompat
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -31,13 +34,19 @@ import java.util.zip.ZipOutputStream
 /**
  * Copy and move of the local provider and between providers (an archive to local storage), which
  * run on the shared copy/move scaffold. Runs on a device: the local provider uses system calls.
+ * The root strategy is set to never for the test, so nothing is handed to the root service.
  */
 @RunWith(AndroidJUnit4::class)
 class LocalCopyMoveTest {
     private lateinit var dir: File
+    private lateinit var rootStrategy: RootStrategy
 
     @Before
     fun setUp() {
+        // The app's own directories are outside the storage volumes, which the default root
+        // strategy would hand to the root service. This test is about the local provider.
+        rootStrategy = Settings.ROOT_STRATEGY.valueCompat
+        setRootStrategy(RootStrategy.NEVER)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         dir = File(context.cacheDir, "copy-move-test").apply {
             deleteRecursively()
@@ -48,6 +57,14 @@ class LocalCopyMoveTest {
     @After
     fun tearDown() {
         dir.deleteRecursively()
+        setRootStrategy(rootStrategy)
+    }
+
+    private fun setRootStrategy(strategy: RootStrategy) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync { Settings.ROOT_STRATEGY.putValue(strategy) }
+        instrumentation.waitForIdleSync()
+        assertEquals(strategy, Settings.ROOT_STRATEGY.valueCompat)
     }
 
     private fun file(name: String, content: String? = null): File =
