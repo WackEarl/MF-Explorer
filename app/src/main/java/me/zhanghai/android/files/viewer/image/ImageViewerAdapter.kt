@@ -281,6 +281,8 @@ internal class ImageViewerAdapter(
         updateLoadsForWindow()
         // A neighbor that is still reading would keep the selected page waiting for its turn.
         for (neighbor in loads.loadsToYield(boundHolders, path)) {
+            // Its timing line says cancel=yield: the read stopped and gave up its turn.
+            neighbor.timing?.markCancelReason(ViewerLoadTiming.CancelReason.YIELD)
             pageLoader.loadImage(neighbor, neighbor.boundPath!!)
         }
         val holder = boundHolders.firstOrNull { it.boundPath == path }
@@ -304,6 +306,7 @@ internal class ImageViewerAdapter(
         holder.loadJob.cancel()
         holder.cancelLoadTimeout()
         holder.largeImageBind = null
+        holder.timing?.markCancelReason(ViewerLoadTiming.CancelReason.WINDOW)
         holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
     }
 

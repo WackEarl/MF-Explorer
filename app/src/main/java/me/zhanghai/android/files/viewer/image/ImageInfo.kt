@@ -27,8 +27,13 @@ internal class ImageInfo(
     val width: Int,
     val height: Int,
     val mimeType: MimeType,
-    val largeImageOrientation: LargeImageOrientation
+    val largeImageOrientation: LargeImageOrientation,
+    /** Whether the bounds came from [ImageInfoCache] instead of the file. */
+    val fromCache: Boolean = false
 ) {
+    /** How long reading this info took, for the debug log. Set by [loadImageInfo]. */
+    @Volatile
+    var readStats: ImageInfoReadStats? = null
     val shouldUseLargeImageView: Boolean
         get() {
             // See BitmapFactory.cpp encodedFormatToString()
@@ -75,13 +80,61 @@ internal class ImageInfo(
 @Throws(IOException::class)
 internal fun Path.loadImageInfo(
     wrap: (InputStream) -> InputStream = { it }
-): ImageInfo {
-    val attributes = readAttributes(BasicFileAttributes::class.java)
-    val mimeType = AndroidFileTypeDetector.getMimeType(this, attributes).asMimeType()
-    return ImageInfoCache.shared.getOrRead(this, attributes) {
-        readImageInfo(attributes, mimeType) { wrap(newInputStream()).source().buffer() }
+): ImageInfo = loadImageInfo(
+    ImageInfoCache.shared,
+    { readAttributes(BasicFileAttributes::class.java) },
+    { wrap(newInputStream()) }
+)
+
+/**
+ * [loadImageInfo] with its reads passed in. Times the attribute read (stat), the opens of the
+ * file and the header reads, and keeps them as the info's [ImageInfo.readStats].
+ */
+@Throws(IOException::class)
+internal fun Path.loadImageInfo(
+    cache: ImageInfoCache,
+    readAttributes: () -> BasicFileAttributes,
+    open: () -> InputStream,
+    clock: () -> Long = System::nanoTime,
+    mimeTypeOf: (BasicFileAttributes) -> MimeType = {
+        AndroidFileTypeDetector.getMimeType(this, it).asMimeType()
     }
+): ImageInfo {
+    val statStart = clock()
+    val attributes = readAttributes()
+    val statNanos = clock() - statStart
+    val mimeType = mimeTypeOf(attributes)
+    var openNanos = 0L
+    var opens = 0
+    val readStart = clock()
+    val info = cache.getOrRead(this, attributes) {
+        readImageInfo(attributes, mimeType) {
+            val openStart = clock()
+            val stream = open()
+            openNanos += clock() - openStart
+            opens++
+            stream.source().buffer()
+        }
+    }
+    val readNanos = clock() - readStart
+    info.readStats = ImageInfoReadStats(
+        statNanos = statNanos,
+        openNanos = openNanos,
+        opens = opens,
+        headerNanos = (readNanos - openNanos).coerceAtLeast(0),
+        cacheHit = info.fromCache
+    )
+    return info
 }
+
+/** Times of one read of an [ImageInfo], in nanoseconds. */
+internal class ImageInfoReadStats(
+    val statNanos: Long,
+    val openNanos: Long,
+    val opens: Int,
+    val headerNanos: Long,
+    val cacheHit: Boolean
+)
 
 /**
  * The image info of files read before, so loading a page again, e.g. after it was swiped away
@@ -113,7 +166,10 @@ internal class ImageInfoCache(private val maxEntries: Int = 256) {
             path.toString(), attributes.size(), attributes.lastModifiedInstant.toEpochMilli()
         )
         synchronized(entries) { entries[key] }?.let {
-            return ImageInfo(attributes, it.width, it.height, it.mimeType, it.largeImageOrientation)
+            return ImageInfo(
+                attributes, it.width, it.height, it.mimeType, it.largeImageOrientation,
+                fromCache = true
+            )
         }
         val info = read()
         // Bounds that could not be read are not remembered: the next attempt tries again.

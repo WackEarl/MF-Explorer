@@ -20,10 +20,13 @@ import coil.key.Keyer
 import coil.request.Options
 import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.debuglog.DebugLog
+import me.zhanghai.android.files.debuglog.DiagnosticLines
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.isApk
@@ -115,7 +118,38 @@ class PathAttributesFetcher(
     private val pdfPageFetcherFactory: PdfPageFetcher.Factory<Path>,
     private val readRemoteFilesForThumbnail: () -> Boolean
 ) : Fetcher {
+    private var thumbnailFrom = DiagnosticLines.ThumbnailFrom.FILE
+
+    /**
+     * [fetchUntimed], writing a line to the debug log for a thumbnail of a remote file: how long
+     * it took and whether it came from the disk cache or the file.
+     */
     override suspend fun fetch(): FetchResult? {
+        val path = data.first
+        if (!DebugLog.isEnabled || RemoteThumbnailDiskCache.thumbnailSize(options.size) == null ||
+            !path.isRemotePath) {
+            return fetchUntimed()
+        }
+        val start = System.nanoTime()
+        var ok = false
+        try {
+            return fetchUntimed().also { ok = true }
+        } catch (e: CancellationException) {
+            // A thumbnail scrolled out of sight. Not a slow or failed fetch.
+            ok = true
+            throw e
+        } finally {
+            DebugLog.write(
+                DiagnosticLines.thumbnail(
+                    ViewerLoadTiming.sourceType(path),
+                    runCatching { path.fileName?.toString() }.getOrNull(),
+                    (System.nanoTime() - start) / 1_000_000, thumbnailFrom, ok
+                )
+            )
+        }
+    }
+
+    private suspend fun fetchUntimed(): FetchResult? {
         val (path, attributes) = data
         val thumbnailSize = RemoteThumbnailDiskCache.thumbnailSize(options.size)
         val isThumbnail = thumbnailSize != null
@@ -155,7 +189,10 @@ class PathAttributesFetcher(
                 // the few NFS thumbnail reads.
                 RemoteThumbnailDiskCache.readStored(
                     path, attributes, width, height, options, imageLoader
-                )?.let { return it }
+                )?.let {
+                    thumbnailFrom = DiagnosticLines.ThumbnailFrom.DISK
+                    return it
+                }
             }
         }
         // A thumbnail read stays out of the NFS read pipeline. The option is stored on the

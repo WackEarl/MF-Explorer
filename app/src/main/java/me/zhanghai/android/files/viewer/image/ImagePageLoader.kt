@@ -77,6 +77,7 @@ internal class ImagePageLoader(
         val binding = holder.binding
         loads.onLoadBegin(path, holder.load)
         holder.cancelLoadTimeout()
+        holder.timing?.markCancelReason(ViewerLoadTiming.CancelReason.REBIND)
         holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
         // A decoder of the previous image may still be reading its file. Its callbacks see that
         // this bind is not theirs any more.
@@ -127,6 +128,7 @@ internal class ImagePageLoader(
             preloadGate.awaitLoad(path)
             if (read.isCancelled) {
                 holder.markCancelledOutsideWindow(read)
+                timing.markCancelReason(ViewerLoadTiming.CancelReason.WINDOW)
                 timing.finish(ViewerLoadTiming.Result.CANCELLED)
                 return@launch
             }
@@ -147,6 +149,7 @@ internal class ImagePageLoader(
             } catch (e: Exception) {
                 if (e is ViewerReadCancelledException || read.isCancelled) {
                     holder.markCancelledOutsideWindow(read)
+                    timing.markCancelReason(ViewerLoadTiming.CancelReason.WINDOW)
                     timing.finish(ViewerLoadTiming.Result.CANCELLED, e)
                     return@launch
                 }
@@ -184,7 +187,7 @@ internal class ImagePageLoader(
         val thumbnail = ThumbnailPlaceholder.cachedThumbnail(
             binding.root.context.imageLoader.memoryCache, path
         ) ?: return
-        showEarlyThumbnail(holder, thumbnail)
+        showEarlyThumbnail(holder, thumbnail, ViewerLoadTiming.Placeholder.MEMORY)
     }
 
     /**
@@ -214,19 +217,20 @@ internal class ImagePageLoader(
             holder.load.phase != LoadPhase.LOADING) {
             return
         }
-        showEarlyThumbnail(holder, thumbnail)
+        showEarlyThumbnail(holder, thumbnail, ViewerLoadTiming.Placeholder.DISK)
     }
 
     private fun showEarlyThumbnail(
         holder: Holder,
-        thumbnail: ThumbnailPlaceholder.CachedThumbnail
+        thumbnail: ThumbnailPlaceholder.CachedThumbnail,
+        source: ViewerLoadTiming.Placeholder
     ) {
         val binding = holder.binding
         holder.earlyThumbnail = thumbnail
         binding.image.setImageBitmap(thumbnail.bitmap)
         binding.image.isVisible = true
         loads.onPreview(holder.load)
-        holder.timing?.markPreviewShown()
+        holder.timing?.markPreviewShown(source)
     }
 
     /**

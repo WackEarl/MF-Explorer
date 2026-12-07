@@ -67,11 +67,32 @@ internal class ViewerLoadTiming(
 
     enum class Result { OK, ERROR, TIMEOUT, CANCELLED }
 
+    /** Where the preview shown before the image came from. */
+    enum class Placeholder { MEMORY, DISK }
+
+    /** Why a load was cancelled, written as cancel=… on its line. */
+    enum class CancelReason {
+        /** A neighbor that was still reading gave its turn to the selected page. */
+        YIELD,
+        /** The page left the window of pages around the selected one. */
+        WINDOW,
+        /** The holder was bound again, e.g. to another page. */
+        REBIND
+    }
+
     @Volatile
     var imageInfo: ImageInfo? = null
 
     private val createdAt = clock()
     private var startedAt = createdAt
+    @Volatile
+    private var started = false
+    @Volatile
+    private var placeholder: Placeholder? = null
+    @Volatile
+    private var cancelReason: CancelReason? = null
+    private val queuedCount = AtomicLong()
+    private val queueMax = AtomicLong()
     private var infoEndedAt = -1L
     private var previewShownAt = -1L
     private val openNanos = AtomicLong()
@@ -92,15 +113,81 @@ internal class ViewerLoadTiming(
     /** The neighbor preload gate let the load start. */
     fun markStarted() {
         startedAt = clock()
+        started = true
     }
 
     /**
      * The cached thumbnail of the file list was set as the preview, before the image info was
      * read. Written as previewMs, from the bind of the page.
      */
-    fun markPreviewShown() {
+    fun markPreviewShown(source: Placeholder = Placeholder.MEMORY) {
         if (previewShownAt < 0) {
             previewShownAt = clock()
+            placeholder = source
+        }
+    }
+
+    /** Sets why the load is cancelled, if it is, unless a reason was set before. */
+    fun markCancelReason(reason: CancelReason) {
+        if (cancelReason == null) {
+            cancelReason = reason
+        }
+    }
+
+    /**
+     * A read of this load waits for a viewer turn, with [queueLength] reads waiting including it.
+     * Written as queued=… (how often it waited) and queueMax=… (the longest queue).
+     */
+    fun noteQueued(queueLength: Int) {
+        queuedCount.incrementAndGet()
+        queueMax.accumulateAndGet(queueLength.toLong(), ::maxOf)
+    }
+
+    /**
+     * Writes one line for the tiles the large image view decoded for this page, e.g. when it was
+     * zoomed in, with the same file hash and load number as the load's line.
+     */
+    fun writeTiles(regions: Int, decodeNanos: Long, fullSizeRegions: Int, fallback: Boolean) {
+        if (!enabled || regions <= 0) {
+            return
+        }
+        sink(formatTiles(regions, decodeNanos, fullSizeRegions, fallback))
+    }
+
+    internal fun formatTiles(
+        regions: Int,
+        decodeNanos: Long,
+        fullSizeRegions: Int,
+        fallback: Boolean
+    ): String = buildString {
+        append(timestamp())
+        append(" tiles")
+        appendIdentity()
+        append(" regions=").append(regions)
+        append(" sample1=").append(fullSizeRegions)
+        append(" decodeMs=").append(decodeNanos / 1_000_000)
+        if (fallback) {
+            append(" fallback=true")
+        }
+    }
+
+    private fun timestamp(): String =
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US).format(Date(wallClock()))
+
+    private fun StringBuilder.appendIdentity() {
+        append(" page=").append(if (isCurrent()) "current" else "preload")
+        append(" source=").append(source())
+        val name = fileName()
+        append(" file=").append(fileNameHash(name))
+        append(" ext=").append(extension(name))
+        if (loadId != null) {
+            append(" load=").append(loadId)
+        }
+        if (holderId != null) {
+            append(" holder=").append(holderId)
+        }
+        if (position != null) {
+            append(" position=").append(position)
         }
     }
 
@@ -146,32 +233,21 @@ internal class ViewerLoadTiming(
     internal fun format(result: Result, error: Throwable?): String {
         val now = clock()
         val infoEnd = if (infoEndedAt >= 0) infoEndedAt else now
-        val gated = startedAt - createdAt
-        val info = infoEnd - startedAt
+        // A load cancelled while it waited at the gate never started: all its time was gated.
+        val gated = if (started) startedAt - createdAt else now - createdAt
+        val info = if (started) infoEnd - startedAt else 0
         val open = openNanos.get() / 1_000_000
         val read = readNanos.get() / 1_000_000
         val afterInfo = now - infoEnd
         val decode = (afterInfo - open - read).coerceAtLeast(0)
         val total = now - startedAt
-        val timestamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US)
-            .format(Date(wallClock()))
         val imageInfo = imageInfo
         return buildString {
-            append(timestamp)
+            append(timestamp())
             append(" result=").append(result.name.lowercase(Locale.US))
-            append(" page=").append(if (isCurrent()) "current" else "preload")
-            append(" source=").append(source())
-            val name = fileName()
-            append(" file=").append(fileNameHash(name))
-            append(" ext=").append(extension(name))
-            if (loadId != null) {
-                append(" load=").append(loadId)
-            }
-            if (holderId != null) {
-                append(" holder=").append(holderId)
-            }
-            if (position != null) {
-                append(" position=").append(position)
+            appendIdentity()
+            if (result == Result.CANCELLED) {
+                cancelReason?.let { append(" cancel=").append(it.name.lowercase(Locale.US)) }
             }
             imageInfo?.let {
                 append(" size=").append(runCatching { it.attributes.size() }.getOrDefault(-1L))
@@ -182,14 +258,31 @@ internal class ViewerLoadTiming(
             if (gated > 0) {
                 append(" gatedMs=").append(gated)
             }
+            if (!started) {
+                append(" started=false")
+            }
             if (previewShownAt >= 0) {
                 append(" previewMs=").append(previewShownAt - createdAt)
             }
+            append(" placeholder=").append(placeholder?.name?.lowercase(Locale.US) ?: "none")
             append(" infoMs=").append(info)
+            imageInfo?.readStats?.let {
+                append(" infoCache=").append(if (it.cacheHit) "hit" else "miss")
+                append(" statMs=").append(it.statNanos / 1_000_000)
+                if (!it.cacheHit) {
+                    append(" infoOpenMs=").append(it.openNanos / 1_000_000)
+                    append(" infoOpens=").append(it.opens)
+                    append(" headerMs=").append(it.headerNanos / 1_000_000)
+                }
+            }
             append(" openMs=").append(open).append(" opens=").append(openCount.get())
             val turnWait = turnWaitNanos.get() / 1_000_000
             if (turnWait > 0) {
                 append(" turnWaitMs=").append(turnWait)
+            }
+            val queued = queuedCount.get()
+            if (queued > 0) {
+                append(" queued=").append(queued).append(" queueMax=").append(queueMax.get())
             }
             append(" readMs=").append(read)
             append(" bytes=").append(bytesRead.get())

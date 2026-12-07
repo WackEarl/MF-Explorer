@@ -11,6 +11,8 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import java8.nio.channels.SeekableByteChannel
 import me.zhanghai.android.files.app.application
+import me.zhanghai.android.files.debuglog.DebugLog
+import me.zhanghai.android.files.debuglog.DiagnosticLines
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.LocalWatchService
 import me.zhanghai.android.files.provider.nfs.NfsPath
@@ -577,24 +579,42 @@ internal object Client {
         }
     }
 
-    private fun listRemote(directory: NfsPath): List<NfsPath> =
-        use(directory.authority, replay = true, waiter = true) { mount ->
+    private fun listRemote(directory: NfsPath): List<NfsPath> {
+        val logEnabled = DebugLog.isEnabled
+        val start = System.nanoTime()
+        var listNanos = 0L
+        var withAttributes = 0
+        val children = use(directory.authority, replay = true, waiter = true) { mount ->
             val names = ArrayList<ByteArray>()
             val stats = ArrayList<LongArray>()
+            val listStart = System.nanoTime()
             check(
                 mount.context,
                 nfs.list(mount.context, directory.remoteBytes, names, stats),
                 directory.toString()
             )
+            listNanos = System.nanoTime() - listStart
+            withAttributes = 0
             names.mapIndexed { index, name ->
                 val child = directory.resolve(ByteString(name))
                 val values = stats.getOrNull(index)
                 if (values != null && values.size >= 11 && values[0] == 0L && values[1] != 0L) {
                     child.cacheListedStat(NfsStat(values))
+                    withAttributes++
                 }
                 child
             }
         }
+        if (logEnabled) {
+            DebugLog.write(
+                DiagnosticLines.nfsList(
+                    (System.nanoTime() - start) / 1_000_000, listNanos / 1_000_000,
+                    children.size, withAttributes
+                )
+            )
+        }
+        return children
+    }
 
     fun stat(path: Path, noFollowLinks: Boolean): NfsStat {
         if (noFollowLinks && path is NfsPath) {
