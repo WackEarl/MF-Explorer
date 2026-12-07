@@ -103,6 +103,7 @@ internal class ImagePageLoader(
             path,
             preload = !isSelectedPage(path),
             isCurrent = { isSelectedPage(path) },
+            selectedAt = { readPriority.selectedAt(path) },
             loadId = ViewerLoadIds.next(),
             holderId = holder.holderId,
             position = position

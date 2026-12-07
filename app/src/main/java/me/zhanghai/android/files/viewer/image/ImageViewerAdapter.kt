@@ -178,6 +178,7 @@ internal class ImageViewerAdapter(
         holder.read?.let { swipeWindow.endRead(it) }
         holder.read = null
         holder.cancelLoadTimeout()
+        holder.timing?.markCancelReason(ViewerLoadTiming.CancelReason.RECYCLE)
         holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
         holder.largeImageBind = null
         val binding = holder.binding
