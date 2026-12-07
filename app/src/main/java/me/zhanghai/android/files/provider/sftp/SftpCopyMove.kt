@@ -6,16 +6,22 @@
 package me.zhanghai.android.files.provider.sftp
 
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.Instant
 import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.FileSystemException
 import java8.nio.file.NoSuchFileException
 import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.common.CopyOptions
-import me.zhanghai.android.files.provider.common.copyTo
+import me.zhanghai.android.files.provider.common.Move
+import me.zhanghai.android.files.provider.common.StreamCopy
+import me.zhanghai.android.files.provider.common.checkExistingTarget
+import me.zhanghai.android.files.provider.common.copyStreams
+import me.zhanghai.android.files.provider.common.moveByRenameOrCopy
+import me.zhanghai.android.files.provider.common.tempCopyFileName
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.newOutputStream
-import me.zhanghai.android.files.provider.common.toByteString
 import me.zhanghai.android.files.provider.sftp.client.Client
 import me.zhanghai.android.files.provider.sftp.client.ClientException
 import me.zhanghai.android.files.util.enumSetOf
@@ -54,16 +60,12 @@ internal object SftpCopyMove {
         } else {
             0
         }
-        if (targetAttributes != null) {
-            if (source == target) {
-                copyOptions.progressListener?.invoke(sourceSize)
-                return
-            }
-            if (!copyOptions.replaceExisting) {
-                throw FileAlreadyExistsException(source.toString(), target.toString(), null)
-            }
-            // Symbolic links may not be supported so we cannot simply delete the target here.
+        if (checkExistingTarget(
+                source, target, targetAttributes != null, sourceSize, copyOptions
+            )) {
+            return
         }
+        // Symbolic links may not be supported so we cannot simply delete an existing target here.
         val sourceType = sourceAttributes.type
         val sourceModeAttributes = FileAttributes.Builder()
             .apply {
@@ -75,56 +77,53 @@ internal object SftpCopyMove {
         when (sourceType) {
             FileMode.Type.REGULAR -> {
                 val writePath = if (targetAttributes != null) target.tempCopy() else target
-                val sourceInputStream = try {
-                    Client.openByteChannel(source, enumSetOf(OpenMode.READ), FileAttributes.EMPTY)
-                } catch (e: ClientException) {
-                    throw e.toFileSystemException(source.toString())
-                }.newInputStream()
-                try {
-                    val targetFlags = enumSetOf(
-                        OpenMode.WRITE, OpenMode.TRUNC, OpenMode.CREAT, OpenMode.EXCL
-                    )
-                    val targetOutputStream = try {
-                        Client.openByteChannel(writePath, targetFlags, sourceModeAttributes)
-                    } catch (e: ClientException) {
-                        throw e.toFileSystemException(writePath.toString())
-                    }.newOutputStream()
-                    var successful = false
-                    try {
-                        sourceInputStream.copyTo(
-                            targetOutputStream, copyOptions.progressIntervalMillis,
-                            copyOptions.progressListener
-                        )
-                        if (writePath != target) {
+                val targetFlags = enumSetOf(
+                    OpenMode.WRITE, OpenMode.TRUNC, OpenMode.CREAT, OpenMode.EXCL
+                )
+                copyStreams(
+                    object : StreamCopy {
+                        override fun openSource(): InputStream =
                             try {
-                                replaceWithTemp(writePath, target)
+                                Client.openByteChannel(
+                                    source, enumSetOf(OpenMode.READ), FileAttributes.EMPTY
+                                )
                             } catch (e: ClientException) {
-                                throw e.toFileSystemException(target.toString())
-                            }
-                        }
-                        successful = true
-                    } finally {
-                        try {
-                            targetOutputStream.close()
-                        } catch (e: IOException) {
-                            throw ClientException(e).toFileSystemException(target.toString())
-                        } finally {
-                            if (!successful) {
+                                throw e.toFileSystemException(source.toString())
+                            }.newInputStream()
+
+                        override fun openTarget(): OutputStream =
+                            try {
+                                Client.openByteChannel(writePath, targetFlags, sourceModeAttributes)
+                            } catch (e: ClientException) {
+                                throw e.toFileSystemException(writePath.toString())
+                            }.newOutputStream()
+
+                        override fun commit() {
+                            if (writePath != target) {
                                 try {
-                                    Client.remove(writePath)
+                                    replaceWithTemp(writePath, target)
                                 } catch (e: ClientException) {
-                                    e.printStackTrace()
+                                    throw e.toFileSystemException(target.toString())
                                 }
                             }
                         }
-                    }
-                } finally {
-                    try {
-                        sourceInputStream.close()
-                    } catch (e: IOException) {
-                        throw ClientException(e).toFileSystemException(source.toString())
-                    }
-                }
+
+                        override fun discard() {
+                            try {
+                                Client.remove(writePath)
+                            } catch (e: ClientException) {
+                                e.printStackTrace()
+                            }
+                        }
+
+                        override fun sourceCloseFailed(e: IOException): IOException =
+                            ClientException(e).toFileSystemException(source.toString())
+
+                        override fun targetCloseFailed(e: IOException): IOException =
+                            ClientException(e).toFileSystemException(target.toString())
+                    },
+                    copyOptions
+                )
             }
             FileMode.Type.DIRECTORY -> {
                 if (targetAttributes != null
@@ -245,67 +244,60 @@ internal object SftpCopyMove {
         } else {
             0
         }
-        if (targetAttributes != null) {
-            if (source == target) {
-                copyOptions.progressListener?.invoke(sourceSize)
-                return
-            }
-            if (!copyOptions.replaceExisting) {
-                throw FileAlreadyExistsException(source.toString(), target.toString(), null)
-            }
-            try {
-                Client.rename(source, target, overwrite = true)
-                copyOptions.progressListener?.invoke(sourceSize)
-                return
-            } catch (e: ClientException) {
-                if (copyOptions.atomicMove) {
-                    throw e.toFileSystemException(source.toString(), target.toString())
-                }
-            }
-        }
-        var renameSuccessful = false
-        try {
-            Client.rename(source, target)
-            renameSuccessful = true
-        } catch (e: ClientException) {
-            if (copyOptions.atomicMove) {
-                throw e.toFileSystemException(source.toString(), target.toString())
-            }
-            // Ignored.
-        }
-        if (renameSuccessful) {
-            copyOptions.progressListener?.invoke(sourceSize)
+        if (checkExistingTarget(
+                source, target, targetAttributes != null, sourceSize, copyOptions
+            )) {
             return
         }
-        if (copyOptions.atomicMove) {
-            throw AssertionError()
-        }
-        var copyOptions = copyOptions
-        if (!copyOptions.copyAttributes || !copyOptions.noFollowLinks) {
-            copyOptions = CopyOptions(
-                copyOptions.replaceExisting, true, false, true, copyOptions.progressIntervalMillis,
-                copyOptions.progressListener
-            )
-        }
-        copy(source, target, copyOptions)
-        try {
-            Client.remove(source)
-        } catch (e: ClientException) {
-            if (e.toFileSystemException(source.toString()) !is NoSuchFileException) {
-                try {
-                    Client.remove(target)
-                } catch (e2: ClientException) {
-                    e.addSuppressed(e2.toFileSystemException(target.toString()))
+        moveByRenameOrCopy(
+            object : Move {
+                override fun rename(): Boolean {
+                    if (targetAttributes != null) {
+                        try {
+                            Client.rename(source, target, overwrite = true)
+                            return true
+                        } catch (e: ClientException) {
+                            if (copyOptions.atomicMove) {
+                                throw e.toFileSystemException(source.toString(), target.toString())
+                            }
+                        }
+                    }
+                    try {
+                        Client.rename(source, target)
+                        return true
+                    } catch (e: ClientException) {
+                        if (copyOptions.atomicMove) {
+                            throw e.toFileSystemException(source.toString(), target.toString())
+                        }
+                        return false
+                    }
                 }
-            }
-            throw e.toFileSystemException(source.toString())
-        }
+
+                override fun copy(copyOptions: CopyOptions) {
+                    SftpCopyMove.copy(source, target, copyOptions)
+                }
+
+                override fun deleteSource() {
+                    try {
+                        Client.remove(source)
+                    } catch (e: ClientException) {
+                        throw e.toFileSystemException(source.toString())
+                    }
+                }
+
+                override fun deleteTarget() {
+                    try {
+                        Client.remove(target)
+                    } catch (e: ClientException) {
+                        throw e.toFileSystemException(target.toString())
+                    }
+                }
+            },
+            copyOptions, sourceSize
+        )
     }
 
-    private fun SftpPath.tempCopy(): SftpPath {
-        val name = fileNameByteString?.toString().orEmpty()
-        return resolveSibling(".$name.mftmp${System.nanoTime()}".toByteString())
-    }
+    private fun SftpPath.tempCopy(): SftpPath = resolveSibling(tempCopyFileName(fileNameByteString))
 
     /** Puts [temp] in place of [target]. [target] is moved aside first if overwrite is unavailable. */
     private fun replaceWithTemp(temp: SftpPath, target: SftpPath) {
