@@ -22,6 +22,7 @@ import me.zhanghai.android.files.util.ParcelableParceler
 import java.io.IOException
 import java.text.CollationKey
 import java.text.Collator
+import me.zhanghai.android.files.util.logFailure
 
 @Parcelize
 data class FileItem(
@@ -57,7 +58,7 @@ fun Path.loadFileItem(): FileItem {
     val symbolicLinkTargetAttributes = try {
         readAttributes(BasicFileAttributes::class.java)
     } catch (e: IOException) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in loadFileItem")
         null
     }
     val mimeType = AndroidFileTypeDetector.getMimeType(
@@ -68,3 +69,5 @@ fun Path.loadFileItem(): FileItem {
         isHidden, mimeType
     )
 }
+
+private const val FAILURE_LOG_TAG = "FileItem"

@@ -13,6 +13,7 @@ import kotlinx.parcelize.WriteWith
 import me.zhanghai.android.files.app.contentResolver
 import me.zhanghai.android.files.compat.DocumentsContractCompat
 import me.zhanghai.android.files.util.StableUriParceler
+import me.zhanghai.android.files.util.logFailure
 
 @Parcelize
 @JvmInline
@@ -54,7 +55,9 @@ val DocumentUri.displayName: String?
                 }
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in asDocumentUri")
         }
         return null
     }
+
+private const val FAILURE_LOG_TAG = "DocumentUri"

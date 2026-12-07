@@ -16,6 +16,7 @@ import me.zhanghai.android.files.provider.FileSystemProviders
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.atomic.AtomicInteger
+import me.zhanghai.android.files.util.logFailure
 
 class PollingWatchService : AbstractWatchService<PollingWatchKey>() {
     private val pollers = mutableMapOf<Path, Poller>()
@@ -64,7 +65,7 @@ class PollingWatchService : AbstractWatchService<PollingWatchKey>() {
         try {
             poller.join()
         } catch (e: InterruptedException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in cancel")
         }
     }
 
@@ -143,7 +144,7 @@ class PollingWatchService : AbstractWatchService<PollingWatchKey>() {
                     oldFiles = newFiles
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in run")
                 key.setInvalid()
                 if (!(e is InterruptedException || e is InterruptedIOException)) {
                     key.signal()
@@ -164,7 +165,7 @@ class PollingWatchService : AbstractWatchService<PollingWatchKey>() {
                                         BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS
                                     )
                                 } catch (e: IOException) {
-                                    e.printStackTrace()
+                                    e.logFailure(FAILURE_LOG_TAG, "Failure in getFiles")
                                     return@forEach
                                 }
                                 this[it] = attributes
@@ -196,3 +197,5 @@ class PollingWatchService : AbstractWatchService<PollingWatchKey>() {
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "PollingWatchService"

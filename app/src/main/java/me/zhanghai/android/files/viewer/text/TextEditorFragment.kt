@@ -38,6 +38,7 @@ import me.zhanghai.android.files.util.isReady
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.viewModels
 import java.nio.charset.Charset
+import me.zhanghai.android.files.util.logFailure
 
 class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     ConfirmCloseDialogFragment.Listener {
@@ -207,7 +208,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 }
             }
             is DataState.Error -> {
-                state.throwable.printStackTrace()
+                state.throwable.logFailure(FAILURE_LOG_TAG, "Failure in onTextStateChanged")
                 binding.progress.fadeOutUnsafe()
                 binding.errorText.fadeInUnsafe()
                 binding.errorText.text = state.throwable.toString()
@@ -305,3 +306,5 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "TextEditorFragment"

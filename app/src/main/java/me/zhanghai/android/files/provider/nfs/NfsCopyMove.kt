@@ -31,6 +31,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
+import me.zhanghai.android.files.util.logFailure
 
 internal object NfsCopyMove {
     @Throws(IOException::class)
@@ -227,7 +228,7 @@ internal object NfsCopyMove {
                     try {
                         Client.delete(writePath)
                     } catch (e: ClientException) {
-                        e.printStackTrace()
+                        e.logFailure(FAILURE_LOG_TAG, "Failure in discard")
                     }
                 }
             },
@@ -255,7 +256,7 @@ internal object NfsCopyMove {
                 sourceAttributes.mtimeNsec
             )
         } catch (e: ClientException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in copyAttributes")
         }
     }
 
@@ -341,3 +342,5 @@ internal object NfsCopyMove {
 
     private fun NfsPath.tempCopy(): NfsPath = resolveSibling(tempCopyFileName(fileNameByteString))
 }
+
+private const val FAILURE_LOG_TAG = "NfsCopyMove"

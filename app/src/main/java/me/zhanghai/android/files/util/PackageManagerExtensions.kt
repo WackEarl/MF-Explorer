@@ -26,7 +26,9 @@ private inline fun <T> getPackageManagerInfoOrNull(block: () -> T): T? {
     return try {
         block()
     } catch (e: PackageManager.NameNotFoundException) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in getPackageManagerInfoOrNull")
         null
     }
 }
+
+private const val FAILURE_LOG_TAG = "PackageManagerExtension"

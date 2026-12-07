@@ -28,6 +28,7 @@ import me.zhanghai.android.files.util.enumSetOf
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.FileMode
 import net.schmizz.sshj.sftp.OpenMode
+import me.zhanghai.android.files.util.logFailure
 
 internal object SftpCopyMove {
     @Throws(IOException::class)
@@ -112,7 +113,7 @@ internal object SftpCopyMove {
                             try {
                                 Client.remove(writePath)
                             } catch (e: ClientException) {
-                                e.printStackTrace()
+                                e.logFailure(FAILURE_LOG_TAG, "Failure in discard")
                             }
                         }
 
@@ -212,7 +213,7 @@ internal object SftpCopyMove {
             try {
                 Client.setstat(target, attributes)
             } catch (e: ClientException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
             }
         }
     }
@@ -326,8 +327,10 @@ internal object SftpCopyMove {
             try {
                 Client.remove(backup)
             } catch (e2: ClientException) {
-                e2.printStackTrace()
+                e2.logFailure(FAILURE_LOG_TAG, "Failure in replaceWithTemp")
             }
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "SftpCopyMove"

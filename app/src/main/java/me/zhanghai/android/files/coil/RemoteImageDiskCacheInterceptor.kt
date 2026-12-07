@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import me.zhanghai.android.files.filelist.isRemotePath
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
+import me.zhanghai.android.files.util.logFailure
 
 /**
  * Coil keeps the decoded thumbnail in memory either way. This turns off the disk cache for a
@@ -49,7 +50,7 @@ class RemoteImageDiskCacheInterceptor(
                         RemoteThumbnailDiskCache.write(diskCache, key, bitmap)
                     } catch (e: Exception) {
                         // Only a cache. The thumbnail is read from the file again next time.
-                        e.printStackTrace()
+                        e.logFailure(FAILURE_LOG_TAG, "Failure in intercept")
                     }
                 }
             }
@@ -64,3 +65,5 @@ class RemoteImageDiskCacheInterceptor(
             else -> null
         }
 }
+
+private const val FAILURE_LOG_TAG = "RemoteImageDiskCacheInt"

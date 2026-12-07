@@ -17,6 +17,7 @@ import java8.nio.file.attribute.BasicFileAttributeView
 import java8.nio.file.attribute.BasicFileAttributes
 import java8.nio.file.attribute.FileTime
 import java.io.IOException
+import me.zhanghai.android.files.util.logFailure
 
 internal object ForeignCopyMove {
     @Throws(IOException::class)
@@ -67,9 +68,9 @@ internal object ForeignCopyMove {
                                 try {
                                     target.deleteIfExists()
                                 } catch (e: IOException) {
-                                    e.printStackTrace()
+                                    e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
                                 } catch (e: UnsupportedOperationException) {
-                                    e.printStackTrace()
+                                    e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
                                 }
                             }
                         }
@@ -117,9 +118,9 @@ internal object ForeignCopyMove {
         try {
             targetAttributeView.setTimes(lastModifiedTime, lastAccessTime, creationTime)
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
         } catch (e: UnsupportedOperationException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
         }
     }
 
@@ -166,3 +167,5 @@ internal object ForeignCopyMove {
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "ForeignCopyMove"

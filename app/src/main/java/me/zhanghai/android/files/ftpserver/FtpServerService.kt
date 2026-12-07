@@ -19,6 +19,7 @@ import me.zhanghai.android.files.util.WakeWifiLock
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.valueCompat
 import java.util.concurrent.Executors
+import me.zhanghai.android.files.util.logFailure
 
 class FtpServerService : Service() {
     private var state = State.STOPPED
@@ -109,7 +110,7 @@ class FtpServerService : Service() {
         try {
             server.start()
         } catch (e: Exception) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in doStart")
             this.server = null
             mainExecutorCompat.execute { onStartError(e) }
             return
@@ -159,3 +160,5 @@ class FtpServerService : Service() {
         STOPPED
     }
 }
+
+private const val FAILURE_LOG_TAG = "FtpServerService"

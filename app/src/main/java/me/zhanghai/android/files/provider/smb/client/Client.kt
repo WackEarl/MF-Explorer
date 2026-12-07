@@ -50,6 +50,7 @@ import java.net.UnknownHostException
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.Future
+import me.zhanghai.android.files.util.logFailure
 
 object Client {
     @Volatile
@@ -226,7 +227,7 @@ object Client {
                         try {
                             it.deleteOnClose()
                         } catch (e: SMBRuntimeException) {
-                            e.printStackTrace()
+                            e.logFailure(FAILURE_LOG_TAG, "Failure in createSymbolicLink")
                         }
                     }
                 }
@@ -417,7 +418,7 @@ object Client {
                             try {
                                 targetFile.deleteOnClose()
                             } catch (e: SMBRuntimeException) {
-                                e.printStackTrace()
+                                e.logFailure(FAILURE_LOG_TAG, "Failure in copyFile")
                             }
                         }
                     }
@@ -473,7 +474,7 @@ object Client {
                     val shareInfo = try {
                         share.shareInformation
                     } catch (e: SMBRuntimeException) {
-                        e.printStackTrace()
+                        e.logFailure(FAILURE_LOG_TAG, "Failure in getPathInformation")
                         null
                     }
                     ShareInformation(ShareType.DISK, shareInfo)
@@ -724,3 +725,5 @@ object Client {
         )
     }
 }
+
+private const val FAILURE_LOG_TAG = "Client"

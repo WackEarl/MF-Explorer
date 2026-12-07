@@ -46,6 +46,7 @@ import me.zhanghai.android.files.util.readParcelableListCompat
 import me.zhanghai.android.files.util.toBase64
 import me.zhanghai.android.files.util.toByteArray
 import me.zhanghai.android.files.util.use
+import me.zhanghai.android.files.util.logFailure
 
 internal fun upgradeAppTo1_1_0() {
     // Migrate settings.
@@ -78,7 +79,7 @@ private fun migratePathSetting1_1_0(@StringRes keyRes: Int) {
             newParcel.marshall()
         }
     } catch (e: Exception) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in migratePathSetting1_1_0")
         null
     }
     defaultSharedPreferences.edit { putString(key, newBytes?.toBase64()?.value) }
@@ -106,7 +107,7 @@ private fun migrateFileSortOptionsSetting1_1_0(sharedPreferences: SharedPreferen
             newParcel.marshall()
         }
     } catch (e: Exception) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in migrateFileSortOptionsSetting1_1_0")
         null
     }
     sharedPreferences.edit { putString(key, newBytes?.toBase64()?.value) }
@@ -150,7 +151,7 @@ private fun migrateStandardDirectorySettingsSetting1_1_0() {
             newParcel.marshall()
         }
     } catch (e: Exception) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in migrateStandardDirectorySettingsSetting1_1_0")
         null
     }
     defaultSharedPreferences.edit { putString(key, newBytes?.toBase64()?.value) }
@@ -180,7 +181,7 @@ private fun migrateBookmarkDirectoriesSetting1_1_0() {
             newParcel.marshall()
         }
     } catch (e: Exception) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in migrateBookmarkDirectoriesSetting1_1_0")
         null
     }
     defaultSharedPreferences.edit { putString(key, newBytes?.toBase64()?.value) }
@@ -308,7 +309,7 @@ private fun migrateSmbServersSetting1_3_0() {
             newParcel.marshall()
         }
     } catch (e: Exception) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in migrateSmbServersSetting1_3_0")
         null
     }
     defaultSharedPreferences.edit { putString(key, newBytes?.toBase64()?.value) }
@@ -337,7 +338,7 @@ private fun migratePathSetting1_4_0(@StringRes keyRes: Int) {
             newParcel.marshall()
         }
     } catch (e: Exception) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in migratePathSetting1_4_0")
         null
     }
     defaultSharedPreferences.edit { putString(key, newBytes?.toBase64()?.value) }
@@ -366,7 +367,7 @@ private fun migrateBookmarkDirectoriesSetting1_4_0() {
             newParcel.marshall()
         }
     } catch (e: Exception) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in migrateBookmarkDirectoriesSetting1_4_0")
         null
     }
     defaultSharedPreferences.edit { putString(key, newBytes?.toBase64()?.value) }
@@ -448,7 +449,7 @@ private fun migrateSftpServersSetting1_4_0() {
             newParcel.marshall()
         }
     } catch (e: Exception) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in migrateSftpServersSetting1_4_0")
         null
     }
     defaultSharedPreferences.edit { putString(key, newBytes?.toBase64()?.value) }
@@ -520,7 +521,7 @@ private fun migrateSftpServersSetting1_5_0() {
             newParcel.marshall()
         }
     } catch (e: Exception) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in migrateSftpServersSetting1_5_0")
         null
     }
     defaultSharedPreferences.edit { putString(key, newBytes?.toBase64()?.value) }
@@ -608,7 +609,7 @@ private fun migrateDocumentManagerShortcutSetting1_7_2() {
                 newParcel.marshall()
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in migrateDocumentManagerShortcutSetting1_7_2")
             null
         }
     defaultSharedPreferences.edit { putString(key, newBytes?.toBase64()?.value) }
@@ -640,3 +641,4 @@ internal fun migratePathSettingsKeys() {
     )
 }
 
+private const val FAILURE_LOG_TAG = "AppUpgraders"

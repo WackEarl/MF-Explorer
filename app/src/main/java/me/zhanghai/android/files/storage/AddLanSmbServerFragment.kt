@@ -23,6 +23,7 @@ import me.zhanghai.android.files.util.fadeToVisibilityUnsafe
 import me.zhanghai.android.files.util.finish
 import me.zhanghai.android.files.util.launchSafe
 import me.zhanghai.android.files.util.viewModels
+import me.zhanghai.android.files.util.logFailure
 
 class AddLanSmbServerFragment : Fragment() {
     private val addSmbServerLauncher = registerForActivityResult(
@@ -70,7 +71,7 @@ class AddLanSmbServerFragment : Fragment() {
 
     private fun onLanSmbServerListChanged(stateful: Stateful<List<LanSmbServer>>) {
         if (stateful is Failure) {
-            stateful.throwable.printStackTrace()
+            stateful.throwable.logFailure(FAILURE_LOG_TAG, "Failure in onLanSmbServerListChanged")
         }
         val isLoading = stateful is Loading
         binding.swipeRefreshLayout.isEnabled = !isLoading
@@ -91,3 +92,5 @@ class AddLanSmbServerFragment : Fragment() {
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "AddLanSmbServerFragment"

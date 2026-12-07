@@ -10,7 +10,6 @@ import android.os.Parcelable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java8.nio.file.Path
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -30,6 +29,7 @@ import me.zhanghai.android.files.util.ActionState
 import me.zhanghai.android.files.util.DataState
 import me.zhanghai.android.files.util.isFinished
 import me.zhanghai.android.files.util.isReady
+import me.zhanghai.android.files.util.rethrowIfCancelled
 import me.zhanghai.android.files.util.toError
 import me.zhanghai.android.files.util.toLoading
 import java.io.IOException
@@ -74,20 +74,14 @@ class TextEditorViewModel(file: Path) : ViewModel() {
 
     private suspend fun mapFileToBytesState(file: Path) {
         _bytesState.value = _bytesState.value.toLoading()
-        try {
-            val bytes = runInterruptible(Dispatchers.IO) {
+        _bytesState.loadInto {
+            runInterruptible(Dispatchers.IO) {
                 val size = file.size()
                 if (size > MAX_FILE_SIZE) {
                     throw IOException("File size $size is too large")
                 }
                 file.readAllBytes()
             }
-            currentCoroutineContext().ensureActive()
-            _bytesState.value = DataState.Success(bytes)
-        } catch (e: CancellationException) {
-            e.printStackTrace()
-        } catch (e: Exception) {
-            _bytesState.value = _bytesState.value.toError(e)
         }
     }
 
@@ -104,16 +98,10 @@ class TextEditorViewModel(file: Path) : ViewModel() {
                         is DataState.Loading -> _textState.value = _textState.value.toLoading()
                         is DataState.Success -> {
                             _textState.value = _textState.value.toLoading()
-                            try {
-                                val text = withContext(Dispatchers.Default) {
+                            _textState.loadInto {
+                                withContext(Dispatchers.Default) {
                                     String(bytesState.data, encoding)
                                 }
-                                currentCoroutineContext().ensureActive()
-                                _textState.value = DataState.Success(text)
-                            } catch (e: CancellationException) {
-                                e.printStackTrace()
-                            } catch (e: Exception) {
-                                _textState.value = _textState.value.toError(e)
                             }
                         }
                         is DataState.Error ->
@@ -175,5 +163,20 @@ class TextEditorViewModel(file: Path) : ViewModel() {
 
     companion object {
         private const val MAX_FILE_SIZE = 1024 * 1024.toLong()
+    }
+}
+
+/**
+ * Runs [load] and publishes its value or error. A cancelled load leaves the state alone and
+ * propagates the cancellation, also when the load failed with an I/O error on the way out.
+ */
+internal suspend fun <T> MutableStateFlow<DataState<T>>.loadInto(load: suspend () -> T) {
+    try {
+        val loaded = load()
+        currentCoroutineContext().ensureActive()
+        value = DataState.Success(loaded)
+    } catch (e: Exception) {
+        e.rethrowIfCancelled()
+        value = value.toError(e)
     }
 }

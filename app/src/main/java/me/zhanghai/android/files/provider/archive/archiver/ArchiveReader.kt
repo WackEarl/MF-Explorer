@@ -26,6 +26,7 @@ import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.Charset
+import me.zhanghai.android.files.util.logFailure
 
 object ArchiveReader {
     @Throws(IOException::class)
@@ -135,7 +136,7 @@ object ArchiveReader {
         val channel = try {
             CacheSizeSeekableByteChannel(file.newByteChannel())
         } catch (e: Exception) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in openArchive")
             null
         }
         if (channel != null) {
@@ -199,7 +200,7 @@ object ArchiveReader {
                     )
                     Charset.forName(sharedPreferences.getString(key, defaultValue)!!)
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    e.logFailure(FAILURE_LOG_TAG, "Failure in size")
                     StandardCharsets.UTF_8
                 }
             } else {
@@ -232,3 +233,5 @@ object ArchiveReader {
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "ArchiveReader"

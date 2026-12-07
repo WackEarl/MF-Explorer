@@ -15,6 +15,7 @@ import me.zhanghai.android.files.provider.common.observe
 import me.zhanghai.android.files.util.closeSafe
 import java.io.Closeable
 import java.io.IOException
+import me.zhanghai.android.files.util.logFailure
 
 class PathObserver(path: Path, @MainThread onChange: () -> Unit) : Closeable {
     private var pathObservable: PathObservable? = null
@@ -35,7 +36,7 @@ class PathObserver(path: Path, @MainThread onChange: () -> Unit) : Closeable {
                     return@execute
                 } catch (e: IOException) {
                     // Ignored.
-                    e.printStackTrace()
+                    e.logFailure(FAILURE_LOG_TAG, "Unexpected failure")
                     return@execute
                 }.apply {
                     val mainHandler = Handler(Looper.getMainLooper())
@@ -61,3 +62,5 @@ class PathObserver(path: Path, @MainThread onChange: () -> Unit) : Closeable {
         private const val THROTTLE_INTERVAL_MILLIS = 1000L
     }
 }
+
+private const val FAILURE_LOG_TAG = "PathObserver"

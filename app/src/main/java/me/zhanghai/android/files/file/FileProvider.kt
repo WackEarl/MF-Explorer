@@ -57,6 +57,7 @@ import java.io.InterruptedIOException
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.channels.ClosedByInterruptException
+import me.zhanghai.android.files.util.logFailure
 
 class FileProvider : ContentProvider() {
     private lateinit var callbackThread: HandlerThread
@@ -107,7 +108,7 @@ class FileProvider : ContentProvider() {
                     val size = try {
                         path.size()
                     } catch (e: IOException) {
-                        e.printStackTrace()
+                        e.logFailure(FAILURE_LOG_TAG, "Failure in query")
                         null
                     }
                     columns += column
@@ -132,7 +133,7 @@ class FileProvider : ContentProvider() {
                     val lastModified = try {
                         path.getLastModifiedTime().toMillis()
                     } catch (e: IOException) {
-                        e.printStackTrace()
+                        e.logFailure(FAILURE_LOG_TAG, "Failure in query")
                         null
                     }
                     columns += column
@@ -347,7 +348,7 @@ class FileProvider : ContentProvider() {
                 } catch (e: IOException) {
                     attempt++
                     if (!channel.isOpen || attempt >= 3) {
-                        e.printStackTrace()
+                        e.logFailure(FAILURE_LOG_TAG, "Failure in onRelease")
                         break
                     }
                 }
@@ -396,7 +397,7 @@ val Path.fileProviderUri: Uri
             try {
                 return documentUri
             } catch (e: IOException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in toErrnoException")
             }
         }
         val uriPath = Uri.encode(toUri().toString())
@@ -415,3 +416,5 @@ private val Uri.fileProviderPath: Path
         val uriPath = Uri.decode(path).substring(1)
         return Paths.get(URI.create(uriPath))
     }
+
+private const val FAILURE_LOG_TAG = "FileProvider"

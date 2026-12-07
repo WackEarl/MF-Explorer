@@ -36,7 +36,7 @@ fun KClass<InetAddress>.getLocalAddress(): InetAddress? {
             }
         }
     } catch (e: SocketException) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in getLocalAddress")
     }
     return null
 }
@@ -57,3 +57,5 @@ private fun intToInetAddress(hostAddress: Int): InetAddress {
         throw AssertionError()
     }
 }
+
+private const val FAILURE_LOG_TAG = "InetAddressExtensions"

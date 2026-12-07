@@ -41,6 +41,7 @@ import me.zhanghai.android.files.util.putState
 import me.zhanghai.android.files.util.readParcelable
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.viewModels
+import me.zhanghai.android.files.util.logFailure
 
 class FileJobErrorDialogFragment : AppCompatDialogFragment() {
     private val args by args<Args>()
@@ -100,7 +101,7 @@ class FileJobErrorDialogFragment : AppCompatDialogFragment() {
             is ActionState.Success -> viewModel.finishRemounting()
             is ActionState.Error -> {
                 val throwable = state.throwable
-                throwable.printStackTrace()
+                throwable.logFailure(FAILURE_LOG_TAG, "Failure in onRemountStateChanged")
                 showToast(throwable.toString())
                 viewModel.finishRemounting()
             }
@@ -196,3 +197,5 @@ class FileJobErrorDialogFragment : AppCompatDialogFragment() {
         val isAllChecked: Boolean
     ) : ParcelableState
 }
+
+private const val FAILURE_LOG_TAG = "FileJobErrorDialogFragm"

@@ -23,6 +23,7 @@ import me.zhanghai.android.files.util.valueCompat
 import okio.buffer
 import okio.source
 import kotlin.math.roundToInt
+import me.zhanghai.android.files.util.logFailure
 
 class ImageInfoLiveData(
     path: Path,
@@ -117,7 +118,7 @@ class ImageInfoLiveData(
                                 )
                             }
                         } catch (e: Exception) {
-                            e.printStackTrace()
+                            e.logFailure(FAILURE_LOG_TAG, "Failure in loadValue")
                             null
                         }
                         ImageInfo(dimensions, exifInfo)
@@ -131,3 +132,5 @@ class ImageInfoLiveData(
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "ImageInfoLiveData"

@@ -26,6 +26,7 @@ import me.zhanghai.android.files.util.getStringArray
 import me.zhanghai.android.files.util.toBase64
 import me.zhanghai.android.files.util.toByteArray
 import me.zhanghai.android.files.util.use
+import me.zhanghai.android.files.util.logFailure
 
 class StringSettingLiveData(
     nameSuffix: String?,
@@ -295,7 +296,7 @@ class ParcelValueSettingLiveData<T>(
         try {
             sharedPreferences.getString(key, null)?.asBase64()?.toParcelValue()
         } catch (e: Exception) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in getValue")
             null
         } ?: defaultValue
 
@@ -321,3 +322,5 @@ class ParcelValueSettingLiveData<T>(
         return bytes.toBase64()
     }
 }
+
+private const val FAILURE_LOG_TAG = "SettingLiveDatas"

@@ -9,6 +9,8 @@ fun AutoCloseable.closeSafe() {
     try {
         close()
     } catch (e: Exception) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in closeSafe")
     }
 }
+
+private const val FAILURE_LOG_TAG = "AutoCloseableExtensions"

@@ -33,6 +33,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
+import me.zhanghai.android.files.util.logFailure
 
 class ProviderFtpFile(
     private val path: Path,
@@ -82,7 +83,7 @@ class ProviderFtpFile(
         } catch (ignored: UnsupportedOperationException) {
             null
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in getOwnerName")
             null
         } ?: "user"
 
@@ -92,7 +93,7 @@ class ProviderFtpFile(
             try {
                 attributeView.readAttributes().group().name
             } catch (e: IOException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in getGroupName")
                 null
             }
         } else {
@@ -106,7 +107,7 @@ class ProviderFtpFile(
         try {
             path.getLastModifiedTime().toMillis()
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in getLastModified")
             0
         }
 
@@ -118,7 +119,7 @@ class ProviderFtpFile(
                 path.setLastModifiedTime(FileTime.fromMillis(time))
                 true
             } catch (e: IOException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in setLastModified")
                 false
             }
         }
@@ -127,7 +128,7 @@ class ProviderFtpFile(
         try {
             path.size()
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in getSize")
             0
         }
 
@@ -141,7 +142,7 @@ class ProviderFtpFile(
                 path.createDirectory()
                 true
             } catch (e: IOException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in mkdir")
                 false
             }
         }
@@ -154,7 +155,7 @@ class ProviderFtpFile(
                 path.delete()
                 true
             } catch (e: IOException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in delete")
                 false
             }
         }
@@ -168,7 +169,7 @@ class ProviderFtpFile(
             path.moveTo(targetPath)
             true
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in move")
             false
         }
     }
@@ -177,7 +178,7 @@ class ProviderFtpFile(
         val directoryStream = try {
             path.newDirectoryStream()
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in listFiles")
             return null
         }
         return directoryStream.map {
@@ -252,3 +253,5 @@ class ProviderFtpFile(
 
     override fun compareTo(other: ProviderFtpFile): Int = path.compareTo(other.path)
 }
+
+private const val FAILURE_LOG_TAG = "ProviderFtpFile"

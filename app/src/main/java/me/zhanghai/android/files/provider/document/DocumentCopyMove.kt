@@ -13,6 +13,7 @@ import me.zhanghai.android.files.provider.content.resolver.ResolverException
 import me.zhanghai.android.files.provider.document.resolver.DocumentResolver
 import java.io.IOException
 import java.io.InterruptedIOException
+import me.zhanghai.android.files.util.logFailure
 
 internal object DocumentCopyMove {
     @Throws(IOException::class)
@@ -87,9 +88,11 @@ internal object DocumentCopyMove {
         val size = try {
             DocumentResolver.getSize(uri)
         } catch (e: ResolverException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in move")
             return
         } ?: return
         this(size)
     }
 }
+
+private const val FAILURE_LOG_TAG = "DocumentCopyMove"
