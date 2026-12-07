@@ -78,6 +78,20 @@ internal class ImageViewerAdapter(
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         super.onDetachedFromRecyclerView(recyclerView)
         this.recyclerView = null
+        releaseAll()
+    }
+
+    /**
+     * Releases the pages that are still bound, as [onViewRecycled] does. Leaving the viewer does
+     * not recycle its holders, so without this the large image decoders were never recycled:
+     * their reads stayed open, and the tiles line of the debug log, written on recycle, was
+     * missing for a page that was zoomed before going back. A page released twice writes it
+     * once, as the decoder hands its counts over and resets them.
+     */
+    fun releaseAll() {
+        for (holder in boundHolders.toList()) {
+            release(holder)
+        }
     }
 
     /**
@@ -168,7 +182,10 @@ internal class ImageViewerAdapter(
 
     override fun onViewRecycled(holder: ViewHolder) {
         super.onViewRecycled(holder)
+        release(holder)
+    }
 
+    private fun release(holder: ViewHolder) {
         boundHolders.remove(holder)
         holder.boundPath = null
 

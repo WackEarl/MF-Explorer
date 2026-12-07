@@ -136,6 +136,14 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         }
     }
 
+    override fun onDestroyView() {
+        super.onDestroyView()
+        // Going back does not recycle the pages: release their decoders and reads.
+        if (::adapter.isInitialized) {
+            adapter.releaseAll()
+        }
+    }
+
     override fun onViewStateRestored(savedInstanceState: Bundle?) {
         super.onViewStateRestored(savedInstanceState)
 

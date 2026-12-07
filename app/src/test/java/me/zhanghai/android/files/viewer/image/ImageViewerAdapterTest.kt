@@ -501,6 +501,37 @@ class ImageViewerAdapterTest {
         }
     }
 
+    /**
+     * #130 B2: going back from the viewer did not recycle its pages, so a large image decoder
+     * was never recycled and the tiles line, written on recycle, was missing after a zoom.
+     */
+    @Test
+    fun leavingTheViewerRecyclesTheDecodersOfTheBoundPages() {
+        val gate = NeighborPreloadGate(first)
+        val decoder = ColorDecoder(Color.BLUE)
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, newLargeImageDecoder = { decoder }
+        ) {
+            ImageInfo(
+                datedAttributes, 9504, 6336, "image/jpeg".asMimeType(),
+                LargeImageOrientation.NORMAL
+            )
+        }.apply { replace(listOf(first)) }
+        val recyclerView = RecyclerView(activity)
+        adapter.onAttachedToRecyclerView(recyclerView)
+        val holder = attachedHolderFor(adapter)
+        adapter.onBindViewHolder(holder, 0)
+        drawUntil(holder.binding.root) { decoder.tiles.get() > 0 }
+        assertTrue(decoder.tiles.get() > 0)
+        assertFalse(decoder.recycled.get())
+
+        // The fragment's view is destroyed; RecyclerView does not recycle the holder.
+        adapter.onDetachedFromRecyclerView(recyclerView)
+        idle()
+
+        assertTrue(decoder.recycled.get())
+    }
+
     /** Lays out and draws [view] until [done], as the view only decodes tiles when drawn. */
     private fun drawUntil(view: View, timeoutMillis: Long = 10_000, done: () -> Boolean) {
         val bitmap = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
