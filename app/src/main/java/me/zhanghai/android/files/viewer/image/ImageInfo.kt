@@ -48,12 +48,26 @@ internal class ImageInfo(
                     return true
                 }
             }
+            // A camera photo, e.g. 12 MP, is about 49 MB decoded at full size. Coil's memory
+            // cache holds few of them and drops the file list's thumbnails for them, and a page
+            // bound again reads the whole file from the share again. The large view keeps its
+            // image out of Coil's cache, decodes it again from the bytes it read before (see
+            // ViewerFileBytesCache), and shows every pixel of the file when zoomed in, as a
+            // full-size base layer or as tiles at sample size 1. Only JPEGs: the region decoder
+            // reads them on every API level, and they have no animation to lose.
+            if (mimeType == MimeType.IMAGE_JPEG &&
+                width.toLong() * height > LARGE_PHOTO_PIXELS) {
+                return true
+            }
             return false
         }
 
     companion object {
         // @see android.graphics.RecordingCanvas#MAX_BITMAP_SIZE
         private const val MAX_BITMAP_SIZE = 100 * 1024 * 1024
+
+        /** More pixels than a phone screen has, so the normal view gains nothing from them. */
+        private const val LARGE_PHOTO_PIXELS = 2048L * 2048
     }
 }
 

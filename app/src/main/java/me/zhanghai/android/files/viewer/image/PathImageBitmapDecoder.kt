@@ -11,6 +11,7 @@ import android.net.Uri
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.davemorrissey.labs.subscaleview.decoder.ImageDecoder
 import java8.nio.file.Path
+import java8.nio.file.attribute.BasicFileAttributes
 import me.zhanghai.android.files.provider.common.newInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -46,15 +47,25 @@ internal class PathImageBitmapDecoder(
     @Volatile
     var timing: ViewerLoadTiming? = null
 
+    /** The attributes the file's bytes are cached under, see [PathImageRegionDecoder.attributes]. */
+    @Volatile
+    var attributes: BasicFileAttributes? = null
+
+    internal var bytesCache = ViewerFileBytesCache.shared
+
+    // The view's own default is RGB_565, which shows banding in skies and other gradients. A
+    // photo that the normal view would show with Coil in ARGB_8888 must not look worse here.
     private val bitmapConfig =
-        SubsamplingScaleImageView.getPreferredBitmapConfig() ?: Bitmap.Config.RGB_565
+        SubsamplingScaleImageView.getPreferredBitmapConfig() ?: Bitmap.Config.ARGB_8888
 
     @Throws(Exception::class)
     override fun decode(context: Context, uri: Uri): Bitmap {
         if (!isCurrent()) {
             throw StaleDecoderException(null)
         }
-        val bytes = openStream(path).use { it.readBytes() }
+        val bytes = bytesCache.getOrRead(path, attributes) {
+            openStream(path).use { it.readBytes() }
+        }
         if (!isCurrent()) {
             throw StaleDecoderException(null)
         }
