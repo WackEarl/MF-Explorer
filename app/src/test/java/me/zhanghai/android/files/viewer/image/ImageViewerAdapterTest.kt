@@ -883,6 +883,52 @@ class ImageViewerAdapterTest {
         assertTrue(neighbor.binding.errorText.isVisible)
     }
 
+    /**
+     * A holder whose neighbor page stalled is recycled and bound to another page. When that page
+     * is selected right after its load started, it gets the full load timeout, not the error
+     * page that the stall of the previous page had left pending.
+     */
+    @Test
+    fun aStallOfThePreviousPageDoesNotTimeOutTheNextPageOfTheHolder() {
+        val third = path("3.jpg")
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val timeout = 15_000L
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, readPriority = readPriority, swipeWindow = ViewerSwipeWindow(),
+            loadTimeoutMillis = timeout
+        ) { path ->
+            if (path === first) {
+                imageInfo().also { gate.onPageLoaded(first) }
+            } else {
+                CompletableDeferred<ImageInfo>().await()
+            }
+        }.apply { replace(listOf(first, second, third)) }
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        val current = adapter.onCreateViewHolder(parent, 0).also { parent.addView(it.itemView) }
+        val neighbor = adapter.onCreateViewHolder(parent, 0).also { parent.addView(it.itemView) }
+        adapter.onBindViewHolder(current, 0)
+        adapter.onBindViewHolder(neighbor, 1)
+        idle()
+        // The neighbor stalls while it is not selected.
+        advance(timeout * 2)
+        assertFalse(neighbor.binding.errorText.isVisible)
+
+        // Its holder is recycled and bound to the next page, whose load starts.
+        adapter.onViewRecycled(neighbor)
+        adapter.onBindViewHolder(neighbor, 2)
+        idle()
+        gate.onPageSelected(third)
+        readPriority.onPageSelected(third)
+        adapter.reloadIfFailed(2)
+        idle()
+
+        assertFalse(neighbor.binding.errorText.isVisible)
+        advance(timeout)
+        assertTrue(neighbor.binding.errorText.isVisible)
+    }
+
     /** Test 3: the timeout shows the error page, a late image replaces it, no second read. */
     @Test
     fun aLateImageAfterTheTimeoutReplacesTheErrorPageWithoutASecondRead() {

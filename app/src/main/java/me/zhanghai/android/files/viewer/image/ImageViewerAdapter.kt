@@ -226,6 +226,8 @@ internal class ImageViewerAdapter(
         holder.cancelLoadTimeout()
         holder.phase = LoadPhase.LOADING
         holder.loadStarted = false
+        // A stall of the previous load must not time out this one when its page is selected.
+        holder.timeoutPending = false
         holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED)
         // A decoder of the previous image may still be reading its file. Its callbacks see that
         // this bind is not theirs any more.
