@@ -11,6 +11,7 @@ import android.graphics.Color
 import androidx.core.graphics.drawable.toDrawable
 import coil.ImageLoader
 import coil.decode.DataSource
+import coil.disk.DiskCache
 import coil.fetch.DrawableResult
 import coil.fetch.Fetcher
 import coil.memory.MemoryCache
@@ -22,6 +23,7 @@ import java8.nio.file.attribute.FileTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import me.zhanghai.android.files.coil.PathAttributesKeyer
+import me.zhanghai.android.files.coil.RemoteThumbnailDiskCache
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -34,6 +36,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.lang.reflect.Proxy
+import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 /** Issue #50: the viewer finds the file list's thumbnail and shows it the right way round. */
@@ -197,5 +200,60 @@ class ThumbnailPlaceholderTest {
 
         assertNull(ThumbnailPlaceholder.cachedThumbnail(cache, path))
         assertNull(ThumbnailPlaceholder.cachedThumbnail(null, path))
+    }
+
+    private fun withDiskCache(block: (DiskCache) -> Unit) {
+        val directory = Files.createTempDirectory("viewer-thumbnails").toFile()
+        try {
+            block(DiskCache.Builder().directory(directory).maxSizeBytes(1024 * 1024).build())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private val sizedAttributes = Proxy.newProxyInstance(
+        BasicFileAttributes::class.java.classLoader, arrayOf(BasicFileAttributes::class.java)
+    ) { _, method, _ ->
+        when (method.name) {
+            "lastModifiedTime" -> FileTime.from(1_700_000_000_000, TimeUnit.MILLISECONDS)
+            "size" -> 2_000_000L
+            else -> throw UnsupportedOperationException(method.name)
+        }
+    } as BasicFileAttributes
+
+    /**
+     * The thumbnail fell out of the memory cache, e.g. pushed out by full images. The stored copy
+     * the file list wrote to the disk cache is found by the path alone, without the file's
+     * attributes or cell size, and without touching the remote file.
+     */
+    @Test
+    fun findsTheStoredThumbnailOfAPathInTheDiskCache() = withDiskCache { diskCache ->
+        val bitmap = Bitmap.createBitmap(96, 72, Bitmap.Config.ARGB_8888)
+            .apply { eraseColor(Color.RED) }
+        val key = RemoteThumbnailDiskCache.key(path, sizedAttributes, 96, 72)
+        assertTrue(RemoteThumbnailDiskCache.write(diskCache, key, bitmap))
+
+        val stored = ThumbnailPlaceholder.storedThumbnail(diskCache, path)
+
+        assertNotNull(stored)
+        assertEquals(96, stored!!.bitmap.width)
+        assertEquals(72, stored.bitmap.height)
+        assertEquals(1_700_000_000_000, stored.lastModified)
+        assertEquals(ThumbnailPlaceholder.memoryCacheKey(path, sizedAttributes), stored.key)
+        val pixel = stored.bitmap.getPixel(48, 36)
+        assertTrue(Color.red(pixel) > 200 && Color.green(pixel) < 60)
+    }
+
+    @Test
+    fun aPathWithoutAStoredThumbnailHasNone() = withDiskCache { diskCache ->
+        val other = Proxy.newProxyInstance(
+            Path::class.java.classLoader, arrayOf(Path::class.java)
+        ) { _, method, _ ->
+            if (method.name == "toString") "nfs://192.0.2.1/export/none.jpg"
+            else throw AssertionError(method.name)
+        } as Path
+
+        assertNull(ThumbnailPlaceholder.storedThumbnail(diskCache, other))
+        assertNull(ThumbnailPlaceholder.storedThumbnail(null, path))
     }
 }

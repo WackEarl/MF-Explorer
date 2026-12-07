@@ -22,13 +22,16 @@ import com.davemorrissey.labs.subscaleview.decoder.ImageRegionDecoder
 import java8.nio.file.Path
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.zhanghai.android.files.coil.fadeIn
 import me.zhanghai.android.files.databinding.ImageViewerItemBinding
 import me.zhanghai.android.files.util.fadeInUnsafe
 import me.zhanghai.android.files.util.logFailure
+import me.zhanghai.android.files.util.rethrowIfCancelled
 import me.zhanghai.android.files.util.shortAnimTime
 import java.util.concurrent.TimeoutException
 import kotlin.math.max
@@ -65,6 +68,7 @@ internal class ImagePageLoader(
     private val largeImageDecodeTimeoutMillis: Long,
     private val readPriority: ViewerReadPriority,
     private val swipeWindow: ViewerSwipeWindow,
+    private val storedThumbnails: StoredThumbnails,
     private val readImageInfo: suspend (Path) -> ImageInfo
 ) {
     private fun isSelectedPage(path: Path): Boolean = readPriority.isCurrent(path)
@@ -116,6 +120,10 @@ internal class ImagePageLoader(
         }
         holder.cancelledOutsideWindow = false
         holder.loadJob.launch(lifecycleOwner.lifecycleScope) {
+            if (holder.earlyThumbnail == null && path.isRemotePathSafe &&
+                storedThumbnails.mayHave(path)) {
+                showStoredThumbnail(holder, path, isCurrentBind)
+            }
             preloadGate.awaitLoad(path)
             if (read.isCancelled) {
                 holder.markCancelledOutsideWindow(read)
@@ -176,6 +184,44 @@ internal class ImagePageLoader(
         val thumbnail = ThumbnailPlaceholder.cachedThumbnail(
             binding.root.context.imageLoader.memoryCache, path
         ) ?: return
+        showEarlyThumbnail(holder, thumbnail)
+    }
+
+    /**
+     * Shows the file list's thumbnail of the remote file [path] from Coil's disk cache, if it is
+     * not in the memory cache any more. Reading the small stored copy takes a few milliseconds
+     * and no read of the share, so the page shows the thumbnail instead of the spinner while it
+     * waits for its turn.
+     */
+    private suspend fun showStoredThumbnail(
+        holder: Holder,
+        path: Path,
+        isCurrentBind: () -> Boolean
+    ) {
+        val context = holder.binding.root.context
+        val thumbnail = withContext(Dispatchers.IO) {
+            try {
+                storedThumbnails.read(context, path)
+            } catch (e: Exception) {
+                e.rethrowIfCancelled()
+                // Only a placeholder.
+                e.logFailure(TAG, "Cannot read the stored thumbnail")
+                null
+            }
+        } ?: return
+        // The image itself may have been shown meanwhile, e.g. from Coil's memory cache.
+        if (!isCurrentBind() || holder.earlyThumbnail != null ||
+            holder.load.phase != LoadPhase.LOADING) {
+            return
+        }
+        showEarlyThumbnail(holder, thumbnail)
+    }
+
+    private fun showEarlyThumbnail(
+        holder: Holder,
+        thumbnail: ThumbnailPlaceholder.CachedThumbnail
+    ) {
+        val binding = holder.binding
         holder.earlyThumbnail = thumbnail
         binding.image.setImageBitmap(thumbnail.bitmap)
         binding.image.isVisible = true
@@ -461,7 +507,7 @@ internal class ImagePageLoader(
                 )
             }
             val imageSource = ImageSource.uri(LARGE_IMAGE_URI)
-            val previewSource = binding.largeImagePreview(path, imageInfo)
+            val previewSource = binding.largeImagePreview(path, imageInfo, holder.earlyThumbnail)
             hasPreview = previewSource != null
             if (previewSource != null) {
                 // A preview needs the dimensions of the image.
@@ -489,10 +535,14 @@ internal class ImagePageLoader(
 
     private fun ImageViewerItemBinding.largeImagePreview(
         path: Path,
-        imageInfo: ImageInfo
+        imageInfo: ImageInfo,
+        earlyThumbnail: ThumbnailPlaceholder.CachedThumbnail?
     ): ImageSource? {
         val key = ThumbnailPlaceholder.memoryCacheKey(path, imageInfo.attributes)
-        val cached = root.context.imageLoader.memoryCache?.get(key)?.bitmap ?: return null
+        // The thumbnail shown from the bind on, e.g. from the disk cache, if the memory cache has
+        // none under the attributes read now.
+        val cached = root.context.imageLoader.memoryCache?.get(key)?.bitmap
+            ?: earlyThumbnail?.bitmap ?: return null
         return try {
             val preview = ThumbnailPlaceholder.toStoredOrientation(
                 cached, imageInfo.largeImageOrientation

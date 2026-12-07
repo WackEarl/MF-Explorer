@@ -1511,4 +1511,76 @@ class ImageViewerAdapterTest {
             Coil.reset()
         }
     }
+
+    /**
+     * The thumbnail is not in Coil's memory cache any more, but the file list stored it on disk.
+     * The page shows it instead of the spinner while its image info is still read.
+     */
+    @Test
+    fun theStoredThumbnailIsShownWhenTheMemoryCacheHasNone() {
+        val page = nfsFile("1.jpg")
+        val gate = NeighborPreloadGate(page)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(page) }
+        val release = CompletableDeferred<Unit>()
+        val thumbnail = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888)
+        val asked = java.util.concurrent.CopyOnWriteArrayList<Path>()
+        try {
+            Coil.setImageLoader(imageLoaderWithThumbnails(release))
+            val adapter = ImageViewerAdapter(
+                activity, {}, gate, readPriority = readPriority, swipeWindow = ViewerSwipeWindow(),
+                storedThumbnails = object : StoredThumbnails {
+                    override fun mayHave(path: Path) = true
+
+                    override fun read(context: android.content.Context, path: Path) =
+                        ThumbnailPlaceholder.CachedThumbnail(
+                            coil.memory.MemoryCache.Key("$path:1"), thumbnail, 1
+                        ).also { asked.add(path) }
+                }
+            ) { CompletableDeferred<ImageInfo>().await() }.apply { replace(listOf(page)) }
+            val holder = attachedHolderFor(adapter)
+
+            adapter.onBindViewHolder(holder, 0)
+            val deadline = System.currentTimeMillis() + 5_000
+            while (shownBitmap(holder) == null && System.currentTimeMillis() < deadline) {
+                idle()
+                Thread.sleep(10)
+            }
+
+            assertEquals(listOf(page), asked)
+            assertTrue(holder.binding.image.isVisible)
+            assertSame(thumbnail, shownBitmap(holder))
+            assertEquals(LoadPhase.PREVIEW, holder.load.phase)
+        } finally {
+            release.complete(Unit)
+            Coil.reset()
+        }
+    }
+
+    /** A local file has no stored thumbnail: the disk cache only keeps remote ones. */
+    @Test
+    fun aLocalPageDoesNotLookForAStoredThumbnail() {
+        val gate = NeighborPreloadGate(first)
+        val release = CompletableDeferred<Unit>()
+        try {
+            Coil.setImageLoader(imageLoaderWithThumbnails(release))
+            val adapter = ImageViewerAdapter(
+                activity, {}, gate,
+                storedThumbnails = object : StoredThumbnails {
+                    override fun mayHave(path: Path) = throw AssertionError("disk cache asked")
+
+                    override fun read(context: android.content.Context, path: Path) =
+                        throw AssertionError("disk cache read")
+                }
+            ) { CompletableDeferred<ImageInfo>().await() }.apply { replace(listOf(first)) }
+            val holder = attachedHolderFor(adapter)
+
+            adapter.onBindViewHolder(holder, 0)
+            idle()
+
+            assertFalse(holder.binding.image.isVisible)
+        } finally {
+            release.complete(Unit)
+            Coil.reset()
+        }
+    }
 }

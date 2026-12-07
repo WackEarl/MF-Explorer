@@ -63,9 +63,36 @@ internal object RemoteThumbnailDiskCache {
     fun key(path: String, lastModifiedMillis: Long, size: Long, width: Int, height: Int): String =
         "remote-thumbnail:v$VERSION:$lastModifiedMillis:$size:${width}x$height:$path"
 
+    /**
+     * The newest stored key per path. The viewer knows neither the cell size nor, before it has
+     * read the attributes, the modification time a thumbnail was stored under; this lets it find
+     * the thumbnail in the disk cache by path alone. Only in memory: after a restart the file list
+     * fills it again when it shows the thumbnails.
+     */
+    private val storedKeys = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > MAX_STORED_KEYS
+    }
+
+    private const val MAX_STORED_KEYS = 1024
+
+    private fun rememberStored(key: String) {
+        // The fields before the path contain no colon; the path may.
+        val path = key.split(':', limit = 6).getOrNull(5) ?: return
+        synchronized(storedKeys) { storedKeys[path] = key }
+    }
+
+    /** The key of the thumbnail of [path] stored or read last, or null. */
+    fun storedKey(path: Path): String? = synchronized(storedKeys) { storedKeys[path.toString()] }
+
+    /** The modification time in [key], as made by [key]. */
+    fun lastModifiedMillisOf(key: String): Long? = key.split(':', limit = 6).getOrNull(2)
+        ?.toLongOrNull()
+
     /** A stored thumbnail for [key], or null. The result owns the snapshot until Coil closes it. */
     fun read(diskCache: DiskCache, key: String): SourceResult? {
         val snapshot = diskCache.openSnapshot(key) ?: return null
+        rememberStored(key)
         return SourceResult(
             ImageSource(snapshot.data, diskCache.fileSystem, key, snapshot), MIME_TYPE,
             DataSource.DISK
@@ -111,6 +138,7 @@ internal object RemoteThumbnailDiskCache {
             if (encoded) {
                 editor.commit()
                 committed = true
+                rememberStored(key)
             }
             return encoded
         } finally {
