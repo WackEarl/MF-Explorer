@@ -72,7 +72,7 @@ internal class ViewerLoadTiming(
     enum class Result { OK, ERROR, TIMEOUT, CANCELLED }
 
     /** Where the preview shown before the image came from. */
-    enum class Placeholder { MEMORY, DISK }
+    enum class Placeholder { MEMORY, DISK, EXIF }
 
     /** Why a load was cancelled, written as cancel=… on its line. */
     enum class CancelReason {
@@ -265,6 +265,7 @@ internal class ViewerLoadTiming(
                 append(" size=").append(runCatching { it.attributes.size() }.getOrDefault(-1L))
                 append(" dim=").append(it.width).append('x').append(it.height)
                 append(" view=").append(if (it.shouldUseLargeImageView) "large" else "normal")
+                it.exifThumbnailState?.let { state -> append(" exifThumb=").append(state) }
             }
             append(" totalMs=").append(total)
             // How long the user has looked at this page, the wait they see: from its selection,

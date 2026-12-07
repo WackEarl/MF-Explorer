@@ -512,7 +512,9 @@ internal class ImagePageLoader(
                 )
             }
             val imageSource = ImageSource.uri(LARGE_IMAGE_URI)
-            val previewSource = binding.largeImagePreview(path, imageInfo, holder.earlyThumbnail)
+            val previewSource = binding.largeImagePreview(path, imageInfo, holder.earlyThumbnail) {
+                holder.timing?.markPreviewShown(ViewerLoadTiming.Placeholder.EXIF)
+            }
             hasPreview = previewSource != null
             if (previewSource != null) {
                 // A preview needs the dimensions of the image.
@@ -541,17 +543,27 @@ internal class ImagePageLoader(
     private fun ImageViewerItemBinding.largeImagePreview(
         path: Path,
         imageInfo: ImageInfo,
-        earlyThumbnail: ThumbnailPlaceholder.CachedThumbnail?
+        earlyThumbnail: ThumbnailPlaceholder.CachedThumbnail?,
+        onExifPreview: () -> Unit
     ): ImageSource? {
         val key = ThumbnailPlaceholder.memoryCacheKey(path, imageInfo.attributes)
         // The thumbnail shown from the bind on, e.g. from the disk cache, if the memory cache has
         // none under the attributes read now.
         val cached = root.context.imageLoader.memoryCache?.get(key)?.bitmap
-            ?: earlyThumbnail?.bitmap ?: return null
+            ?: earlyThumbnail?.bitmap
+        // Otherwise the thumbnail embedded in the file, read with the image info. It belongs to
+        // this load alone, so the view may recycle it.
+        val shown = cached ?: imageInfo.exifThumbnail ?: return null
         return try {
             val preview = ThumbnailPlaceholder.toStoredOrientation(
-                cached, imageInfo.largeImageOrientation
+                shown, imageInfo.largeImageOrientation
             )
+            if (cached == null) {
+                if (preview !== shown) {
+                    shown.recycle()
+                }
+                onExifPreview()
+            }
             // The view recycles a bitmap it was given, but the memory cache owns the cached one.
             if (preview === cached) {
                 ImageSource.cachedBitmap(preview)

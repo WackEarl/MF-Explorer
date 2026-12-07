@@ -1583,4 +1583,59 @@ class ImageViewerAdapterTest {
             Coil.reset()
         }
     }
+
+    /**
+     * A large JPEG whose file list thumbnail is not cached shows the thumbnail embedded in its
+     * EXIF data while its base layer loads, instead of a bare spinner.
+     */
+    @Test
+    fun aLargeImageWithoutACachedThumbnailShowsItsExifThumbnailAsThePreview() {
+        val gate = NeighborPreloadGate(first)
+        val hang = CountDownLatch(1)
+        val decoder = UndecodableDecoder(8000, 6000, hang)
+        val exifThumbnail = Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888)
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, newLargeImageDecoder = { decoder }
+        ) {
+            ImageInfo(
+                datedAttributes, 8000, 6000, "image/jpeg".asMimeType(),
+                LargeImageOrientation.NORMAL, exifThumbnail = exifThumbnail,
+                exifThumbnailState = "160x120"
+            )
+        }.apply { replace(listOf(first)) }
+        val holder = attachedHolderFor(adapter)
+        try {
+            adapter.onBindViewHolder(holder, 0)
+            idle()
+
+            assertEquals(LoadPhase.PREVIEW, holder.load.phase)
+            assertTrue(holder.binding.largeImage.isVisible)
+        } finally {
+            hang.countDown()
+        }
+    }
+
+    @Test
+    fun aLargeImageWithoutAnyThumbnailStaysLoading() {
+        val gate = NeighborPreloadGate(first)
+        val hang = CountDownLatch(1)
+        val decoder = UndecodableDecoder(8000, 6000, hang)
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, newLargeImageDecoder = { decoder }
+        ) {
+            ImageInfo(
+                datedAttributes, 8000, 6000, "image/jpeg".asMimeType(),
+                LargeImageOrientation.NORMAL, exifThumbnailState = "absent"
+            )
+        }.apply { replace(listOf(first)) }
+        val holder = attachedHolderFor(adapter)
+        try {
+            adapter.onBindViewHolder(holder, 0)
+            idle()
+
+            assertEquals(LoadPhase.LOADING, holder.load.phase)
+        } finally {
+            hang.countDown()
+        }
+    }
 }

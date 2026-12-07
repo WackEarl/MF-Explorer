@@ -5,7 +5,10 @@
 
 package me.zhanghai.android.files.viewer.image
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import coil.size.Scale
+import me.zhanghai.android.files.coil.ExifThumbnail
 import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
 import me.zhanghai.android.files.file.MimeType
@@ -29,7 +32,18 @@ internal class ImageInfo(
     val mimeType: MimeType,
     val largeImageOrientation: LargeImageOrientation,
     /** Whether the bounds came from [ImageInfoCache] instead of the file. */
-    val fromCache: Boolean = false
+    val fromCache: Boolean = false,
+    /**
+     * The thumbnail embedded in the EXIF data of a JPEG for the large view, as Coil would show
+     * it (EXIF orientation applied), read from the header bytes the info read anyway. A preview
+     * while the image loads when no file list thumbnail is cached. Owned by the one load.
+     */
+    val exifThumbnail: Bitmap? = null,
+    /**
+     * For the debug log: `WxH` of [exifThumbnail], `unusable` for an embedded thumbnail that
+     * does not show the whole image, `absent` for none, null if not looked for.
+     */
+    val exifThumbnailState: String? = null
 ) {
     /** How long reading this info took, for the debug log. Set by [loadImageInfo]. */
     @Volatile
@@ -200,17 +214,19 @@ internal fun readImageInfo(
 ): ImageInfo {
     if (mimeType == MimeType.IMAGE_JPEG) {
         return open().use { source ->
-            readImageInfo(attributes, mimeType, { source.peek() }, { source.peek() })
+            readImageInfo(attributes, mimeType, { source.peek() }, { source.peek() }, source)
         }
     }
-    return readImageInfo(attributes, mimeType, open, open)
+    return readImageInfo(attributes, mimeType, open, open, null)
 }
 
 private fun readImageInfo(
     attributes: BasicFileAttributes,
     mimeType: MimeType,
     openForBounds: () -> BufferedSource,
-    openForOrientation: () -> BufferedSource
+    openForOrientation: () -> BufferedSource,
+    // Only for a JPEG, whose EXIF sits in the header bytes read anyway.
+    jpegSource: BufferedSource?
 ): ImageInfo {
     val bitmapOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     openForBounds().use { BitmapFactory.decodeStream(it.inputStream(), null, bitmapOptions) }
@@ -232,5 +248,29 @@ private fun readImageInfo(
         e.logFailure("ImageInfo", "Cannot read the image orientation")
         LargeImageOrientation.NORMAL
     }
-    return ImageInfo(attributes, width, height, actualMimeType, orientation)
+    if (jpegSource == null || actualMimeType != MimeType.IMAGE_JPEG) {
+        return ImageInfo(attributes, width, height, actualMimeType, orientation)
+    }
+    val exifThumbnail = try {
+        ExifThumbnail.decodeDetailed(
+            jpegSource, EXIF_PREVIEW_MAX_SIZE, EXIF_PREVIEW_MAX_SIZE, Scale.FIT
+        )
+    } catch (e: Exception) {
+        // Only a preview.
+        e.logFailure("ImageInfo", "Cannot read the EXIF thumbnail")
+        ExifThumbnail.Decoded.UNUSABLE
+    }
+    val bitmap = exifThumbnail.bitmap
+    val state = when {
+        bitmap != null -> "${bitmap.width}x${bitmap.height}"
+        exifThumbnail.isPresent -> "unusable"
+        else -> "absent"
+    }
+    return ImageInfo(
+        attributes, width, height, actualMimeType, orientation, exifThumbnail = bitmap,
+        exifThumbnailState = state
+    )
 }
+
+/** Larger than any embedded thumbnail, so it is decoded at its full size. */
+private const val EXIF_PREVIEW_MAX_SIZE = 4096

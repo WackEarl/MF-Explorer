@@ -55,17 +55,21 @@ internal object ExifThumbnail {
      * Only peeks at [source], so on null it can still be decoded in full, and the bytes read
      * here are not read again.
      */
-    fun decode(source: BufferedSource, width: Int, height: Int, scale: Scale): Bitmap? {
+    fun decode(source: BufferedSource, width: Int, height: Int, scale: Scale): Bitmap? =
+        decodeDetailed(source, width, height, scale).bitmap
+
+    /** [decode], also telling why there is no bitmap. */
+    fun decodeDetailed(source: BufferedSource, width: Int, height: Int, scale: Scale): Decoded {
         val exif = try {
             ExifInterface(LimitedInputStream(source.peek().inputStream(), MAX_HEADER_BYTES))
         } catch (e: Exception) {
             // Not an error: the image is decoded in full instead.
             Log.d(TAG, "Cannot read EXIF", e)
-            return null
+            return Decoded.ABSENT
         }
-        val bytes = exif.thumbnailBytes ?: return null
+        val bytes = exif.thumbnailBytes ?: return Decoded.ABSENT
         if (!exif.isThumbnailCompressed) {
-            return null
+            return Decoded.UNUSABLE
         }
         // As stored, before the EXIF orientation: the thumbnail is stored the same way.
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -77,7 +81,7 @@ internal object ExifThumbnail {
         val imageHeight = exif.getAttributeInt(ExifInterface.TAG_IMAGE_LENGTH, 0)
             .takeIf { it > 0 } ?: exif.getAttributeInt(ExifInterface.TAG_PIXEL_Y_DIMENSION, 0)
         val content = contentRect(bounds.outWidth, bounds.outHeight, imageWidth, imageHeight)
-            ?: return null
+            ?: return Decoded.UNUSABLE
         val isRotated = exif.rotationDegrees == 90 || exif.rotationDegrees == 270
         val options = BitmapFactory.Options().apply {
             inSampleSize = DecodeUtils.calculateInSampleSize(
@@ -86,7 +90,8 @@ internal object ExifThumbnail {
                 width, height, scale
             )
         }
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            ?: return Decoded.UNUSABLE
         val sampled = Rect(
             content.left / options.inSampleSize, content.top / options.inSampleSize,
             content.right / options.inSampleSize, content.bottom / options.inSampleSize
@@ -94,9 +99,20 @@ internal object ExifThumbnail {
         val cropped = bitmap.cropBars(sampled) ?: run {
             // Not black: this thumbnail shows something other than the whole image.
             bitmap.recycle()
-            return null
+            return Decoded.UNUSABLE
         }
-        return cropped.withExifOrientation(exif.rotationDegrees, exif.isFlipped)
+        return Decoded(cropped.withExifOrientation(exif.rotationDegrees, exif.isFlipped), true)
+    }
+
+    /**
+     * The result of [decodeDetailed]: the [bitmap], or none because the JPEG has no embedded
+     * thumbnail ([isPresent] false) or has one that does not show the whole image.
+     */
+    class Decoded(val bitmap: Bitmap?, val isPresent: Boolean) {
+        companion object {
+            val ABSENT = Decoded(null, false)
+            val UNUSABLE = Decoded(null, true)
+        }
     }
 
     /**

@@ -299,4 +299,25 @@ class ViewerDiagnosticsTest {
 
         assertFalse(lines.single(), "sinceSelectMs" in lines.single())
     }
+
+    @Test
+    fun theLineSaysWhetherTheFileHasAnExifThumbnail() {
+        val used = timing()
+        used.imageInfo = ImageInfo(
+            attributes(), 8000, 6000, "image/jpeg".asMimeType(), LargeImageOrientation.NORMAL,
+            exifThumbnailState = "160x120"
+        )
+        used.markPreviewShown(ViewerLoadTiming.Placeholder.EXIF)
+        used.finish(ViewerLoadTiming.Result.OK)
+        val normal = timing()
+        normal.imageInfo = ImageInfo(
+            attributes(), 100, 100, "image/jpeg".asMimeType(), LargeImageOrientation.NORMAL
+        )
+        normal.finish(ViewerLoadTiming.Result.OK)
+
+        assertTrue(lines[0], " exifThumb=160x120 " in lines[0])
+        assertTrue(lines[0], " placeholder=exif " in lines[0])
+        assertFalse(lines[1], "exifThumb" in lines[1])
+        lines.forEach(::assertNoPrivateParts)
+    }
 }
