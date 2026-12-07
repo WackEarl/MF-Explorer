@@ -13,17 +13,23 @@ import java8.nio.file.FileSystemLoopException
 import java8.nio.file.NoSuchFileException
 import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.common.CopyOptions
+import me.zhanghai.android.files.provider.common.Move
 import me.zhanghai.android.files.provider.common.PosixFileMode
 import me.zhanghai.android.files.provider.common.PosixFileType
-import me.zhanghai.android.files.provider.common.copyTo
+import me.zhanghai.android.files.provider.common.StreamCopy
+import me.zhanghai.android.files.provider.common.checkExistingTarget
+import me.zhanghai.android.files.provider.common.copyStreams
+import me.zhanghai.android.files.provider.common.moveByRenameOrCopy
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.newOutputStream
-import me.zhanghai.android.files.provider.common.toByteString
+import me.zhanghai.android.files.provider.common.tempCopyFileName
 import me.zhanghai.android.files.provider.common.toInt
 import me.zhanghai.android.files.provider.nfs.client.Client
 import me.zhanghai.android.files.provider.nfs.client.ClientException
 import me.zhanghai.android.files.provider.nfs.client.NfsStat
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.Instant
 
 internal object NfsCopyMove {
@@ -55,14 +61,10 @@ internal object NfsCopyMove {
             }
             null
         }
-        if (targetAttributes != null) {
-            if (source == target) {
-                copyOptions.progressListener?.invoke(sourceAttributes.size)
-                return
-            }
-            if (!copyOptions.replaceExisting) {
-                throw FileAlreadyExistsException(source.toString(), target.toString(), null)
-            }
+        if (checkExistingTarget(
+                source, target, targetAttributes != null, sourceAttributes.size, copyOptions
+            )) {
+            return
         }
         val sourceType = PosixFileType.fromMode(sourceAttributes.mode)
         val sourceMode = PosixFileMode.fromInt(sourceAttributes.mode).toInt()
@@ -195,60 +197,42 @@ internal object NfsCopyMove {
         if (writePath != target || !copyOptions.replaceExisting) {
             flags = flags or OsConstants.O_EXCL
         }
-        val sourceChannel = try {
-            Client.openByteChannel(source, OsConstants.O_RDONLY, 0, false, false)
-        } catch (e: ClientException) {
-            throw e.toFileSystemException(source.toString())
-        }
-        try {
-            val targetChannel = try {
-                Client.openByteChannel(writePath, flags, mode, false, false)
-            } catch (e: ClientException) {
-                throw e.toFileSystemException(writePath.toString())
-            }
-            var successful = false
-            try {
-                sourceChannel.newInputStream().use { inputStream ->
-                    targetChannel.newOutputStream().use { outputStream ->
-                        inputStream.copyTo(
-                            outputStream, copyOptions.progressIntervalMillis,
-                            copyOptions.progressListener
-                        )
-                    }
-                }
-                if (writePath != target) {
+        copyStreams(
+            object : StreamCopy {
+                override fun openSource(): InputStream =
                     try {
-                        Client.rename(writePath, target)
+                        Client.openByteChannel(source, OsConstants.O_RDONLY, 0, false, false)
                     } catch (e: ClientException) {
-                        throw e.toFileSystemException(target.toString())
-                    }
-                }
-                successful = true
-            } finally {
-                try {
-                    targetChannel.close()
-                } catch (e: IOException) {
-                    if (successful) {
-                        throw e
-                    }
-                    e.printStackTrace()
-                } finally {
-                    if (!successful) {
+                        throw e.toFileSystemException(source.toString())
+                    }.newInputStream()
+
+                override fun openTarget(): OutputStream =
+                    try {
+                        Client.openByteChannel(writePath, flags, mode, false, false)
+                    } catch (e: ClientException) {
+                        throw e.toFileSystemException(writePath.toString())
+                    }.newOutputStream()
+
+                override fun commit() {
+                    if (writePath != target) {
                         try {
-                            Client.delete(writePath)
+                            Client.rename(writePath, target)
                         } catch (e: ClientException) {
-                            e.printStackTrace()
+                            throw e.toFileSystemException(target.toString())
                         }
                     }
                 }
-            }
-        } finally {
-            try {
-                sourceChannel.close()
-            } catch (e: IOException) {
-                throw e
-            }
-        }
+
+                override fun discard() {
+                    try {
+                        Client.delete(writePath)
+                    } catch (e: ClientException) {
+                        e.printStackTrace()
+                    }
+                }
+            },
+            copyOptions
+        )
     }
 
     private fun copyAttributes(
@@ -291,46 +275,57 @@ internal object NfsCopyMove {
             }
             null
         }
-        if (targetAttributes != null) {
-            if (source == target) {
-                copyOptions.progressListener?.invoke(sourceAttributes.size)
-                return
-            }
-            if (!copyOptions.replaceExisting) {
-                throw FileAlreadyExistsException(source.toString(), target.toString(), null)
-            }
+        if (checkExistingTarget(
+                source, target, targetAttributes != null, sourceAttributes.size, copyOptions
+            )) {
+            return
         }
-        if (source.authority == target.authority) {
-            try {
-                Client.rename(source, target)
-                copyOptions.progressListener?.invoke(sourceAttributes.size)
-                return
-            } catch (e: ClientException) {
-                if (copyOptions.atomicMove) {
-                    throw e.toFileSystemException(source.toString(), target.toString())
+        moveByRenameOrCopy(
+            object : Move {
+                override fun rename(): Boolean {
+                    if (source.authority != target.authority) {
+                        if (copyOptions.atomicMove) {
+                            throw AtomicMoveNotSupportedException(
+                                source.toString(), target.toString(),
+                                "NFS rename stays on one server"
+                            )
+                        }
+                        return false
+                    }
+                    try {
+                        Client.rename(source, target)
+                        return true
+                    } catch (e: ClientException) {
+                        if (copyOptions.atomicMove) {
+                            throw e.toFileSystemException(source.toString(), target.toString())
+                        }
+                        return false
+                    }
                 }
-            }
-        } else if (copyOptions.atomicMove) {
-            throw AtomicMoveNotSupportedException(
-                source.toString(), target.toString(), "NFS rename stays on one server"
-            )
-        }
-        val copyFallback = CopyOptions(
-            true, true, false, true, copyOptions.progressIntervalMillis, copyOptions.progressListener
+
+                override fun copy(copyOptions: CopyOptions) {
+                    NfsCopyMove.copy(source, target, copyOptions)
+                }
+
+                override fun deleteSource() {
+                    try {
+                        Client.delete(source)
+                    } catch (e: ClientException) {
+                        throw e.toFileSystemException(source.toString())
+                    }
+                }
+
+                override fun deleteTarget() {
+                    try {
+                        Client.delete(target)
+                    } catch (e: ClientException) {
+                        throw e.toFileSystemException(target.toString())
+                    }
+                }
+            },
+            copyOptions, sourceAttributes.size, fallbackReplaceExisting = true,
+            sourceGoneIsSuccess = true
         )
-        copy(source, target, copyFallback)
-        try {
-            Client.delete(source)
-        } catch (e: ClientException) {
-            if (e.toFileSystemException(source.toString()) !is NoSuchFileException) {
-                try {
-                    Client.delete(target)
-                } catch (e2: ClientException) {
-                    e.addSuppressed(e2.toFileSystemException(target.toString()))
-                }
-                throw e.toFileSystemException(source.toString())
-            }
-        }
     }
 
     @Throws(IOException::class)
@@ -345,8 +340,5 @@ internal object NfsCopyMove {
         }
     }
 
-    private fun NfsPath.tempCopy(): NfsPath {
-        val name = fileNameByteString?.toString().orEmpty()
-        return resolveSibling(".$name.mftmp${System.nanoTime()}".toByteString())
-    }
+    private fun NfsPath.tempCopy(): NfsPath = resolveSibling(tempCopyFileName(fileNameByteString))
 }
