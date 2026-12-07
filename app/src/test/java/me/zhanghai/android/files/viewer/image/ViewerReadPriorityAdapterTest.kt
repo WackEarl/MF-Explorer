@@ -11,6 +11,8 @@ import androidx.activity.ComponentActivity
 import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.provider.nfs.client.Authority
 import me.zhanghai.android.files.provider.nfs.createNfsRootPath
@@ -164,5 +166,51 @@ class ViewerReadPriorityAdapterTest {
         }
 
         assertTrue(reads.contains(second))
+    }
+
+    /**
+     * Swiped on while the page before is still reading a large file. A blocking NFS read only
+     * ends when its stream is closed. The page the user looks at now must not wait for all of
+     * that read: the neighbor gives its turn up and loads again after the selected page.
+     */
+    @Test(timeout = 20_000)
+    fun aNeighborThatIsStillReadingGivesItsTurnToTheNewSelection() {
+        val gate = NeighborPreloadGate(first)
+        val readPriority = ViewerReadPriority().apply { onPageSelected(first) }
+        val swipeWindow = ViewerSwipeWindow()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val reads = CopyOnWriteArrayList<Path>()
+        val adapter = ImageViewerAdapter(
+            activity, {}, gate, readPriority = readPriority, swipeWindow = swipeWindow
+        ) { path ->
+            reads.add(path)
+            withContext(Dispatchers.IO) {
+                // Like a read blocked on the share: cancelling the coroutine does not end it,
+                // closing the stream of its read does.
+                val read = swipeWindow.readFor(path)
+                while (path == first && !releaseFirst.isCompleted && !read.isCancelled) {
+                    Thread.sleep(5)
+                }
+                read.checkCancelled()
+            }
+            imageInfo
+        }.apply { replace(listOf(first, second, third)) }
+        val firstHolder = holderFor(adapter)
+        val secondHolder = holderFor(adapter)
+        adapter.onBindViewHolder(firstHolder, 0)
+        adapter.onPageSelected(0)
+        awaitReads(reads, 1)
+
+        // Swiped to the second image. The first stays in the window, as its neighbor.
+        gate.onPageSelected(second)
+        readPriority.onPageSelected(second)
+        adapter.onPageSelected(1)
+        adapter.onBindViewHolder(secondHolder, 1)
+
+        // The second image reads without the first one's read having ended by itself.
+        awaitReads(reads, 2)
+        assertEquals(listOf<Path>(first, second), reads.toList())
+        assertFalse(releaseFirst.isCompleted)
+        releaseFirst.complete(Unit)
     }
 }

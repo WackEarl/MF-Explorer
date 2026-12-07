@@ -290,4 +290,70 @@ class PageLoadControllerTest {
         assertTrue(restarts.isEmpty())
         assertFalse(shown.cancelledOutsideWindow)
     }
+
+    private val remotePaths = mutableSetOf<Path>()
+
+    private val yieldingLoads = PageLoadController(
+        isInWindow = { it in windowPaths }, isSelected = { it == selected },
+        isRemote = { it in remotePaths }
+    )
+
+    private fun started(slot: FakeSlot): FakeSlot = slot.also { it.load.markStarted(0) }
+
+    @Test
+    fun aStartedRemoteNeighborYieldsWhileTheSelectedPageIsNotShown() {
+        val neighbor = path("2.jpg")
+        windowPaths.add(neighbor)
+        remotePaths += listOf(page, neighbor)
+        val reading = started(slot(path = neighbor))
+        val previewing = started(slot(path = neighbor, phase = LoadPhase.PREVIEW))
+        val selectedLoading = started(slot(path = page))
+
+        assertEquals(
+            listOf(reading, previewing),
+            yieldingLoads.loadsToYield(listOf(reading, previewing, selectedLoading), page)
+        )
+        // No holder shows the selected page yet: it has not loaded either.
+        assertEquals(listOf(reading), yieldingLoads.loadsToYield(listOf(reading), page))
+    }
+
+    @Test
+    fun noNeighborYieldsOnceTheSelectedPageIsShownOrFailed() {
+        val neighbor = path("2.jpg")
+        windowPaths.add(neighbor)
+        remotePaths += listOf(page, neighbor)
+        for (phase in listOf(LoadPhase.LOADED, LoadPhase.FAILED)) {
+            val reading = started(slot(path = neighbor))
+            val selected = slot(path = page, phase = phase)
+            assertTrue(
+                phase.name, yieldingLoads.loadsToYield(listOf(reading, selected), page).isEmpty()
+            )
+        }
+    }
+
+    @Test
+    fun onlyRunningRemoteNeighborsYield() {
+        val neighbor = path("2.jpg")
+        val local = path("3.jpg")
+        val outside = path("4.jpg")
+        windowPaths += listOf(neighbor, local)
+        remotePaths += listOf(page, neighbor, outside)
+        val waitingAtTheGate = slot(path = neighbor)
+        val shown = started(slot(path = neighbor, phase = LoadPhase.LOADED))
+        val failed = started(slot(path = neighbor, phase = LoadPhase.FAILED))
+        val cancelled = started(slot(path = neighbor, cancelledRead = true))
+        val cancelledByTheWindow = started(slot(path = neighbor, cancelledOutsideWindow = true))
+        val localFile = started(slot(path = local))
+        val outsideTheWindow = started(slot(path = outside))
+
+        val yielding = yieldingLoads.loadsToYield(
+            listOf(
+                waitingAtTheGate, shown, failed, cancelled, cancelledByTheWindow, localFile,
+                outsideTheWindow
+            ),
+            page
+        )
+
+        assertTrue(yielding.isEmpty())
+    }
 }

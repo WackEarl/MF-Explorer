@@ -96,7 +96,8 @@ internal interface LoadSlot {
  */
 internal class PageLoadController(
     private val isInWindow: (Path) -> Boolean,
-    private val isSelected: (Path) -> Boolean
+    private val isSelected: (Path) -> Boolean,
+    private val isRemote: (Path) -> Boolean = { it.isRemotePathSafe }
 ) {
     /** Pages whose last load failed, e.g. a neighbor preloaded while the share was offline. */
     private val failedPaths = mutableSetOf<Path>()
@@ -240,6 +241,34 @@ internal class PageLoadController(
         slot.cancelledOutsideWindow = true
         slot.read?.cancel()
         return true
+    }
+
+    /**
+     * The slots of [slots] that stop their load so the selected page [selectedPath] reads first,
+     * and start it again (see [ImagePageLoader.loadImage]), where they wait for the selected page
+     * at the neighbor preload gate.
+     *
+     * All viewer reads of a remote share take one turn at a time (see [ViewerReadPriority]), and
+     * a read that has its turn keeps it until it is done. A page the user has swiped away from,
+     * but that is still in the window, may be in the middle of reading a large file, and the page
+     * the user looks at now would wait for all of it. Only loads of remote files that have
+     * started and are still running stop, and only while the selected page is not shown yet.
+     */
+    fun <S : LoadSlot> loadsToYield(slots: Collection<S>, selectedPath: Path): List<S> {
+        val selectedDone = slots.any {
+            it.boundPath == selectedPath &&
+                (it.load.phase == LoadPhase.LOADED || it.load.phase == LoadPhase.FAILED)
+        }
+        if (selectedDone) {
+            return emptyList()
+        }
+        return slots.filter { slot ->
+            val path = slot.boundPath
+            path != null && path != selectedPath && isRemote(path) && isInWindow(path) &&
+                slot.load.loadStarted &&
+                (slot.load.phase == LoadPhase.LOADING || slot.load.phase == LoadPhase.PREVIEW) &&
+                slot.read?.isCancelled == false && !slot.cancelledOutsideWindow
+        }
     }
 
     /**

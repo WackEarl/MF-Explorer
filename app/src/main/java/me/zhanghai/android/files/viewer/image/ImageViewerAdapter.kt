@@ -277,6 +277,10 @@ internal class ImageViewerAdapter(
         swipeWindow.setPages(list)
         swipeWindow.onPageSelected(position)
         updateLoadsForWindow()
+        // A neighbor that is still reading would keep the selected page waiting for its turn.
+        for (neighbor in loads.loadsToYield(boundHolders, path)) {
+            pageLoader.loadImage(neighbor, neighbor.boundPath!!)
+        }
         val holder = boundHolders.firstOrNull { it.boundPath == path }
             ?: return
         val bind = holder.largeImageBind ?: return
