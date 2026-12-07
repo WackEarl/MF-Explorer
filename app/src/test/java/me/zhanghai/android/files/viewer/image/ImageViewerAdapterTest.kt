@@ -1067,7 +1067,7 @@ class ImageViewerAdapterTest {
         try {
             drawUntil(holder.binding.root) { decoder.decodeAttempts.get() > 0 }
             assertTrue(decoder.decodeAttempts.get() > 0)
-            assertEquals(LoadPhase.LOADING, holder.phase)
+            assertEquals(LoadPhase.LOADING, holder.load.phase)
 
             advance(timeout)
 
@@ -1109,7 +1109,7 @@ class ImageViewerAdapterTest {
             assertTrue(holder.binding.largeImage.isVisible)
 
             largeImageEventListener(holder).onReady()
-            assertEquals(LoadPhase.LOADING, holder.phase)
+            assertEquals(LoadPhase.LOADING, holder.load.phase)
 
             advance(timeout)
 
@@ -1178,7 +1178,7 @@ class ImageViewerAdapterTest {
 
             adapter.onBindViewHolder(holder, 0)
             idle()
-            assertEquals(LoadPhase.PREVIEW, holder.phase)
+            assertEquals(LoadPhase.PREVIEW, holder.load.phase)
 
             advance(timeout * 3)
 
@@ -1224,7 +1224,7 @@ class ImageViewerAdapterTest {
             idle()
 
             assertTrue("no network read outside the window", fourth !in reads)
-            assertEquals(LoadPhase.PREVIEW, holder.phase)
+            assertEquals(LoadPhase.PREVIEW, holder.load.phase)
             assertTrue(holder.binding.image.isVisible)
             assertSame(thumbnail, (holder.binding.image.drawable as BitmapDrawable).bitmap)
         } finally {
@@ -1257,7 +1257,7 @@ class ImageViewerAdapterTest {
             adapter.onBindViewHolder(holder, 0)
             idle()
             assertTrue(holder.binding.largeImage.isVisible)
-            assertEquals(LoadPhase.PREVIEW, holder.phase)
+            assertEquals(LoadPhase.PREVIEW, holder.load.phase)
 
             advance(timeout * 3)
 
@@ -1348,7 +1348,7 @@ class ImageViewerAdapterTest {
 
         adapter.onBindViewHolder(holder, 0)
         idle()
-        holder.phase = LoadPhase.PREVIEW
+        holder.load.phase = LoadPhase.PREVIEW
         advance(timeout * 3)
 
         assertFalse(holder.binding.errorText.isVisible)
@@ -1415,7 +1415,7 @@ class ImageViewerAdapterTest {
 
             assertTrue(holder.binding.image.isVisible)
             assertSame(thumbnail, shownBitmap(holder))
-            assertEquals(LoadPhase.PREVIEW, holder.phase)
+            assertEquals(LoadPhase.PREVIEW, holder.load.phase)
         } finally {
             release.complete(Unit)
             Coil.reset()
@@ -1437,7 +1437,7 @@ class ImageViewerAdapterTest {
             idle()
 
             assertFalse(holder.binding.image.isVisible)
-            assertEquals(LoadPhase.LOADING, holder.phase)
+            assertEquals(LoadPhase.LOADING, holder.load.phase)
         } finally {
             release.complete(Unit)
             Coil.reset()
