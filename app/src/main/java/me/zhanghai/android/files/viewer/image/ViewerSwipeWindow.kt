@@ -6,9 +6,12 @@
 package me.zhanghai.android.files.viewer.image
 
 import java8.nio.file.Path
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -22,15 +25,25 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [ViewerReadPriority], as in 2.1.15: one turn at a time, the selected image first.
  *
  * Thumbnails of the file list do not use this window and are never cancelled by it.
+ *
+ * Pages are selected on the main thread, but closing a remote stream is network I/O and may wait
+ * for the connection lock. So the streams of a cancelled read are closed on [closeExecutor], by
+ * default the IO dispatcher. The read fails at its next call at once; the close only ends a read
+ * that is blocked inside the stream.
  */
-internal class ViewerSwipeWindow {
+internal class ViewerSwipeWindow(
+    private val closeExecutor: Executor = Dispatchers.IO.asExecutor()
+) {
     private val lock = Any()
     private var pages: List<Path> = emptyList()
     private var selected = -1
     private val reads = ArrayList<Read>()
 
     /** One viewer read of [path]. Cancelled when the page leaves the window. */
-    class Read internal constructor(val path: Path) {
+    class Read internal constructor(
+        val path: Path,
+        private val closeExecutor: Executor = Executor(Runnable::run)
+    ) {
         private val cancelled = AtomicBoolean()
         private val streams = ArrayList<InputStream>()
 
@@ -46,8 +59,13 @@ internal class ViewerSwipeWindow {
                 toClose = streams.toList()
                 streams.clear()
             }
-            for (stream in toClose) {
-                runCatching { stream.close() }
+            if (toClose.isEmpty()) {
+                return
+            }
+            closeExecutor.execute {
+                for (stream in toClose) {
+                    runCatching { stream.close() }
+                }
             }
         }
 
@@ -95,7 +113,7 @@ internal class ViewerSwipeWindow {
 
     /** A new read of [path]. If [path] is outside the window, the read is cancelled at once. */
     fun newRead(path: Path): Read {
-        val read = Read(path)
+        val read = Read(path, closeExecutor)
         val outside = synchronized(lock) {
             if (isInWindowLocked(path)) {
                 reads += read
