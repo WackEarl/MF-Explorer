@@ -63,17 +63,27 @@ internal interface StreamCopy {
     /** Best-effort removal of what was written, called when the copy or the commit failed. */
     fun discard()
 
+    /**
+     * The size of what was written, read back after the target was closed, or null when the
+     * provider cannot tell cheaply. A size other than the copied byte count discards the copy.
+     */
+    fun writtenSize(): Long? = null
+
     fun sourceCloseFailed(e: IOException): IOException = e
 
     fun targetCloseFailed(e: IOException): IOException = e
 }
 
 /**
- * Copies the bytes from [StreamCopy.openSource] to [StreamCopy.openTarget] and commits them.
+ * Copies the bytes from [StreamCopy.openSource] to [StreamCopy.openTarget], closes the target and
+ * only then commits it.
  *
- * A failed or interrupted copy discards the partial target and rethrows the original exception; a
- * failure to close a stream during that cleanup is only added to it as suppressed. When the copy
- * succeeded and is committed, a failure to close is reported but nothing is discarded.
+ * The target is closed before the commit because a provider may buffer writes and send the last
+ * of them only on close, e.g. NFS. A commit before that would put a file under its final name, and
+ * on replace remove the original, before all of it was written. A failed or interrupted copy, a
+ * target that cannot be closed, a target whose [StreamCopy.writtenSize] is short and a failed
+ * commit all discard the partial target and rethrow; a
+ * failure to close a stream during that cleanup is only added as suppressed.
  */
 @Throws(IOException::class)
 internal fun copyStreams(copy: StreamCopy, copyOptions: CopyOptions) {
@@ -96,12 +106,11 @@ internal fun copyStreams(copy: StreamCopy, copyOptions: CopyOptions) {
 }
 
 private fun copyToTarget(copy: StreamCopy, inputStream: InputStream, copyOptions: CopyOptions) {
-    val outputStream = copy.openTarget()
+    val outputStream = CountingOutputStream(copy.openTarget())
     try {
         inputStream.copyTo(
             outputStream, copyOptions.progressIntervalMillis, copyOptions.progressListener
         )
-        copy.commit()
     } catch (t: Throwable) {
         try {
             outputStream.close()
@@ -114,7 +123,48 @@ private fun copyToTarget(copy: StreamCopy, inputStream: InputStream, copyOptions
     try {
         outputStream.close()
     } catch (e: IOException) {
+        // The last bytes may not have been written: the target is incomplete.
+        copy.discard()
         throw copy.targetCloseFailed(e)
+    }
+    val writtenSize = try {
+        copy.writtenSize()
+    } catch (t: Throwable) {
+        copy.discard()
+        throw t
+    }
+    if (writtenSize != null && writtenSize != outputStream.count) {
+        copy.discard()
+        throw IOException("Incomplete copy: $writtenSize of ${outputStream.count} bytes written")
+    }
+    try {
+        copy.commit()
+    } catch (t: Throwable) {
+        copy.discard()
+        throw t
+    }
+}
+
+private class CountingOutputStream(private val outputStream: OutputStream) : OutputStream() {
+    var count = 0L
+        private set
+
+    override fun write(b: Int) {
+        outputStream.write(b)
+        ++count
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        outputStream.write(b, off, len)
+        count += len
+    }
+
+    override fun flush() {
+        outputStream.flush()
+    }
+
+    override fun close() {
+        outputStream.close()
     }
 }
 
