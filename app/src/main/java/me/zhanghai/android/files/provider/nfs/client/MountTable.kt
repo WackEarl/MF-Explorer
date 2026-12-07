@@ -5,6 +5,8 @@
 
 package me.zhanghai.android.files.provider.nfs.client
 
+import java.util.concurrent.atomic.AtomicReference
+
 /**
  * Bookkeeping of one context per server, kept apart from libnfs so it can be tested.
  *
@@ -15,21 +17,86 @@ package me.zhanghai.android.files.provider.nfs.client
  * socket until the last file was closed, which in practice meant an app restart (rc2 finding B3).
  */
 internal class MountTable<A : Any, M : MountTable.State<A>> {
+    /**
+     * Service phase of one context. The phases only move forward, so a context that was taken
+     * out of service or destroyed is never used for a new call again, whichever thread looks
+     * first. Each phase serves less than the one before it.
+     */
+    enum class Phase {
+        /** The current context of its server: new calls and open files. */
+        ACTIVE,
+
+        /**
+         * Still current, but its network is gone or a call on it failed in transport. The next
+         * path call retires it; open files and a call in progress keep using it.
+         */
+        STALE,
+
+        /** Out of service for new calls, see [MountTable]; only its open files use it. */
+        DETACHED,
+
+        /** The context was freed. Its handles fail and are only booked when closed. */
+        DESTROYED
+    }
+
+    /** All transitions of a context's lifecycle go through [advanceTo]. */
     open class State<A>(val authority: A) {
         /** Open file handles on this context. Guarded by the owner's mount lock. */
         var files: Int = 0
 
-        /** False once the context was destroyed. Guarded by the owner's mount lock. */
-        var alive: Boolean = true
+        private val phaseRef = AtomicReference(Phase.ACTIVE)
+
+        val phase: Phase
+            get() = phaseRef.get()
+
+        /** False once the context was destroyed. */
+        val alive: Boolean
+            get() = phase != Phase.DESTROYED
 
         /** Out of service for new calls; only its open files still use it. */
-        @Volatile
-        var detached: Boolean = false
-            internal set
+        val detached: Boolean
+            get() = phase >= Phase.DETACHED
 
         /** Must be replaced before the next path call, see [MountTable]. */
+        val stale: Boolean
+            get() = phase >= Phase.STALE
+
+        /** Its TCP session was ended on purpose: open files cannot be served any more. */
         @Volatile
-        var stale: Boolean = false
+        var sessionAborted: Boolean = false
+            private set
+
+        /** When it was taken out of service, for the log; 0 while it is current. */
+        @Volatile
+        var detachedAtNanos: Long = 0L
+            private set
+
+        /**
+         * Moves to [target] unless the context is there or further already. Returns whether
+         * it moved.
+         */
+        fun advanceTo(target: Phase, nowNanos: Long = System.nanoTime()): Boolean {
+            while (true) {
+                val previous = phaseRef.get()
+                if (previous >= target) {
+                    return false
+                }
+                if (phaseRef.compareAndSet(previous, target)) {
+                    if (previous < Phase.DETACHED && target >= Phase.DETACHED) {
+                        detachedAtNanos = nowNanos
+                    }
+                    return true
+                }
+            }
+        }
+
+        fun markStale(): Boolean = advanceTo(Phase.STALE)
+
+        /** Its TCP session was ended, e.g. because the network it ran over is gone. */
+        fun abortSession() {
+            sessionAborted = true
+            markStale()
+        }
     }
 
     private val current = HashMap<A, M>()
@@ -103,7 +170,7 @@ internal class MountTable<A : Any, M : MountTable.State<A>> {
         if (current[mount.authority] === mount) {
             current.remove(mount.authority)
         }
-        mount.detached = true
+        mount.advanceTo(Phase.DETACHED)
         return mount.files == 0
     }
 

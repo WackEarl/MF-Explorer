@@ -157,4 +157,69 @@ class MountTableTest {
         old.close(2L)
         assertTrue(table.canDrop(old))
     }
+
+    @Test
+    fun lifecycleOnlyMovesForward() {
+        val mount = FakeMount("nas")
+        assertEquals(MountTable.Phase.ACTIVE, mount.phase)
+        assertTrue(mount.alive)
+        assertFalse(mount.stale)
+
+        assertTrue(mount.advanceTo(MountTable.Phase.DETACHED, nowNanos = 42L))
+        assertFalse("no way back into service", mount.markStale())
+        assertEquals(MountTable.Phase.DETACHED, mount.phase)
+        assertTrue(mount.stale)
+        assertTrue(mount.detached)
+        assertTrue(mount.alive)
+
+        assertTrue(mount.advanceTo(MountTable.Phase.DESTROYED))
+        assertFalse(mount.advanceTo(MountTable.Phase.DETACHED))
+        assertFalse(mount.alive)
+        assertEquals("detach time is kept from the first detach", 42L, mount.detachedAtNanos)
+    }
+
+    @Test
+    fun staleContextIsStillCurrentAndNotDetached() {
+        val mount = table.install(FakeMount("nas"))
+        assertTrue(mount.markStale())
+        assertFalse("marking twice is a no-op", mount.markStale())
+        assertSame(mount, table.current("nas"))
+        assertFalse(mount.detached)
+        assertEquals(0L, mount.detachedAtNanos)
+    }
+
+    @Test
+    fun retireDetachesAndRecordsWhen() {
+        val mount = table.install(FakeMount("nas"))
+        mount.open(1L)
+        table.retire(mount)
+        assertEquals(MountTable.Phase.DETACHED, mount.phase)
+        assertTrue(mount.detachedAtNanos != 0L)
+        // A second retire, e.g. by a call that still saw it current, changes nothing.
+        val detachedAt = mount.detachedAtNanos
+        assertFalse(table.retire(mount))
+        assertEquals(detachedAt, mount.detachedAtNanos)
+    }
+
+    @Test
+    fun abortedSessionMarksTheContextStale() {
+        val mount = FakeMount("nas")
+        mount.abortSession()
+        assertTrue(mount.sessionAborted)
+        assertEquals(MountTable.Phase.STALE, mount.phase)
+    }
+
+    @Test
+    fun concurrentTransitionsEndInTheFurthestPhase() {
+        repeat(200) {
+            val mount = FakeMount("nas")
+            val threads = listOf(
+                MountTable.Phase.STALE, MountTable.Phase.DESTROYED, MountTable.Phase.DETACHED
+            ).map { target -> Thread { mount.advanceTo(target) } }
+            threads.forEach { it.start() }
+            threads.forEach { it.join() }
+            assertEquals(MountTable.Phase.DESTROYED, mount.phase)
+            assertTrue(mount.detachedAtNanos != 0L)
+        }
+    }
 }

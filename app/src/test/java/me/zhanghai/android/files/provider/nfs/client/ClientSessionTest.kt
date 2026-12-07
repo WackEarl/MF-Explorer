@@ -107,13 +107,23 @@ class ClientSessionTest {
             return if (up[context] == true) byteArrayOf(192.toByte(), 0, 2, 20) else null
         }
 
+        /** Return code of the next mounts; non-zero fails them like an unreachable server. */
+        @Volatile
+        var mountRc = 0
+
         override fun mount(
             context: Long,
             host: String,
             exportPath: ByteArray,
             nfsPort: Int,
             mountPort: Int
-        ): Int = 0
+        ): Int {
+            live(context, "mount")
+            if (mountRc != 0) {
+                errno.set(OsConstants.ETIMEDOUT)
+            }
+            return mountRc
+        }
 
         override fun open(context: Long, path: ByteArray, flags: Int, mode: Int): Long {
             live(context, "open")
@@ -251,6 +261,11 @@ class ClientSessionTest {
         Client.nfsForTest = null
     }
 
+    /** Drops the test's pin and the one of the file system that [root] opened. */
+    private fun unpinAll() {
+        repeat(2) { Client.unpin(authority!!) }
+    }
+
     private fun openFile(): Long {
         onIo {
             Client.openByteChannel(
@@ -359,6 +374,130 @@ class ClientSessionTest {
             assertEquals(OsConstants.EIO, e.errno)
         }
         assertFalse(file in nfs.closedFiles)
+        assertEquals(emptyList<String>(), nfs.afterDestroy)
+    }
+
+    // Characterization of the context lifecycle: connect, reconnect, error, close.
+
+    @Test
+    fun transportFailureOnAReplayableCallRemountsAndReplaysIt() {
+        onIo { Client.list(root!!) }
+        val first = nfs.created.last()
+        // libnfs gave up reconnecting: the session is gone.
+        nfs.shutdownSocket(first)
+        val children = onIo { Client.list(root!!) }
+        assertEquals(listOf("a.zip"), children.map { it.fileName.toString() })
+        assertEquals(2, nfs.created.size)
+        assertTrue("idle dead context must be destroyed", first in nfs.destroyed)
+        assertEquals(emptyList<String>(), nfs.afterDestroy)
+    }
+
+    @Test
+    fun transportFailureOnANonReplayableCallFailsAndTheNextCallRemounts() {
+        onIo { Client.list(root!!) }
+        val first = nfs.created.last()
+        nfs.shutdownSocket(first)
+        try {
+            onIo { Client.mkdir(root!!.resolve("d") as NfsPath, 0x1ed) }
+            fail("mkdir is not replayed")
+        } catch (e: ClientException) {
+            assertTrue(e.isTransportFailure())
+        }
+        assertEquals("no replay for a non-idempotent call", 1, nfs.created.size)
+        assertTrue(first in nfs.destroyed)
+        onIo { Client.list(root!!) }
+        assertEquals(2, nfs.created.size)
+        assertEquals(emptyList<String>(), nfs.afterDestroy)
+    }
+
+    @Test
+    fun failedMountDestroysItsContextAndIsNotKept() {
+        nfs.mountRc = -1
+        try {
+            onIo { Client.list(root!!) }
+            fail("mount failed")
+        } catch (e: ClientException) {
+            assertEquals(OsConstants.ETIMEDOUT, e.errno)
+        }
+        val failed = nfs.created.last()
+        assertTrue(failed in nfs.destroyed)
+        nfs.mountRc = 0
+        onIo { Client.list(root!!) }
+        assertEquals(2, nfs.created.size)
+        assertFalse(nfs.created.last() in nfs.destroyed)
+        assertEquals(emptyList<String>(), nfs.afterDestroy)
+    }
+
+    @Test
+    fun idleContextIsReusedWhileTheFileSystemIsPinned() {
+        onIo { Client.list(root!!) }
+        onIo { Client.list(root!!) }
+        assertEquals(1, nfs.created.size)
+        assertEquals(emptyList<Long>(), nfs.destroyed)
+    }
+
+    @Test
+    fun unpinFreesAnIdleContext() {
+        onIo { Client.list(root!!) }
+        val context = nfs.created.last()
+        unpinAll()
+        assertTrue(context in nfs.destroyed)
+        // tearDown unpins once more.
+        Client.pin(authority!!)
+        assertEquals(emptyList<String>(), nfs.afterDestroy)
+    }
+
+    @Test
+    fun unpinKeepsAContextWithAnOpenFileUntilItsLastClose() {
+        val file = openFile()
+        val context = nfs.created.last()
+        unpinAll()
+        assertFalse(context in nfs.destroyed)
+        assertEquals(16, onIo { Client.pread(root!!, file, ByteArray(16), 0, pipeline = true) })
+        onIo { Client.closeFile(root!!, file, deleteOnClose = false) }
+        assertTrue(file in nfs.closedFiles)
+        assertTrue(context in nfs.destroyed)
+        Client.pin(authority!!)
+        assertEquals(emptyList<String>(), nfs.afterDestroy)
+    }
+
+    @Test
+    fun closingAHandleTwiceCountsItOnce() {
+        val first = openFile()
+        val second = openFile()
+        val context = nfs.created.last()
+        assertEquals("both files share the context", 1, nfs.created.size)
+        onIo { Client.closeFile(root!!, first, deleteOnClose = false) }
+        try {
+            onIo { Client.closeFile(root!!, first, deleteOnClose = false) }
+            fail("second close of the same handle")
+        } catch (e: ClientException) {
+            assertEquals(OsConstants.EIO, e.errno)
+        }
+        // Retired with the second file still open: kept for it.
+        Client.onNetworkChanged()
+        assertFalse(context in nfs.destroyed)
+        onIo { Client.closeFile(root!!, second, deleteOnClose = false) }
+        assertTrue(context in nfs.destroyed)
+        assertEquals(emptyList<String>(), nfs.afterDestroy)
+    }
+
+    @Test
+    fun networkChangeDuringACallReplacesTheContextAfterIt() {
+        onIo { Client.list(root!!) }
+        val first = nfs.created.last()
+        nfs.hangingListContext = first
+        val listing = io2.submit<List<NfsPath>> { Client.list(root!!) }
+        assertTrue(nfs.listHangs.await(5, TimeUnit.SECONDS))
+        // The call holds the mount lock: the context is only marked.
+        Client.onNetworkChanged()
+        assertFalse(first in nfs.destroyed)
+        // The hanging call fails in transport and is replayed on a new context.
+        nfs.shutdownSocket(first)
+        val children = listing.get(5, TimeUnit.SECONDS)
+        assertEquals(listOf("a.zip"), children.map { it.fileName.toString() })
+        assertEquals(2, nfs.created.size)
+        assertTrue(first in nfs.destroyed)
         assertEquals(emptyList<String>(), nfs.afterDestroy)
     }
 }
