@@ -62,9 +62,10 @@ val Throwable.failureKind: FailureKind
  * unexpected failures keep their stack trace.
  */
 fun Throwable.logFailure(tag: String, message: String) {
+    val safeMessage = LogRedaction.text(message)
     when (failureKind) {
         FailureKind.CANCELLED -> {}
-        FailureKind.EXPECTED_IO -> Log.w(tag, "$message: $this")
-        FailureKind.UNEXPECTED -> Log.w(tag, message, this)
+        FailureKind.EXPECTED_IO -> Log.w(tag, "$safeMessage: ${LogRedaction.exceptionText(this)}")
+        FailureKind.UNEXPECTED -> Log.w(tag, safeMessage, LogRedaction.copyForLog(this))
     }
 }

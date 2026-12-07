@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -499,5 +500,17 @@ class ClientSessionTest {
         assertEquals(2, nfs.created.size)
         assertTrue(first in nfs.destroyed)
         assertEquals(emptyList<String>(), nfs.afterDestroy)
+    }
+
+    @Test
+    fun logcatDoesNotContainTheHostOrExport() {
+        ShadowLog.clear()
+        onIo { Client.list(root!!) }
+        Client.onNetworkChanged()
+        val logs = ShadowLog.getLogsForTag("NfsClient")
+        assertTrue("expected NFS client log lines", logs.isNotEmpty())
+        val text = logs.joinToString("\n") { it.msg.orEmpty() }
+        assertFalse(text, "nas.example" in text)
+        assertFalse(text, "/export/" in text)
     }
 }

@@ -14,6 +14,7 @@ import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.LocalWatchService
 import me.zhanghai.android.files.provider.nfs.NfsPath
+import me.zhanghai.android.files.util.LogRedaction
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.locks.ReentrantLock
@@ -113,7 +114,7 @@ internal object Client {
                     continue
                 }
                 mount.abortSession()
-                Log.i(TAG, "Network lost, ending the NFS session to ${mount.authority} " +
+                Log.i(TAG, "Network lost, ending the NFS session " +
                     "(open files: ${mount.files})")
                 nfs.shutdownSocket(context)
             } finally {
@@ -131,13 +132,13 @@ internal object Client {
         for (mount in table.currentMounts()) {
             mount.markStale()
             if (!mount.lock.tryLock()) {
-                Log.i(TAG, "NFS context for ${mount.authority} is busy, replacing it on next use")
+                Log.i(TAG, "NFS context is busy, replacing it on next use")
                 continue
             }
             try {
                 if (mount.alive) {
                     Log.i(
-                        TAG, "Retiring NFS context for ${mount.authority} after a network " +
+                        TAG, "Retiring NFS context after a network " +
                             "change (open files: ${mount.files})"
                     )
                     retireLocked(mount)
@@ -156,7 +157,7 @@ internal object Client {
             if (!mount.detached || detachedAt == 0L || mount.context == 0L) {
                 continue
             }
-            Log.w(TAG, "Retired NFS context for ${mount.authority} still alive after " +
+            Log.w(TAG, "Retired NFS context still alive after " +
                 "${millisSince(detachedAt) / 1000} s (open files: ${mount.files})")
         }
     }
@@ -169,7 +170,7 @@ internal object Client {
 
     private fun mount(authority: Authority): Mount {
         table.current(authority)?.let { return it }
-        Log.i(TAG, "Mounting a new NFS context for $authority")
+        Log.i(TAG, "Mounting a new NFS context")
         val context = nfs.create(
             authority.uid, authority.gid, NfsTimeouts.MOUNT_TIMEOUT_MILLIS
         )
@@ -250,7 +251,7 @@ internal object Client {
                     MountTable.Phase.DESTROYED -> continue
                     MountTable.Phase.STALE, MountTable.Phase.DETACHED -> {
                         // Open files keep this context; this call and later ones get a new one.
-                        Log.i(TAG, "Replacing stale NFS context for $authority (open files: " +
+                        Log.i(TAG, "Replacing stale NFS context (open files: " +
                             "${mount.files})")
                         retireLocked(mount)
                         continue
@@ -271,8 +272,8 @@ internal object Client {
                     val transport = e.isTransportFailure()
                     if (transport) {
                         Log.w(
-                            TAG, "NFS transport failure on $authority (open files: " +
-                                "${mount.files}): errno ${e.errno}, ${e.message}"
+                            TAG, "NFS transport failure (open files: " +
+                                "${mount.files}): errno ${e.errno}, ${LogRedaction.exceptionText(e)}"
                         )
                         // Not for new calls any more. Open files stay on it until closed.
                         mount.markStale()
@@ -310,7 +311,6 @@ internal object Client {
     private fun deletePendingLocked(mount: Mount) {
         incompleteFiles.drain(mount.authority) { remote, path, maxSize, stillPending ->
             val remoteBytes = remote.borrowBytes()
-            val name = path ?: remote
             val values = nfs.stat(mount.context, remoteBytes, true)
             if (values == null || values[0] < 0) {
                 val e = error(mount.context, "")
@@ -322,25 +322,25 @@ internal object Client {
             }
             val stat = NfsStat(values)
             if (!IncompleteFiles.isStillOurs(OsConstants.S_ISREG(stat.mode), stat.size, maxSize)) {
-                Log.i(TAG, "Not deleting $name later: it changed since the failed write")
+                Log.i(TAG, "Not deleting the incomplete file later: it changed since the failed write")
                 return@drain IncompleteFiles.Outcome.DONE
             }
             // A create, mkdir or rename of this name forgets the entry under this same mount
             // lock, so nothing can take the name over between this check and the unlink.
             if (!stillPending()) {
-                Log.i(TAG, "Not deleting $name later: a new file of that name was written")
+                Log.i(TAG, "Not deleting the incomplete file later: a new file of that name was written")
                 return@drain IncompleteFiles.Outcome.DONE
             }
             if (nfs.unlink(mount.context, remoteBytes) < 0) {
                 val e = error(mount.context, "")
-                Log.w(TAG, "Deleting incomplete $name failed: ${e.message}")
+                Log.w(TAG, "Deleting the incomplete file failed: ${LogRedaction.exceptionText(e)}")
                 return@drain if (e.isTransportFailure()) {
                     IncompleteFiles.Outcome.RETRY
                 } else {
                     IncompleteFiles.Outcome.DONE
                 }
             }
-            Log.i(TAG, "Deleted incomplete $name left by a lost connection")
+            Log.i(TAG, "Deleted the incomplete file left by a lost connection")
             path?.let { LocalWatchService.onEntryDeleted(it) }
             IncompleteFiles.Outcome.DONE
         }
@@ -395,7 +395,7 @@ internal object Client {
         if (!mount.alive || !mount.detached || !isSessionDeadLocked(mount)) {
             return false
         }
-        Log.w(TAG, "Destroying the dead NFS context for ${mount.authority}; its open files " +
+        Log.w(TAG, "Destroying the dead NFS context; its open files " +
             "fail until closed (open files: ${mount.files})")
         destroyLocked(mount)
         return true
@@ -476,8 +476,7 @@ internal object Client {
                 return
             }
             if (mount.detached) {
-                Log.i(TAG, "Last file closed, destroying retired NFS context for " +
-                    "${mount.authority}")
+                Log.i(TAG, "Last file closed, destroying retired NFS context")
             }
             table.retire(mount)
             destroyLocked(mount)
@@ -536,7 +535,7 @@ internal object Client {
                 // use() runs the pending deletes of this server before the empty block.
                 use(authority) {}
             } catch (e: ClientException) {
-                Log.i(TAG, "Pending deletes on $authority wait for the next call: ${e.message}")
+                Log.i(TAG, "Pending deletes wait for the next call: ${LogRedaction.exceptionText(e)}")
             }
         }
     }
@@ -605,7 +604,7 @@ internal object Client {
             // The cleanup of a copy that lost the connection: delete it once it is back.
             if (e.isTransportFailure() &&
                 incompleteFiles.deferDelete(path.authority, ByteString(path.remoteBytes))) {
-                Log.i(TAG, "Will delete incomplete $path once the server is reachable")
+                Log.i(TAG, "Will delete the incomplete file once the server is reachable")
                 if (NfsNetworkMonitor.isNetworkAvailable) {
                     // The network may be back already, and its event has passed. Without a
                     // network the next onAvailable runs it.
