@@ -11,6 +11,7 @@ import java8.nio.file.attribute.BasicFileAttributes
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.asMimeTypeOrNull
+import me.zhanghai.android.files.file.lastModifiedInstant
 import me.zhanghai.android.files.provider.common.AndroidFileTypeDetector
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.readAttributes
@@ -63,7 +64,55 @@ internal fun Path.loadImageInfo(
 ): ImageInfo {
     val attributes = readAttributes(BasicFileAttributes::class.java)
     val mimeType = AndroidFileTypeDetector.getMimeType(this, attributes).asMimeType()
-    return readImageInfo(attributes, mimeType) { wrap(newInputStream()).source().buffer() }
+    return ImageInfoCache.shared.getOrRead(this, attributes) {
+        readImageInfo(attributes, mimeType) { wrap(newInputStream()).source().buffer() }
+    }
+}
+
+/**
+ * The image info of files read before, so loading a page again, e.g. after it was swiped away
+ * and back or its load was cancelled, does not open the file and read its header again. On a
+ * remote share that is an open and several reads, each waiting for the viewer's turn.
+ *
+ * The attributes are still read every time: they are part of Coil's cache key, and an entry only
+ * counts for the same file size and modification time, so a file that changed is read again.
+ */
+internal class ImageInfoCache(private val maxEntries: Int = 256) {
+    private data class Key(val path: String, val size: Long, val lastModifiedMillis: Long)
+
+    private class Entry(
+        val width: Int,
+        val height: Int,
+        val mimeType: MimeType,
+        val largeImageOrientation: LargeImageOrientation
+    )
+
+    private val entries = object : LinkedHashMap<Key, Entry>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, Entry>?): Boolean =
+            size > maxEntries
+    }
+
+    /** The cached info of [path] with [attributes], otherwise [read], which is then cached. */
+    @Throws(IOException::class)
+    fun getOrRead(path: Path, attributes: BasicFileAttributes, read: () -> ImageInfo): ImageInfo {
+        val key = Key(
+            path.toString(), attributes.size(), attributes.lastModifiedInstant.toEpochMilli()
+        )
+        synchronized(entries) { entries[key] }?.let {
+            return ImageInfo(attributes, it.width, it.height, it.mimeType, it.largeImageOrientation)
+        }
+        val info = read()
+        // Bounds that could not be read are not remembered: the next attempt tries again.
+        if (info.width > 0 && info.height > 0) {
+            val entry = Entry(info.width, info.height, info.mimeType, info.largeImageOrientation)
+            synchronized(entries) { entries[key] = entry }
+        }
+        return info
+    }
+
+    companion object {
+        val shared = ImageInfoCache()
+    }
 }
 
 /**
