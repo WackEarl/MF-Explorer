@@ -7,6 +7,7 @@ package me.zhanghai.android.files.provider.nfs.client
 
 import android.util.Log
 import me.zhanghai.android.files.provider.common.ByteString
+import me.zhanghai.android.files.util.LogRedaction
 import java.io.File
 import java.io.IOException
 import java.util.Base64
@@ -56,7 +57,7 @@ internal object PendingDeleteStore {
         try {
             if (file.exists()) decode(file.readText()) else emptyList()
         } catch (e: IOException) {
-            Log.w(TAG, "Cannot read $file", e)
+            Log.w(TAG, "Cannot read the pending-delete store", LogRedaction.copyForLog(e))
             emptyList()
         }
 
@@ -72,7 +73,7 @@ internal object PendingDeleteStore {
                 throw IOException("Cannot rename $temporary")
             }
         } catch (e: IOException) {
-            Log.w(TAG, "Cannot write $file", e)
+            Log.w(TAG, "Cannot write the pending-delete store", LogRedaction.copyForLog(e))
         }
     }
 }

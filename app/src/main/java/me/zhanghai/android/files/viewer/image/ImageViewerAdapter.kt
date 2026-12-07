@@ -290,7 +290,7 @@ internal class ImageViewerAdapter(
                 }
                 // Includes a CancellationException from the read itself, which must not leave
                 // the page loading forever and its neighbors waiting.
-                e.logFailure(TAG, "Cannot read the image info of $path")
+                e.logFailure(TAG, "Cannot read the image info")
                 showError(holder, binding, path, e)
                 holder.cancelLoadTimeout()
                 holder.timing?.finish(ViewerLoadTiming.Result.ERROR, e)
@@ -430,7 +430,7 @@ internal class ImageViewerAdapter(
                                 holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED, result.throwable)
                                 coilEnded.complete(Unit)
                             } else if (isCurrentBind()) {
-                                result.throwable.logFailure(TAG, "Cannot load $path")
+                                result.throwable.logFailure(TAG, "Cannot load the image")
                                 showError(holder, binding, path, result.throwable)
                                 holder.cancelLoadTimeout()
                                 holder.timing?.finish(ViewerLoadTiming.Result.ERROR, result.throwable)
@@ -496,7 +496,7 @@ internal class ImageViewerAdapter(
                 holder.timing?.finish(ViewerLoadTiming.Result.CANCELLED, e)
                 return
             }
-            e.logFailure(TAG, "Cannot load $path")
+            e.logFailure(TAG, "Cannot load the image")
             // Not recycled here: the view's recycle() waits for a tile that is being decoded,
             // which after a timeout may never return. Recycling the holder does it.
             binding.largeImage.setOnImageEventListener(null)
@@ -568,7 +568,7 @@ internal class ImageViewerAdapter(
                     }
                     if (loaded) {
                         // A tile for zooming in. The image itself is shown.
-                        e.logFailure(TAG, "Cannot load a tile of $path")
+                        e.logFailure(TAG, "Cannot load a tile")
                         return
                     }
                     // A tile of the base layer, e.g. a HEIC the system decoder does not support.
@@ -620,7 +620,7 @@ internal class ImageViewerAdapter(
         }
         withTimeoutOrNull(largeImageDecodeTimeoutMillis) { finished.await() } ?: fail(
             TimeoutException(
-                "Decoding $path took longer than $largeImageDecodeTimeoutMillis ms"
+                "Decoding the image took longer than $largeImageDecodeTimeoutMillis ms"
             )
         )
     }
@@ -643,7 +643,7 @@ internal class ImageViewerAdapter(
             }
         } catch (e: Exception) {
             // Only a placeholder.
-            e.logFailure(TAG, "Cannot use the thumbnail of $path as a preview")
+            e.logFailure(TAG, "Cannot use the thumbnail as a preview")
             null
         }
     }

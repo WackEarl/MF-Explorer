@@ -29,7 +29,7 @@ internal suspend fun deleteImage(
             delete(path)
             null
         } catch (e: IOException) {
-            e.logFailure("DeleteImage", "Cannot delete $path")
+            e.logFailure("DeleteImage", "Cannot delete the image")
             e.toUserMessage()
         }
     }

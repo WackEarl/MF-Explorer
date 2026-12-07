@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.provider.nfs.client.ClientException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -57,8 +58,21 @@ class FailureLogTest {
         val logs = logs()
         assertEquals(3, logs.size)
         logs.forEach { assertNull("stack trace logged for ${it.msg}", it.throwable) }
-        assertTrue(logs[0].msg, logs[0].msg.startsWith("Cannot load /img-07.jpg: "))
+        assertFalse(logs[0].msg, "/img-07.jpg" in logs[0].msg)
+        assertTrue(logs[0].msg, logs[0].msg.startsWith("Cannot load ${LogRedaction.PLACEHOLDER}: "))
         assertTrue(logs[0].msg, logs[0].msg.contains("The NFS server is unreachable"))
+    }
+
+
+    @Test
+    fun anOfflineErrorDoesNotLogThePath() {
+        offline.logFailure(TAG, "Cannot load /img-07.jpg")
+
+        val logs = logs()
+        assertEquals(1, logs.size)
+        val text = logs[0].msg
+        assertFalse(text, "/img-07.jpg" in text)
+        assertTrue(text, "The NFS server is unreachable" in text)
     }
 
     @Test
@@ -69,7 +83,9 @@ class FailureLogTest {
 
         val logs = logs()
         assertEquals(2, logs.size)
-        assertEquals(e, logs[0].throwable)
+        assertNotNull(logs[0].throwable)
+        assertEquals(e.stackTrace.toList(), logs[0].throwable.stackTrace.toList())
+        assertTrue(logs[0].throwable.toString(), "IllegalStateException" in logs[0].throwable.toString())
         assertNotNull(logs[1].throwable)
     }
 
