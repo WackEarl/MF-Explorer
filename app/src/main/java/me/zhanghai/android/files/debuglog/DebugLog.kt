@@ -11,6 +11,7 @@ import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
 import java.io.File
 import java.util.concurrent.Executors
+import me.zhanghai.android.files.util.LogRedaction
 
 /**
  * The optional debug log of the image viewer, for finding slow or hanging image loads on a
@@ -61,7 +62,7 @@ internal object DebugLog {
         try {
             logFile().append(line)
         } catch (e: Exception) {
-            Log.w(TAG, "Cannot write the debug log", e)
+            Log.w(TAG, "Cannot write the debug log", LogRedaction.copyForLog(e))
         }
     }
 

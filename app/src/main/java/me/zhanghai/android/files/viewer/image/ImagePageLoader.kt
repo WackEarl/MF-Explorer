@@ -460,7 +460,8 @@ internal class ImagePageLoader(
                     preloadGate.onPageLoaded(path)
                 }
 
-                override fun onImageLoadError(e: Exception) {
+                override fun onImageLoadError(error: Exception) {
+                    val e = error.unwrapDecoderFailure()
                     if (e is StaleDecoderException) {
                         // The previous image's decoder. This image's own is still coming.
                         return
@@ -468,7 +469,8 @@ internal class ImagePageLoader(
                     fail(e)
                 }
 
-                override fun onTileLoadError(e: Exception) {
+                override fun onTileLoadError(error: Exception) {
+                    val e = error.unwrapDecoderFailure()
                     if (e is StaleDecoderException) {
                         // The previous image's decoder was handed over right after this bind.
                         // Start again, so the view gets a decoder of this image.
@@ -489,14 +491,17 @@ internal class ImagePageLoader(
             // Not our file provider's URI: see PathImageRegionDecoder. The view needs a URI,
             // and the decoder ignores it. The base layer, though, is loaded by the view's
             // bitmap decoder, which opens that URI. Give it a decoder that reads the path.
+            // The view logs decoder failures itself: see LogSafeRegionDecoder.
             setBitmapDecoderFactory {
-                PathImageBitmapDecoder(path, isCurrent = isCurrent).also {
-                    it.timing = holder.timing
-                    it.attributes = cachedBytesAttributes
-                }
+                LogSafeBitmapDecoder(
+                    PathImageBitmapDecoder(path, isCurrent = isCurrent).also {
+                        it.timing = holder.timing
+                        it.attributes = cachedBytesAttributes
+                    }
+                )
             }
             setRegionDecoderFactory {
-                CurrentBindDecoder(
+                LogSafeRegionDecoder(CurrentBindDecoder(
                     FirstTileListeningDecoder(
                         newLargeImageDecoder(path).also {
                             (it as? PathImageRegionDecoder)?.apply {
@@ -509,7 +514,7 @@ internal class ImagePageLoader(
                         decodeStarted.complete(Unit)
                     },
                     isCurrent
-                )
+                ))
             }
             val imageSource = ImageSource.uri(LARGE_IMAGE_URI)
             val previewSource = binding.largeImagePreview(path, imageInfo, holder.earlyThumbnail) {

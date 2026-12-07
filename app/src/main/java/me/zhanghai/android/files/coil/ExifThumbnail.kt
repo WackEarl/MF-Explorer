@@ -19,6 +19,7 @@ import java.io.FilterInputStream
 import java.io.InputStream
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import me.zhanghai.android.files.util.LogRedaction
 
 /**
  * The thumbnail a camera embeds in a JPEG's EXIF data, which sits in the first few KiB of the
@@ -64,7 +65,7 @@ internal object ExifThumbnail {
             ExifInterface(LimitedInputStream(source.peek().inputStream(), MAX_HEADER_BYTES))
         } catch (e: Exception) {
             // Not an error: the image is decoded in full instead.
-            Log.d(TAG, "Cannot read EXIF", e)
+            Log.d(TAG, "Cannot read EXIF", LogRedaction.copyForLog(e))
             return Decoded.ABSENT
         }
         val bytes = exif.thumbnailBytes ?: return Decoded.ABSENT

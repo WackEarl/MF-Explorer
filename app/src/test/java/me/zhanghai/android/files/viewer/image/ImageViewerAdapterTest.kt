@@ -393,7 +393,8 @@ class ImageViewerAdapterTest {
             .getDeclaredField("bitmapDecoderFactory")
             .apply { isAccessible = true }
             .get(holder.binding.largeImage) as DecoderFactory<*>
-        val decoder = factory.make()
+        // Behind the wrapper that keeps paths out of the view's own failure log.
+        val decoder = (factory.make() as LogSafeBitmapDecoder).decoder
         assertTrue("bitmap decoder is ${decoder.javaClass.name}", decoder is PathImageBitmapDecoder)
     }
 

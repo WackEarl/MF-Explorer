@@ -17,6 +17,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import me.zhanghai.android.files.util.LogRedaction
 
 /** What the network events change in the NFS client. */
 internal interface NfsNetworkListener {
@@ -85,7 +86,7 @@ internal class NfsNetworkWatcher(
             val active = try {
                 connectivityManager?.activeNetwork
             } catch (e: SecurityException) {
-                Log.w(TAG, "Cannot read the active network", e)
+                Log.w(TAG, "Cannot read the active network", LogRedaction.copyForLog(e))
                 return true
             }
             if (state.confirm(active)) {
@@ -106,7 +107,7 @@ internal class NfsNetworkWatcher(
         val newState = try {
             NetworkState(connectivityManager.activeNetwork != null)
         } catch (e: SecurityException) {
-            Log.w(TAG, "Cannot read the active network", e)
+            Log.w(TAG, "Cannot read the active network", LogRedaction.copyForLog(e))
             return
         }
         state = newState
@@ -130,7 +131,7 @@ internal class NfsNetworkWatcher(
             connectivityManager.registerDefaultNetworkCallback(defaultCallback)
         } catch (e: RuntimeException) {
             // SecurityException or too many callbacks: keep the old behavior.
-            Log.w(TAG, "Cannot watch the default network", e)
+            Log.w(TAG, "Cannot watch the default network", LogRedaction.copyForLog(e))
             this.connectivityManager = null
             state = NetworkState(true)
             return
@@ -154,7 +155,7 @@ internal class NfsNetworkWatcher(
             callbacks = listOf(defaultCallback, otherCallback)
         } catch (e: RuntimeException) {
             // Sessions on a lost non-default network then wait for the RPC timeout as before.
-            Log.w(TAG, "Cannot watch all networks", e)
+            Log.w(TAG, "Cannot watch all networks", LogRedaction.copyForLog(e))
         }
     }
 
@@ -170,7 +171,7 @@ internal class NfsNetworkWatcher(
                 try {
                     connectivityManager.unregisterNetworkCallback(callback)
                 } catch (e: RuntimeException) {
-                    Log.w(TAG, "Cannot stop watching the network", e)
+                    Log.w(TAG, "Cannot stop watching the network", LogRedaction.copyForLog(e))
                 }
             }
         }
@@ -197,7 +198,7 @@ internal class NfsNetworkWatcher(
                         .map { it.address.address }
                 }
         } catch (e: RuntimeException) {
-            Log.w(TAG, "Cannot read the remaining networks", e)
+            Log.w(TAG, "Cannot read the remaining networks", LogRedaction.copyForLog(e))
             null
         }
     }
@@ -207,7 +208,7 @@ internal class NfsNetworkWatcher(
         try {
             listener.abortSessions(remainingAddresses(lost))
         } catch (e: RuntimeException) {
-            Log.e(TAG, "Ending the NFS sessions of a lost network failed", e)
+            Log.e(TAG, "Ending the NFS sessions of a lost network failed", LogRedaction.copyForLog(e))
         }
     }
 
@@ -220,7 +221,7 @@ internal class NfsNetworkWatcher(
             try {
                 listener.onNetworkChanged()
             } catch (e: RuntimeException) {
-                Log.e(TAG, "Handling a network change failed", e)
+                Log.e(TAG, "Handling a network change failed", LogRedaction.copyForLog(e))
             }
             if (available) {
                 // Partial files of a copy that lost the connection go now, on the new network,
@@ -244,7 +245,7 @@ internal class NfsNetworkWatcher(
             try {
                 listener.deletePendingNow()
             } catch (e: RuntimeException) {
-                Log.e(TAG, "Running pending NFS deletes failed", e)
+                Log.e(TAG, "Running pending NFS deletes failed", LogRedaction.copyForLog(e))
             }
         }
         if (!queued) {

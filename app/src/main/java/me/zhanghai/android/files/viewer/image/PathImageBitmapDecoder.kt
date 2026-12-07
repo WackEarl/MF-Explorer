@@ -79,7 +79,7 @@ internal class PathImageBitmapDecoder(
             try {
                 FullImageFallback.decode(bytes, bitmapConfig)
             } catch (e: IOException) {
-                throw IOException("Cannot decode $path", e)
+                throw IOException("Cannot decode the image", e)
             }
         }
         val priority = decodePriority

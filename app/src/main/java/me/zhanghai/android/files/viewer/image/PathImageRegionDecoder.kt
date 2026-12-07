@@ -130,7 +130,7 @@ internal class PathImageRegionDecoder(
             val image = try {
                 FullImageFallback.decode(bytes, bitmapConfig)
             } catch (e: IOException) {
-                throw IOException("Cannot decode $path", e)
+                throw IOException("Cannot decode the image", e)
             }
             lock.write { fallback = image }
             Point(image.sourceWidth, image.sourceHeight)
@@ -174,7 +174,7 @@ internal class PathImageRegionDecoder(
         switchToFallback()
         return lock.read {
             decodeWithCurrent(sRect, sampleSize)
-                ?: throw RuntimeException("Cannot decode region of $path")
+                ?: throw RuntimeException("Cannot decode a region of the image")
         }
     }
 
@@ -217,7 +217,7 @@ internal class PathImageRegionDecoder(
         val image = try {
             FullImageFallback.decode(bytes, bitmapConfig)
         } catch (e: IOException) {
-            throw IOException("Cannot decode $path", e)
+            throw IOException("Cannot decode the image", e)
         }
         lock.write {
             if (recycled || fallback != null) {

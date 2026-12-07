@@ -33,6 +33,7 @@ import me.zhanghai.android.files.util.takeIfNotEmpty
 import me.zhanghai.android.files.util.toUserMessage
 import me.zhanghai.android.files.util.viewModels
 import java.net.URI
+import me.zhanghai.android.files.util.LogRedaction
 
 class EditNfsServerFragment : Fragment() {
     companion object {
@@ -177,7 +178,7 @@ class EditNfsServerFragment : Fragment() {
             }
             is ActionState.Error -> {
                 val throwable = state.throwable
-                Log.w(TAG, "Connecting to the NFS server failed", throwable)
+                Log.w(TAG, "Connecting to the NFS server failed", LogRedaction.copyForLog(throwable))
                 showConnectError(throwable)
                 viewModel.finishConnecting()
             }

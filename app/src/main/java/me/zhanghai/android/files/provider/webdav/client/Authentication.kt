@@ -64,11 +64,8 @@ data class AccessTokenAuthentication(
                 val requestHost = request.url.host
                 val domain = UrlUtils.hostToDomain(authority.host)
                 if (!UrlUtils.hostToDomain(requestHost).equals(domain, true)) {
-                    Log.w(
-                        LOG_TAG,
-                        "Not authenticating against $requestHost because it doesn't belong to " +
-                            domain
-                    )
+                    // No host names in logcat.
+                    Log.w(LOG_TAG, "Not authenticating against a host outside the server's domain")
                     return chain.proceed(request)
                 }
                 val newRequest = request.newBuilder()
