@@ -214,6 +214,14 @@ internal object NfsCopyMove {
                         throw e.toFileSystemException(writePath.toString())
                     }.newOutputStream()
 
+                // Writes are buffered and sent on close: check that all of them arrived.
+                override fun writtenSize(): Long =
+                    try {
+                        Client.stat(writePath, false).size
+                    } catch (e: ClientException) {
+                        throw e.toFileSystemException(writePath.toString())
+                    }
+
                 override fun commit() {
                     if (writePath != target) {
                         try {

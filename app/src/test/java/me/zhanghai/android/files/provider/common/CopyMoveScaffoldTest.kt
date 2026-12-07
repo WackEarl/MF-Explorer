@@ -119,7 +119,11 @@ class CopyMoveScaffoldTest {
         private val failOpenTarget: Boolean = false,
         private val failCommit: Boolean = false,
         private val failSourceClose: Boolean = false,
-        private val failTargetClose: Boolean = false
+        private val failTargetClose: Boolean = false,
+        /** Like NFS: written bytes reach the store only when the target is closed. */
+        private val bufferUntilClose: Boolean = false,
+        /** Bytes the store loses, like a short write that reported no error. */
+        private val lostBytes: Int = 0
     ) : StreamCopy {
         val events = mutableListOf<String>()
         var target: ByteArray? = existingTarget
@@ -159,9 +163,18 @@ class CopyMoveScaffoldTest {
                     if (failTargetClose) {
                         throw IOException("target close failed")
                     }
+                    if (bufferUntilClose) {
+                        store()
+                    }
                 }
 
                 override fun flush() {
+                    if (!bufferUntilClose) {
+                        store()
+                    }
+                }
+
+                private fun store() {
                     if (writePathIsTemp) temp = toByteArray() else target = toByteArray()
                 }
 
@@ -188,6 +201,9 @@ class CopyMoveScaffoldTest {
             if (writePathIsTemp) temp = null else target = null
         }
 
+        override fun writtenSize(): Long =
+            ((if (writePathIsTemp) temp else target)?.size?.toLong() ?: 0L) - lostBytes
+
         override fun sourceCloseFailed(e: IOException) = IOException("translated source", e)
 
         override fun targetCloseFailed(e: IOException) = IOException("translated target", e)
@@ -202,11 +218,53 @@ class CopyMoveScaffoldTest {
         copyStreams(copy, options(progress = { progress += it }))
         assertArrayEquals(data, copy.target)
         assertEquals(data.size.toLong(), progress.sum())
-        assertEquals(
-            listOf("openTarget", "commit", "closeTarget", "closeSource").sorted(),
-            copy.events.sorted()
-        )
+        // In this order: the target is complete before it is committed.
+        assertEquals(listOf("openTarget", "closeTarget", "commit", "closeSource"), copy.events)
         assertFalse("discard" in copy.events)
+    }
+
+    /** Review of #113: on NFS the last buffer is written on close, which came after the rename. */
+    @Test
+    fun aTargetThatWritesItsLastBytesOnCloseIsCompleteWhenCommitted() {
+        val copy = FakeStreamCopy(data, existingTarget = "old".toByteArray(), bufferUntilClose = true)
+        copyStreams(copy, options(replaceExisting = true))
+        assertArrayEquals(data, copy.target)
+        assertNull(copy.temp)
+    }
+
+    @Test
+    fun aShortTargetIsDiscardedAndTheOriginalIsKept() {
+        val old = "old".toByteArray()
+        val copy = FakeStreamCopy(data, existingTarget = old, lostBytes = 4)
+        try {
+            copyStreams(copy, options(replaceExisting = true))
+            fail("Expected IOException")
+        } catch (e: IOException) {
+            assertEquals("Incomplete copy: 12 of 16 bytes written", e.message)
+        }
+        assertArrayEquals(old, copy.target)
+        assertNull(copy.temp)
+        assertFalse("commit" in copy.events)
+        assertTrue("closeSource" in copy.events)
+    }
+
+    @Test
+    fun aTargetThatCannotBeClosedIsDiscardedAndTheOriginalIsKept() {
+        val old = "old".toByteArray()
+        val copy = FakeStreamCopy(
+            data, existingTarget = old, failTargetClose = true, bufferUntilClose = true
+        )
+        try {
+            copyStreams(copy, options(replaceExisting = true))
+            fail("Expected IOException")
+        } catch (e: IOException) {
+            assertEquals("translated target", e.message)
+        }
+        assertArrayEquals(old, copy.target)
+        assertNull(copy.temp)
+        assertFalse("commit" in copy.events)
+        assertTrue("discard" in copy.events)
+        assertTrue("closeSource" in copy.events)
     }
 
     @Test
@@ -316,7 +374,10 @@ class CopyMoveScaffoldTest {
             assertEquals("translated target", e.message)
             assertEquals("target close failed", e.cause?.message)
         }
-        assertFalse("discard" in copy.events)
+        // Not committed: the last bytes may be missing.
+        assertFalse("commit" in copy.events)
+        assertTrue("discard" in copy.events)
+        assertNull(copy.target)
     }
 
     @Test
