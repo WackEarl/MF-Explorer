@@ -21,6 +21,8 @@ import me.zhanghai.android.files.provider.common.newInputStream
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
@@ -84,6 +86,11 @@ internal class PathImageRegionDecoder(
     private var fallback: FullImageFallback.FallbackImage? = null
     private var recycled = false
 
+    // Tiles decoded for this image, written as one line of the debug log when it is recycled.
+    private val regions = AtomicInteger()
+    private val fullSizeRegions = AtomicInteger()
+    private val regionNanos = AtomicLong()
+
     /** The file as read in [init], for the fallback of a tile that fails later. */
     private var fileBytes: ByteArray? = null
 
@@ -124,6 +131,19 @@ internal class PathImageRegionDecoder(
     }
 
     override fun decodeRegion(sRect: Rect, sampleSize: Int): Bitmap {
+        val start = System.nanoTime()
+        try {
+            return decodeRegionUntimed(sRect, sampleSize)
+        } finally {
+            regionNanos.addAndGet(System.nanoTime() - start)
+            regions.incrementAndGet()
+            if (sampleSize == 1) {
+                fullSizeRegions.incrementAndGet()
+            }
+        }
+    }
+
+    private fun decodeRegionUntimed(sRect: Rect, sampleSize: Int): Bitmap {
         val direct = lock.read { decodeWithCurrent(sRect, sampleSize) }
         if (direct != null) {
             return direct
@@ -198,6 +218,11 @@ internal class PathImageRegionDecoder(
     }
 
     override fun recycle() {
+        val usedFallback = lock.read { fallback != null }
+        timing?.writeTiles(
+            regions.getAndSet(0), regionNanos.getAndSet(0), fullSizeRegions.getAndSet(0),
+            usedFallback
+        )
         lock.write {
             recycled = true
             decoder?.recycle()

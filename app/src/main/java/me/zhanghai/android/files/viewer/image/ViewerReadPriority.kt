@@ -78,15 +78,19 @@ internal class ViewerReadPriority {
 
     /** Waits for a hold on the turn of [path]. Throws if the caller is cancelled while it waits. */
     @OptIn(InternalCoroutinesApi::class)
-    suspend fun acquire(path: Path): Turn {
+    suspend fun acquire(path: Path, onQueued: ((Int) -> Unit)? = null): Turn {
         return suspendCancellableCoroutine { continuation ->
             val waiter = Waiter(path)
             waiter.grant = { turn -> continuation.resume(turn) { _, turn, _ -> release(turn) } }
-            val turn = synchronized(lock) { tryStartLocked(path, waiter) }
+            var queueLength = 0
+            val turn = synchronized(lock) {
+                tryStartLocked(path, waiter).also { if (it == null) queueLength = waiting.size }
+            }
             if (turn != null) {
                 continuation.resume(turn) { _, turn, _ -> release(turn) }
                 return@suspendCancellableCoroutine
             }
+            onQueued?.invoke(queueLength)
             continuation.invokeOnCancellation {
                 val grantedTurn = synchronized(lock) {
                     if (waiter.turn == null) {
@@ -107,7 +111,7 @@ internal class ViewerReadPriority {
     suspend fun acquire(path: Path, timing: ViewerLoadTiming?): Turn {
         val waitStart = System.nanoTime()
         try {
-            return acquire(path)
+            return acquire(path, timing?.let { it::noteQueued })
         } finally {
             timing?.addTurnWait(System.nanoTime() - waitStart)
         }
@@ -118,14 +122,22 @@ internal class ViewerReadPriority {
      * thread of the large image view. The wait is not interrupted.
      */
     @Throws(StaleDecoderException::class)
-    fun acquireBlocking(path: Path, isCurrent: () -> Boolean = { true }): Turn {
+    fun acquireBlocking(
+        path: Path,
+        onQueued: ((Int) -> Unit)? = null,
+        isCurrent: () -> Boolean = { true }
+    ): Turn {
         val latch = CountDownLatch(1)
         val waiter = Waiter(path)
         waiter.grant = { latch.countDown() }
-        val turn = synchronized(lock) { tryStartLocked(path, waiter) }
+        var queueLength = 0
+        val turn = synchronized(lock) {
+            tryStartLocked(path, waiter).also { if (it == null) queueLength = waiting.size }
+        }
         if (turn != null) {
             return turn
         }
+        onQueued?.invoke(queueLength)
         var interrupted = false
         while (true) {
             try {
@@ -238,7 +250,7 @@ internal class ViewerReadPriority {
     ): InputStream {
         val waitStart = System.nanoTime()
         val turn = try {
-            acquireBlocking(path, isCurrent)
+            acquireBlocking(path, timing?.let { it::noteQueued }, isCurrent)
         } finally {
             timing?.addTurnWait(System.nanoTime() - waitStart)
         }
