@@ -336,8 +336,8 @@ class CopyMoveScaffoldTest {
     private class FakeMove(
         private val renameResult: Boolean = true,
         private val renameFailure: IOException? = null,
-        private val deleteSourceFailure: IOException? = null,
-        private val deleteTargetFailure: IOException? = null
+        private val deleteSourceFailure: Exception? = null,
+        private val deleteTargetFailure: Exception? = null
     ) : Move {
         val events = mutableListOf<String>()
         var copyOptions: CopyOptions? = null
@@ -480,5 +480,32 @@ class CopyMoveScaffoldTest {
         )
         moveByRenameOrCopy(move, options(), 1)
         assertEquals(listOf("rename", "copy", "deleteSource"), move.events)
+    }
+
+    // A provider that cannot delete, e.g. a read-only one, throws UnsupportedOperationException.
+
+    @Test
+    fun anUndeletableSourceRollsBackTheCopy() {
+        val failure = UnsupportedOperationException("read-only")
+        val move = FakeMove(renameResult = false, deleteSourceFailure = failure)
+
+        val thrown = runCatching { moveByRenameOrCopy(move, options(), 10) }.exceptionOrNull()
+
+        assertSame(failure, thrown)
+        assertEquals(listOf("rename", "copy", "deleteSource", "deleteTarget"), move.events)
+    }
+
+    @Test
+    fun anUndeletableCopyIsAddedToTheFailure() {
+        val failure = IOException("source busy")
+        val rollback = UnsupportedOperationException("read-only")
+        val move = FakeMove(
+            renameResult = false, deleteSourceFailure = failure, deleteTargetFailure = rollback
+        )
+
+        val thrown = runCatching { moveByRenameOrCopy(move, options(), 10) }.exceptionOrNull()
+
+        assertSame(failure, thrown)
+        assertEquals(listOf<Throwable>(rollback), failure.suppressed.toList())
     }
 }
