@@ -24,7 +24,7 @@ class RemoteCallback : Parcelable {
             try {
                 remoteCallback.sendResult(result)
             } catch (e: RemoteException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in sendResult")
             }
         } else {
             localCallback!!(result)
@@ -57,3 +57,5 @@ class RemoteCallback : Parcelable {
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "RemoteCallback"

@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
+import me.zhanghai.android.files.util.logFailure
 
 private val getVolumeListMethod by lazyReflectedMethod(StorageManager::class.java, "getVolumeList")
 
@@ -71,11 +72,11 @@ private class PipeWriter(
                 runBlocking { callback.awaitOnRelease(handler) }
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in run")
             try {
                 pfd.closeWithError(e.message)
             } catch (e2: IOException) {
-                e2.printStackTrace()
+                e2.logFailure(FAILURE_LOG_TAG, "Failure in run")
             }
         }
     }
@@ -116,3 +117,5 @@ private suspend fun ProxyFileDescriptorCallbackCompat.awaitOnRelease(handler: Ha
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "StorageManagerCompat"

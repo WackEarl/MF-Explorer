@@ -12,6 +12,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.storage.createOrLog
 import me.zhanghai.android.files.util.asPathNameOrNull
 import java.net.URI
+import me.zhanghai.android.files.util.logFailure
 
 abstract class PathDialogFragment : NameDialogFragment() {
     override fun isNameValid(name: String): Boolean {
@@ -45,7 +46,7 @@ abstract class PathDialogFragment : NameDialogFragment() {
             try {
                 return Paths.get(uri)
             } catch (e: Exception) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in toPathOrNull")
             }
         }
         if (startsWith('/')) {
@@ -56,3 +57,5 @@ abstract class PathDialogFragment : NameDialogFragment() {
 
     abstract fun onOk(path: Path)
 }
+
+private const val FAILURE_LOG_TAG = "PathDialogFragment"

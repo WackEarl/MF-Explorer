@@ -13,7 +13,7 @@ fun Uri.takePersistablePermission(modeFlags: Int): Boolean =
         contentResolver.takePersistableUriPermission(this, modeFlags)
         true
     } catch (e: SecurityException) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in takePersistablePermission")
         false
     }
 
@@ -22,6 +22,8 @@ fun Uri.releasePersistablePermission(modeFlags: Int): Boolean =
         contentResolver.releasePersistableUriPermission(this, modeFlags)
         true
     } catch (e: SecurityException) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Failure in releasePersistablePermission")
         false
     }
+
+private const val FAILURE_LOG_TAG = "UriExtensions"

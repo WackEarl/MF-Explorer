@@ -24,6 +24,7 @@ import me.zhanghai.android.files.util.andInv
 import me.zhanghai.android.files.util.hasBits
 import me.zhanghai.android.files.util.readParcelable
 import java.io.IOException
+import me.zhanghai.android.files.util.logFailure
 
 internal class LocalLinuxFileStore : PosixFileStore, Parcelable {
     private val path: LinuxPath
@@ -264,7 +265,7 @@ internal class LocalLinuxFileStore : PosixFileStore, Parcelable {
             val entries = try {
                 getMountEntries()
             } catch (e: SyscallException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in getFileStores")
                 return emptyList()
             }
             return entries.map { LocalLinuxFileStore(fileSystem, it) }
@@ -294,3 +295,5 @@ internal class LocalLinuxFileStore : PosixFileStore, Parcelable {
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "LocalLinuxFileStore"

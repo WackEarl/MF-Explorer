@@ -10,6 +10,7 @@ import me.zhanghai.android.files.util.toUserMessage
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.Random
+import me.zhanghai.android.files.util.logFailure
 
 abstract class FileJob {
     val id = Random().nextInt()
@@ -24,9 +25,9 @@ abstract class FileJob {
             // TODO: Toast
         } catch (e: InterruptedIOException) {
             // TODO
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "File job interrupted")
         } catch (e: Exception) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "File job failed")
             service.showToast(e.toUserMessage())
         } finally {
             try {
@@ -40,3 +41,5 @@ abstract class FileJob {
     @Throws(IOException::class)
     protected abstract fun run()
 }
+
+private const val FAILURE_LOG_TAG = "FileJob"

@@ -32,6 +32,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
+import me.zhanghai.android.files.util.logFailure
 
 internal class LocalLinuxWatchService : AbstractWatchService<LocalLinuxWatchKey>() {
     private val poller = Poller(this)
@@ -164,7 +165,7 @@ internal class LocalLinuxWatchService : AbstractWatchService<LocalLinuxWatchKey>
                                         Syscall.inotify_rm_watch(inotifyFd, wd)
                                     } catch (e: SyscallException) {
                                         e.toFileSystemException(key.watchable().toString())
-                                            .printStackTrace()
+                                            .logFailure(FAILURE_LOG_TAG, "Failure in cancel")
                                     }
                                     key.setInvalid()
                                     keys.remove(wd)
@@ -177,7 +178,7 @@ internal class LocalLinuxWatchService : AbstractWatchService<LocalLinuxWatchKey>
                     }
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in cancel")
             }
         }
 
@@ -206,7 +207,7 @@ internal class LocalLinuxWatchService : AbstractWatchService<LocalLinuxWatchKey>
                                     Syscall.close(socketFds[1])
                                     Syscall.close(socketFds[0])
                                 } catch (e: SyscallException) {
-                                    e.printStackTrace()
+                                    e.logFailure(FAILURE_LOG_TAG, "Failure in close")
                                 }
                                 isClosed = true
                                 continuation.resume(Unit)
@@ -310,9 +311,9 @@ internal class LocalLinuxWatchService : AbstractWatchService<LocalLinuxWatchKey>
                     }
                 }
             } catch (e: InterruptedIOException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in run")
             } catch (e: SyscallException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in run")
             }
         }
 
@@ -358,3 +359,5 @@ internal class LocalLinuxWatchService : AbstractWatchService<LocalLinuxWatchKey>
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "LocalLinuxWatchService"

@@ -18,6 +18,7 @@ import me.zhanghai.android.files.provider.linux.syscall.StructTimespec
 import me.zhanghai.android.files.provider.linux.syscall.Syscall
 import me.zhanghai.android.files.provider.linux.syscall.SyscallException
 import java.io.IOException
+import me.zhanghai.android.files.util.logFailure
 
 internal class LocalLinuxFileAttributeView(
     private val path: ByteString,
@@ -40,14 +41,14 @@ internal class LocalLinuxFileAttributeView(
             LinuxUserPrincipalLookupService.getUserById(stat.st_uid)
         } catch (e: SyscallException) {
             // It's okay to have a non-existent UID.
-            e.toFileSystemException(path.toString()).printStackTrace()
+            e.toFileSystemException(path.toString()).logFailure(FAILURE_LOG_TAG, "Failure in readAttributes")
             PosixUser(stat.st_uid, null)
         }
         val group = try {
             LinuxUserPrincipalLookupService.getGroupById(stat.st_gid)
         } catch (e: SyscallException) {
             // It's okay to have a non-existent GID.
-            e.toFileSystemException(path.toString()).printStackTrace()
+            e.toFileSystemException(path.toString()).logFailure(FAILURE_LOG_TAG, "Failure in readAttributes")
             PosixGroup(stat.st_gid, null)
         }
         val seLinuxContext = try {
@@ -58,7 +59,7 @@ internal class LocalLinuxFileAttributeView(
             }
         } catch (e: SyscallException) {
             // SELinux calls may fail with ENODATA or ENOTSUP, and there may be other errors.
-            e.toFileSystemException(path.toString()).printStackTrace()
+            e.toFileSystemException(path.toString()).logFailure(FAILURE_LOG_TAG, "Failure in readAttributes")
             if (e.errno == OsConstants.ENODATA) ByteString.EMPTY else null
         }
         return LinuxFileAttributes.from(stat, owner, group, seLinuxContext)
@@ -176,3 +177,5 @@ internal class LocalLinuxFileAttributeView(
         val SUPPORTED_NAMES = setOf("basic", "posix", NAME)
     }
 }
+
+private const val FAILURE_LOG_TAG = "LocalLinuxFileAttribute"

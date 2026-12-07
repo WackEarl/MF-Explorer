@@ -36,6 +36,7 @@ import java.io.OutputStream
 import java.util.Collections
 import java.util.WeakHashMap
 import kotlin.coroutines.resume
+import me.zhanghai.android.files.util.logFailure
 
 object DocumentResolver {
     // @see com.android.shell.BugreportStorageProvider#AUTHORITY
@@ -144,7 +145,7 @@ object DocumentResolver {
         val mimeType = try {
             getMimeType(sourceUri)
         } catch (e: ResolverException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in copyManually")
             null
         } ?: MimeType.GENERIC.value
         if (mimeType == MimeType.DIRECTORY.value) {
@@ -336,7 +337,7 @@ object DocumentResolver {
         val size = try {
             getSize(uri)
         } catch (e: ResolverException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in moveApi24")
             return
         } ?: return
         this(size)
@@ -635,3 +636,5 @@ object DocumentResolver {
         override fun getObject(columnIndex: Int): Any? = rowValues[columnIndex]
     }
 }
+
+private const val FAILURE_LOG_TAG = "DocumentResolver"

@@ -13,6 +13,7 @@ import java8.nio.file.attribute.BasicFileAttributes
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.ArrayDeque
+import me.zhanghai.android.files.util.logFailure
 
 object WalkFileTreeSearchable {
     @Throws(IOException::class)
@@ -49,7 +50,7 @@ object WalkFileTreeSearchable {
                 if (exception is InterruptedIOException) {
                     throw exception
                 }
-                exception.printStackTrace()
+                exception.logFailure(FAILURE_LOG_TAG, "Failure in visitFileFailed")
                 visit(file)
                 throwIfInterrupted()
                 return FileVisitResult.CONTINUE
@@ -63,7 +64,7 @@ object WalkFileTreeSearchable {
                 if (exception is InterruptedIOException) {
                     throw exception
                 }
-                exception?.printStackTrace()
+                exception?.logFailure(FAILURE_LOG_TAG, "Failure in postVisitDirectory")
                 throwIfInterrupted()
                 return FileVisitResult.CONTINUE
             }
@@ -226,3 +227,5 @@ object WalkFileTreeSearchable {
 interface MountAbsoluteLink {
     fun mountAbsoluteLink(target: ByteString): Path?
 }
+
+private const val FAILURE_LOG_TAG = "WalkFileTreeSearchable"

@@ -18,6 +18,7 @@ import androidx.annotation.AttrRes
 import androidx.appcompat.widget.Toolbar
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import me.zhanghai.android.files.util.shortAnimTime
+import me.zhanghai.android.files.util.logFailure
 
 class CrossfadeSubtitleToolbar : Toolbar {
     private val subtitleAnimator = ObjectAnimator.ofFloat(null, View.ALPHA, 1f, 0f, 1f).apply {
@@ -65,7 +66,7 @@ class CrossfadeSubtitleToolbar : Toolbar {
                 .apply { isAccessible = true }
                 .get(this) as TextView?
         } catch (e: Exception) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in ensureSubtitleAnimatorTarget")
             null
         } ?: return
         subtitleAnimator.target = subtitleTextView
@@ -101,3 +102,5 @@ class CrossfadeSubtitleToolbar : Toolbar {
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "CrossfadeSubtitleToolba"

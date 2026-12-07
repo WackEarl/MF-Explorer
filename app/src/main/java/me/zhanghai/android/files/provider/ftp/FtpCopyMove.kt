@@ -16,6 +16,7 @@ import me.zhanghai.android.files.provider.ftp.client.Client
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import me.zhanghai.android.files.util.logFailure
 
 internal object FtpCopyMove {
     @Throws(IOException::class)
@@ -78,7 +79,7 @@ internal object FtpCopyMove {
                             try {
                                 Client.delete(target, sourceFile.isDirectory)
                             } catch (e: IOException) {
-                                e.printStackTrace()
+                                e.logFailure(FAILURE_LOG_TAG, "Failure in discard")
                             }
                         }
 
@@ -100,7 +101,7 @@ internal object FtpCopyMove {
                 try {
                     Client.setLastModifiedTime(target, timestamp.toInstant())
                 } catch (e: IOException) {
-                    e.printStackTrace()
+                    e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
                 }
             }
         }
@@ -167,3 +168,5 @@ internal object FtpCopyMove {
         )
     }
 }
+
+private const val FAILURE_LOG_TAG = "FtpCopyMove"

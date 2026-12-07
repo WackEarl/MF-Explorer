@@ -28,6 +28,7 @@ import org.apache.commons.net.ftp.FTPCmd
 import org.apache.commons.net.ftp.FTPFile
 import org.apache.commons.net.ftp.FTPReply
 import org.apache.commons.net.ftp.FTPSClient
+import me.zhanghai.android.files.util.logFailure
 
 object Client {
     private val TIMESTAMP_FORMATTER =
@@ -53,7 +54,7 @@ object Client {
             val isAlive = try {
                 client.sendNoOp()
             } catch (e: IOException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in acquireClient")
                 false
             }
             if (!isAlive) {
@@ -138,7 +139,7 @@ object Client {
         try {
             client.logout()
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in closeClient")
         }
         client.disconnect()
     }
@@ -342,7 +343,7 @@ object Client {
                     // We may close the input stream before the file is fully read (may happen when
                     // decoding images) and it will result in an error reported here, but that's
                     // totally fine.
-                    client.createNegativeReplyCodeException().printStackTrace()
+                    client.createNegativeReplyCodeException().logFailure(FAILURE_LOG_TAG, "Failure in close")
                 }
             } finally {
                 releaseClient(authority, client)
@@ -368,3 +369,5 @@ object Client {
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "Client"

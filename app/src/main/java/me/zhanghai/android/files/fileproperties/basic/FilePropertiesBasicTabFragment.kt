@@ -35,6 +35,7 @@ import me.zhanghai.android.files.util.Stateful
 import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.viewModels
 import java.io.IOException
+import me.zhanghai.android.files.util.logFailure
 
 class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
     private val viewModel by viewModels<FilePropertiesFileViewModel>({ requireParentFragment() })
@@ -161,7 +162,7 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
                     }
                     path?.let { ++count }
                     attributes?.let { size += it.size() }
-                    exception?.printStackTrace()
+                    exception?.logFailure(FAILURE_LOG_TAG, "Failure in visit")
                     val currentTimeMillis = System.currentTimeMillis()
                     if (currentTimeMillis >= lastTimeMillis + intervalMillis) {
                         notifyListener()
@@ -209,3 +210,5 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
         private const val GET_DIRECTORY_CONTENTS_INTERVAL_MILLIS = 200L
     }
 }
+
+private const val FAILURE_LOG_TAG = "FilePropertiesBasicTabF"

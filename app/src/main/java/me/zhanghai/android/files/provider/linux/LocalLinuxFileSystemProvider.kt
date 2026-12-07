@@ -44,6 +44,7 @@ import me.zhanghai.android.files.provider.linux.syscall.SyscallException
 import me.zhanghai.android.files.util.hasBits
 import java.io.IOException
 import java.net.URI
+import me.zhanghai.android.files.util.logFailure
 
 class LocalLinuxFileSystemProvider(provider: LinuxFileSystemProvider) : FileSystemProvider(),
     PathObservableProvider, Searchable {
@@ -98,7 +99,7 @@ class LocalLinuxFileSystemProvider(provider: LinuxFileSystemProvider) : FileSyst
             try {
                 Syscall.remove(fileBytes)
             } catch (e: SyscallException) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in newFileChannel")
             }
         }
         val javaFile = file.toFile()
@@ -377,3 +378,5 @@ class LocalLinuxFileSystemProvider(provider: LinuxFileSystemProvider) : FileSyst
             type.isAssignableFrom(LinuxFileAttributeView::class.java)
     }
 }
+
+private const val FAILURE_LOG_TAG = "LocalLinuxFileSystemPro"

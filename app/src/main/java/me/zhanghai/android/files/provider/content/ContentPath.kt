@@ -25,6 +25,7 @@ import me.zhanghai.android.files.util.StableUriParceler
 import me.zhanghai.android.files.util.readParcelable
 import java.io.File
 import java.net.URI
+import me.zhanghai.android.files.util.logFailure
 
 internal class ContentPath : ByteStringListPath<ContentPath> {
     private val fileSystem: ContentFileSystem
@@ -158,7 +159,7 @@ internal class ContentPath : ByteStringListPath<ContentPath> {
                 (try {
                     Resolver.getDisplayName(this)
                 } catch (e: ResolverException) {
-                    e.printStackTrace()
+                    e.logFailure(FAILURE_LOG_TAG, "Failure in writeToParcel")
                     null
                 } ?: lastPathSegment ?: "file").toByteString()
 
@@ -173,3 +174,5 @@ internal class ContentPath : ByteStringListPath<ContentPath> {
 
 val Path.isContentPath: Boolean
     get() = this is ContentPath
+
+private const val FAILURE_LOG_TAG = "ContentPath"

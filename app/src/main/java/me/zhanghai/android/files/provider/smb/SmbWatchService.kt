@@ -23,6 +23,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicInteger
+import me.zhanghai.android.files.util.logFailure
 
 // @see https://docs.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/05869c32-39f0-4726-afc9-671b76ae5ca7
 internal class SmbWatchService : AbstractWatchService<SmbWatchKey>() {
@@ -70,7 +71,7 @@ internal class SmbWatchService : AbstractWatchService<SmbWatchKey>() {
         try {
             notifier.join()
         } catch (e: InterruptedException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in cancel")
         }
     }
 
@@ -150,7 +151,7 @@ internal class SmbWatchService : AbstractWatchService<SmbWatchKey>() {
                     future = Client.requestDirectoryChangeNotification(directory, COMPLETION_FILTER)
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in run")
                 key.setInvalid()
                 if (!(e is InterruptedException || e is InterruptedIOException)) {
                     key.signal()
@@ -195,3 +196,5 @@ internal class SmbWatchService : AbstractWatchService<SmbWatchKey>() {
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "SmbWatchService"

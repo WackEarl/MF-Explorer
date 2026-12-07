@@ -97,6 +97,7 @@ import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.toEnumSet
 import me.zhanghai.android.files.util.toUserMessage
 import me.zhanghai.android.files.util.withChooser
+import me.zhanghai.android.files.util.logFailure
 
 fun FileJob.getString(@StringRes stringRes: Int): String {
     return service.getString(stringRes)
@@ -448,7 +449,7 @@ private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
                 BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS
             ).size()
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot read the size of a transferred file")
         }
     }
 
@@ -459,7 +460,7 @@ private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
                 BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS
             ).size()
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot read the size of a skipped file")
         }
     }
 
@@ -534,7 +535,7 @@ private fun FileJob.getReadOnlyFileStore(path: Path, exception: IOException): Po
     val fileStore = try {
         path.getFileStore() as PosixFileStore
     } catch (e: IOException) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Cannot get the file store")
         return null
     }
     return if (fileStore.isReadOnly) fileStore else null
@@ -641,9 +642,9 @@ class ArchiveFileJob(
                 try {
                     archiveFile.deleteIfExists()
                 } catch (e: IOException) {
-                    e.printStackTrace()
+                    e.logFailure(FAILURE_LOG_TAG, "Cannot delete the incomplete archive")
                 } catch (e: UnsupportedOperationException) {
-                    e.printStackTrace()
+                    e.logFailure(FAILURE_LOG_TAG, "Cannot delete the incomplete archive")
                 }
             }
         }
@@ -704,7 +705,7 @@ private fun FileJob.archive(
     } catch (e: InterruptedIOException) {
         throw e
     } catch (e: IOException) {
-        e.printStackTrace()
+        e.logFailure(FAILURE_LOG_TAG, "Cannot archive")
         val result = showErrorDialog(
             getString(R.string.file_job_archive_error_title_format, getFileName(file)),
             getString(
@@ -910,7 +911,7 @@ private fun FileJob.create(path: Path, createDirectory: Boolean) {
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot create")
             if (e is UserActionRequiredException) {
                 val result = showUserAction(e)
                 if (result) {
@@ -1010,7 +1011,7 @@ private fun FileJob.delete(
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot delete")
             if (actionAllInfo.skipDeleteError) {
                 if (transferInfo != null) {
                     transferInfo.skipFileIgnoringSize()
@@ -1118,7 +1119,7 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
                 } catch (e: InterruptedIOException) {
                     throw e
                 } catch (e: IOException) {
-                    e.printStackTrace()
+                    e.logFailure(FAILURE_LOG_TAG, "Cannot move a directory entry")
                 }
                 val copied = copyForMove(directory, directoryInTarget, transferInfo, actionAllInfo)
                 throwIfInterrupted()
@@ -1135,7 +1136,7 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
                 } catch (e: InterruptedIOException) {
                     throw e
                 } catch (e: IOException) {
-                    e.printStackTrace()
+                    e.logFailure(FAILURE_LOG_TAG, "Cannot move a directory entry")
                 }
                 moveByCopy(file, fileInTarget, transferInfo, actionAllInfo)
                 throwIfInterrupted()
@@ -1383,7 +1384,7 @@ private fun FileJob.copyOrMove(
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot copy or move")
             if (actionAllInfo.skipCopyMoveError) {
                 transferInfo.skipFile(source)
                 postCopyMoveNotification(transferInfo, source, type)
@@ -1559,7 +1560,7 @@ private fun FileJob.rename(path: Path, newPath: Path) {
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot rename")
             if (e is UserActionRequiredException) {
                 val result = showUserAction(e)
                 if (result) {
@@ -1654,7 +1655,7 @@ private fun FileJob.restoreSeLinuxContext(
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot restore the SELinux context")
             if (actionAllInfo.skipRestoreSeLinuxContextError) {
                 transferInfo.skipFileIgnoringSize()
                 postRestoreSeLinuxContextNotification(transferInfo, path)
@@ -1799,7 +1800,7 @@ private fun FileJob.setGroup(
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot set the group")
             if (actionAllInfo.skipSetGroupError) {
                 transferInfo.skipFileIgnoringSize()
                 postSetGroupNotification(transferInfo, path)
@@ -1945,7 +1946,7 @@ private fun FileJob.setMode(
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot set the mode")
             if (actionAllInfo.skipSetModeError) {
                 transferInfo.skipFileIgnoringSize()
                 postSetModeNotification(transferInfo, path)
@@ -2065,7 +2066,7 @@ private fun FileJob.setOwner(
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot set the owner")
             if (actionAllInfo.skipSetOwnerError) {
                 transferInfo.skipFileIgnoringSize()
                 postSetOwnerNotification(transferInfo, path)
@@ -2193,7 +2194,7 @@ private fun FileJob.setSeLinuxContext(
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot set the SELinux context")
             if (actionAllInfo.skipSetSeLinuxContextError) {
                 transferInfo.skipFileIgnoringSize()
                 postSetSeLinuxContextNotification(transferInfo, path)
@@ -2289,7 +2290,7 @@ private fun FileJob.write(file: Path, content: ByteArray): Boolean {
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Cannot write")
             if (e is UserActionRequiredException) {
                 val result = showUserAction(e)
                 if (result) {
@@ -2339,3 +2340,5 @@ private fun FileJob.postWriteNotification(transferInfo: TransferInfo) {
     val progress = transferredSize.toInt()
     postNotification(title, text, null, null, max, progress, false, true)
 }
+
+private const val FAILURE_LOG_TAG = "FileJobs"

@@ -42,6 +42,7 @@ import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.takeIfNotEmpty
 import me.zhanghai.android.files.util.viewModels
 import java.net.URI
+import me.zhanghai.android.files.util.logFailure
 
 class EditSftpServerFragment : Fragment() {
     private val openPrivateKeyFileLauncher = registerForActivityResult(
@@ -229,7 +230,7 @@ class EditSftpServerFragment : Fragment() {
             }
             is ActionState.Error -> {
                 val throwable = state.throwable
-                throwable.printStackTrace()
+                throwable.logFailure(FAILURE_LOG_TAG, "Failure in onReadPrivateKeyFileStateChanged")
                 showToast(throwable.toString())
                 viewModel.finishReadingPrivateKeyFile()
             }
@@ -266,7 +267,7 @@ class EditSftpServerFragment : Fragment() {
             }
             is ActionState.Error -> {
                 val throwable = state.throwable
-                throwable.printStackTrace()
+                throwable.logFailure(FAILURE_LOG_TAG, "Failure in onConnectStateChanged")
                 showToast(throwable.toString())
                 viewModel.finishConnecting()
             }
@@ -331,7 +332,7 @@ class EditSftpServerFragment : Fragment() {
                 } else {
                     val exception = PublicKeyAuthentication.validate(privateKey, privateKeyPassword)
                     if (exception != null) {
-                        exception.printStackTrace()
+                        exception.logFailure(FAILURE_LOG_TAG, "Failure in getServerOrSetError")
                         if (exception is KeyDecryptionFailedException) {
                             binding.privateKeyPasswordLayout.error = getString(
                                 R.string.storage_edit_sftp_server_private_key_password_error_invalid
@@ -372,3 +373,5 @@ class EditSftpServerFragment : Fragment() {
         PUBLIC_KEY
     }
 }
+
+private const val FAILURE_LOG_TAG = "EditSftpServerFragment"

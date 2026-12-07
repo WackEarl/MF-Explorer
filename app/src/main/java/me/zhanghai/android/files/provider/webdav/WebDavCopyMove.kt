@@ -23,6 +23,7 @@ import me.zhanghai.android.files.provider.webdav.client.size
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import me.zhanghai.android.files.util.logFailure
 
 internal object WebDavCopyMove {
     @Throws(IOException::class)
@@ -58,7 +59,7 @@ internal object WebDavCopyMove {
                         try {
                             Client.delete(backup)
                         } catch (e: DavException) {
-                            e.printStackTrace()
+                            e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
                         }
                     } catch (e: DavException) {
                         try {
@@ -115,7 +116,7 @@ internal object WebDavCopyMove {
                             try {
                                 Client.delete(writePath)
                             } catch (e: DavException) {
-                                e.printStackTrace()
+                                e.logFailure(FAILURE_LOG_TAG, "Failure in discard")
                             }
                         }
                     },
@@ -131,7 +132,7 @@ internal object WebDavCopyMove {
                 try {
                     Client.setLastModifiedTime(target, lastModifiedTime)
                 } catch (e: DavException) {
-                    e.printStackTrace()
+                    e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
                 }
             }
         }
@@ -203,3 +204,5 @@ internal object WebDavCopyMove {
     private fun WebDavPath.tempCopy(): WebDavPath =
         resolveSibling(tempCopyFileName(fileNameByteString))
 }
+
+private const val FAILURE_LOG_TAG = "WebDavCopyMove"

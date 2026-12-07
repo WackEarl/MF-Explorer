@@ -25,6 +25,7 @@ import me.zhanghai.android.files.util.enumSetOf
 import me.zhanghai.android.files.util.hasBits
 import java.io.IOException
 import java.io.InterruptedIOException
+import me.zhanghai.android.files.util.logFailure
 
 internal object SmbCopyMove {
     @Throws(IOException::class)
@@ -123,7 +124,7 @@ internal object SmbCopyMove {
                     try {
                         Client.delete(backup)
                     } catch (e: ClientException) {
-                        e.printStackTrace()
+                        e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
                     }
                 } catch (e: ClientException) {
                     try {
@@ -192,7 +193,7 @@ internal object SmbCopyMove {
             )
             Client.setFileInformation(target, true, fileInformation)
         } catch (e: ClientException) {
-            e.printStackTrace()
+            e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
         }
         // TODO: Copy FileFullEaInformation.
     }
@@ -272,3 +273,5 @@ internal object SmbCopyMove {
 
     private fun SmbPath.tempCopy(): SmbPath = resolveSibling(tempCopyFileName(fileNameByteString))
 }
+
+private const val FAILURE_LOG_TAG = "SmbCopyMove"

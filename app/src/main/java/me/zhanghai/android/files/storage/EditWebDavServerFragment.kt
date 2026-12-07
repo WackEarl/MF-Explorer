@@ -40,6 +40,7 @@ import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.takeIfNotEmpty
 import me.zhanghai.android.files.util.viewModels
 import java.net.URI
+import me.zhanghai.android.files.util.logFailure
 
 class EditWebDavServerFragment : Fragment() {
     private val args by args<Args>()
@@ -257,7 +258,7 @@ class EditWebDavServerFragment : Fragment() {
             }
             is ActionState.Error -> {
                 val throwable = state.throwable
-                throwable.printStackTrace()
+                throwable.logFailure(FAILURE_LOG_TAG, "Failure in onConnectStateChanged")
                 showToast(throwable.toString())
                 viewModel.finishConnecting()
             }
@@ -343,3 +344,5 @@ class EditWebDavServerFragment : Fragment() {
         NONE
     }
 }
+
+private const val FAILURE_LOG_TAG = "EditWebDavServerFragmen"

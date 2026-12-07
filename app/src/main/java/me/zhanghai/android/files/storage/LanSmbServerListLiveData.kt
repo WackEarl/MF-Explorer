@@ -28,6 +28,7 @@ import me.zhanghai.android.files.util.Loading
 import me.zhanghai.android.files.util.Stateful
 import me.zhanghai.android.files.util.Success
 import me.zhanghai.android.files.util.getLocalAddress
+import me.zhanghai.android.files.util.logFailure
 
 class LanSmbServerListLiveData : CloseableLiveData<Stateful<List<LanSmbServer>>>() {
     private var loadFuture: Future<*>? = null
@@ -79,7 +80,7 @@ class LanSmbServerListLiveData : CloseableLiveData<Stateful<List<LanSmbServer>>>
                 val domains = try {
                     lan.listFiles()
                 } catch (e: SmbException) {
-                    e.printStackTrace()
+                    e.logFailure(FAILURE_LOG_TAG, "Failure in getServersByComputerBrowserService")
                     return@launch
                 }
                 val nameServiceClient = SingletonContext.getInstance().nameServiceClient
@@ -88,7 +89,7 @@ class LanSmbServerListLiveData : CloseableLiveData<Stateful<List<LanSmbServer>>>
                         val servers = try {
                             domain.listFiles()
                         } catch (e: SmbException) {
-                            e.printStackTrace()
+                            e.logFailure(FAILURE_LOG_TAG, "Failure in getServersByComputerBrowserService")
                             return@launch
                         }
                         for (server in servers) {
@@ -98,7 +99,7 @@ class LanSmbServerListLiveData : CloseableLiveData<Stateful<List<LanSmbServer>>>
                                 val address = try {
                                     nameServiceClient.getByName(host).toInetAddress()
                                 } catch (e: UnknownHostException) {
-                                    e.printStackTrace()
+                                    e.logFailure(FAILURE_LOG_TAG, "Failure in getServersByComputerBrowserService")
                                     return@launch
                                 }
                                 send(LanSmbServer(host, address))
@@ -122,7 +123,7 @@ class LanSmbServerListLiveData : CloseableLiveData<Stateful<List<LanSmbServer>>>
                         val nbtAddresses = try {
                             nameServiceClient.getNbtAllByAddress(address.hostAddress)
                         } catch (e: UnknownHostException) {
-                            e.printStackTrace()
+                            e.logFailure(FAILURE_LOG_TAG, "Failure in getServersByScanningSubnet")
                             return@launch
                         }
                         val host = nbtAddresses.firstOrNull()?.hostName ?: return@launch
@@ -156,3 +157,5 @@ class LanSmbServerListLiveData : CloseableLiveData<Stateful<List<LanSmbServer>>>
         loadFuture = null
     }
 }
+
+private const val FAILURE_LOG_TAG = "LanSmbServerListLiveDat"

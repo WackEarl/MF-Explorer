@@ -21,6 +21,7 @@ import me.zhanghai.android.files.provider.root.isRunningAsRoot
 import me.zhanghai.android.files.util.lazyReflectedMethod
 import java.io.File
 import java.io.IOException
+import me.zhanghai.android.files.util.logFailure
 
 /*
  * @see com.android.internal.content.FileSystemProvider
@@ -56,7 +57,7 @@ object MediaScanner {
             try {
                 deleteMediaStoreEntrySync(file)
             } catch (e: Exception) {
-                e.printStackTrace()
+                e.logFailure(FAILURE_LOG_TAG, "Failure in deleteMediaStoreEntryAsync")
             }
         }
     }
@@ -100,3 +101,5 @@ object MediaScanner {
             }
         }
 }
+
+private const val FAILURE_LOG_TAG = "MediaScanner"
