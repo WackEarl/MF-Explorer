@@ -46,8 +46,14 @@ class LargePhotoViewTest {
 
     private val path = Proxy.newProxyInstance(
         Path::class.java.classLoader, arrayOf(Path::class.java)
-    ) { _, method, _ ->
-        if (method.name == "toString") "photo.jpg" else throw AssertionError(method.name)
+    ) { proxy, method, args ->
+        // The decode turn compares paths. Nothing else of the path may be touched.
+        when (method.name) {
+            "toString" -> "photo.jpg"
+            "equals" -> proxy === args?.get(0)
+            "hashCode" -> 1
+            else -> throw AssertionError(method.name)
+        }
     } as Path
 
     private val uri = Uri.parse("content://nobody/photo.jpg")

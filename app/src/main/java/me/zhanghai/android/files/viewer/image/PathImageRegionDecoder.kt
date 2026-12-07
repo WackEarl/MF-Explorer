@@ -77,6 +77,9 @@ internal class PathImageRegionDecoder(
 
     internal var bytesCache = ViewerFileBytesCache.shared
 
+    /** One image decodes at a time, the selected one first. Null decodes without a turn. */
+    internal var decodePriority: ViewerReadPriority? = ViewerReadPriority.decodes
+
     // The view's own default is RGB_565, which shows banding in skies and other gradients. A
     // photo that the normal view would show with Coil in ARGB_8888 must not look worse here.
     private val bitmapConfig =
@@ -84,6 +87,7 @@ internal class PathImageRegionDecoder(
     private val lock = ReentrantReadWriteLock(true)
     private var decoder: BitmapRegionDecoder? = null
     private var fallback: FullImageFallback.FallbackImage? = null
+    @Volatile
     private var recycled = false
 
     // Tiles decoded for this image, written as one line of the debug log when it is recycled.
@@ -112,25 +116,41 @@ internal class PathImageRegionDecoder(
         }
         checkCurrent()
         lock.write { fileBytes = bytes }
-        val region = try {
-            regionDecoderFactory(ByteArrayInputStream(bytes))
-        } catch (_: IOException) {
-            null
+        return inDecodeTurn {
+            checkCurrent()
+            val region = try {
+                regionDecoderFactory(ByteArrayInputStream(bytes))
+            } catch (_: IOException) {
+                null
+            }
+            if (region != null) {
+                lock.write { this.decoder = region }
+                return@inDecodeTurn Point(region.width, region.height)
+            }
+            val image = try {
+                FullImageFallback.decode(bytes, bitmapConfig)
+            } catch (e: IOException) {
+                throw IOException("Cannot decode $path", e)
+            }
+            lock.write { fallback = image }
+            Point(image.sourceWidth, image.sourceHeight)
         }
-        if (region != null) {
-            lock.write { this.decoder = region }
-            return Point(region.width, region.height)
-        }
-        val image = try {
-            FullImageFallback.decode(bytes, bitmapConfig)
-        } catch (e: IOException) {
-            throw IOException("Cannot decode $path", e)
-        }
-        lock.write { fallback = image }
-        return Point(image.sourceWidth, image.sourceHeight)
     }
 
-    override fun decodeRegion(sRect: Rect, sampleSize: Int): Bitmap {
+    /**
+     * Runs [block] in a decode turn of [path]. Waited for outside [lock], so that recycle() on
+     * the main thread never waits for another image's decode.
+     */
+    private fun <T> inDecodeTurn(block: () -> T): T {
+        val priority = decodePriority ?: return block()
+        return priority.inTurnBlocking(path, timing, { !recycled && isCurrent() }, block)
+    }
+
+    override fun decodeRegion(sRect: Rect, sampleSize: Int): Bitmap = inDecodeTurn {
+        decodeRegionTimed(sRect, sampleSize)
+    }
+
+    private fun decodeRegionTimed(sRect: Rect, sampleSize: Int): Bitmap {
         val start = System.nanoTime()
         try {
             return decodeRegionUntimed(sRect, sampleSize)

@@ -104,6 +104,7 @@ internal class ViewerLoadTiming(
     private val openNanos = AtomicLong()
     private val openCount = AtomicLong()
     private val turnWaitNanos = AtomicLong()
+    private val decodeWaitNanos = AtomicLong()
     private val readNanos = AtomicLong()
     private val bytesRead = AtomicLong()
     private val finished = AtomicBoolean()
@@ -210,6 +211,11 @@ internal class ViewerLoadTiming(
         turnWaitNanos.addAndGet(nanos)
     }
 
+    /** Time a decode of this load waited for its decode turn, see [ViewerReadPriority.decodes]. */
+    fun addDecodeWait(nanos: Long) {
+        decodeWaitNanos.addAndGet(nanos)
+    }
+
     fun addRead(nanos: Long, bytes: Int) {
         readNanos.addAndGet(nanos)
         if (bytes > 0) {
@@ -298,6 +304,10 @@ internal class ViewerLoadTiming(
             append(" readMs=").append(read)
             append(" bytes=").append(bytesRead.get())
             append(" decodeMs=").append(decode)
+            val decodeWait = decodeWaitNanos.get() / 1_000_000
+            if (decodeWait > 0) {
+                append(" decodeWaitMs=").append(decodeWait)
+            }
             if (timedOut.get()) {
                 append(" uiTimeout=true")
             }

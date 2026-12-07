@@ -53,6 +53,9 @@ internal class PathImageBitmapDecoder(
 
     internal var bytesCache = ViewerFileBytesCache.shared
 
+    /** One image decodes at a time, the selected one first. Null decodes without a turn. */
+    internal var decodePriority: ViewerReadPriority? = ViewerReadPriority.decodes
+
     // The view's own default is RGB_565, which shows banding in skies and other gradients. A
     // photo that the normal view would show with Coil in ARGB_8888 must not look worse here.
     private val bitmapConfig =
@@ -69,10 +72,21 @@ internal class PathImageBitmapDecoder(
         if (!isCurrent()) {
             throw StaleDecoderException(null)
         }
-        val image = try {
-            FullImageFallback.decode(bytes, bitmapConfig)
-        } catch (e: IOException) {
-            throw IOException("Cannot decode $path", e)
+        val decode = {
+            if (!isCurrent()) {
+                throw StaleDecoderException(null)
+            }
+            try {
+                FullImageFallback.decode(bytes, bitmapConfig)
+            } catch (e: IOException) {
+                throw IOException("Cannot decode $path", e)
+            }
+        }
+        val priority = decodePriority
+        val image = if (priority != null) {
+            priority.inTurnBlocking(path, timing, isCurrent, decode)
+        } else {
+            decode()
         }
         if (!isCurrent()) {
             image.recycle()
