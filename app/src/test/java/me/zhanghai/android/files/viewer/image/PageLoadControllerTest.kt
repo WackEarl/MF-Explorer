@@ -27,7 +27,10 @@ class PageLoadControllerTest {
 
     private val page = path("1.jpg")
     private var selected: Path? = page
-    private val loads = PageLoadController { it == selected }
+    private val windowPaths = mutableSetOf(page)
+    private val loads = PageLoadController(
+        isInWindow = { it in windowPaths }, isSelected = { it == selected }
+    )
 
     private fun startedLoad(progressBytes: Long = 0): PageLoadState =
         PageLoadState().also {
@@ -146,5 +149,145 @@ class PageLoadControllerTest {
 
         assertFalse(loads.hasFailed(page))
         assertFalse(loads.takeFailedForReload(page) { false })
+    }
+
+    /** A holder with the state the window logic reads. */
+    private class FakeSlot(
+        override val boundPath: Path?,
+        phase: LoadPhase = LoadPhase.LOADING,
+        override val read: ViewerSwipeWindow.Read? = boundPath?.let { ViewerSwipeWindow.Read(it) },
+        override var cancelledOutsideWindow: Boolean = false,
+        override val isAttached: Boolean = true
+    ) : LoadSlot {
+        override val load = PageLoadState().also { it.phase = phase }
+    }
+
+    private fun slot(
+        path: Path = page,
+        phase: LoadPhase = LoadPhase.LOADING,
+        cancelledRead: Boolean = false,
+        cancelledOutsideWindow: Boolean = false,
+        attached: Boolean = true
+    ) = FakeSlot(path, phase, ViewerSwipeWindow.Read(path).also { if (cancelledRead) it.cancel() },
+        cancelledOutsideWindow, attached)
+
+    @Test
+    fun aSlotWithoutAReadDoesNotKeepItsLoad() {
+        assertFalse(loads.keepsItsLoad(FakeSlot(page, read = null), page))
+    }
+
+    @Test
+    fun aShownPageKeepsItsLoadAndAFailedOneDoesNot() {
+        assertTrue(loads.keepsItsLoad(slot(phase = LoadPhase.LOADED, cancelledRead = true), page))
+        assertFalse(loads.keepsItsLoad(slot(phase = LoadPhase.FAILED), page))
+    }
+
+    @Test
+    fun aRunningLoadIsKept() {
+        assertTrue(loads.keepsItsLoad(slot(), page))
+        assertTrue(loads.keepsItsLoad(slot(phase = LoadPhase.PREVIEW), page))
+    }
+
+    @Test
+    fun aLoadCancelledByTheWindowWaitsUntilItsPageIsBackInTheWindow() {
+        val cancelled = slot(cancelledRead = true, cancelledOutsideWindow = true)
+        windowPaths.clear()
+        assertTrue("still outside: waits", loads.keepsItsLoad(cancelled, page))
+        windowPaths.add(page)
+        assertFalse("back in the window: loads again", loads.keepsItsLoad(cancelled, page))
+    }
+
+    @Test
+    fun aFlagWithoutACancelledReadInTheWindowDoesNotKeepTheLoad() {
+        assertFalse(loads.keepsItsLoad(slot(cancelledOutsideWindow = true), page))
+    }
+
+    @Test
+    fun anotherHolderThatLoadsOrShowsThePageIsARunningLoad() {
+        val me = slot()
+        assertTrue(loads.hasRunningLoad(page, me, listOf(me, slot())))
+        assertTrue(loads.hasRunningLoad(page, me, listOf(me, slot(phase = LoadPhase.LOADED, cancelledRead = true))))
+    }
+
+    @Test
+    fun theHolderItselfAndStoppedOrOtherPagesAreNoRunningLoad() {
+        val me = slot()
+        val other = path("2.jpg")
+        assertFalse(loads.hasRunningLoad(page, me, listOf(me)))
+        assertFalse(loads.hasRunningLoad(page, me, listOf(me, slot(cancelledRead = true))))
+        assertFalse(loads.hasRunningLoad(page, me, listOf(me, slot(cancelledOutsideWindow = true))))
+        assertFalse(loads.hasRunningLoad(page, me, listOf(me, slot(path = other))))
+    }
+
+    @Test
+    fun anAttachedHolderLoadsAgainWhenItsReadWasCancelledAndNobodyElseLoadsThePage() {
+        val me = slot(cancelledRead = true)
+        assertTrue(loads.needsLoadOnAttach(me, listOf(me)))
+        assertFalse("another holder loads it", loads.needsLoadOnAttach(me, listOf(me, slot())))
+        assertFalse("shown", loads.needsLoadOnAttach(slot(phase = LoadPhase.LOADED, cancelledRead = true), emptyList()))
+        assertFalse("read still runs", loads.needsLoadOnAttach(slot(), emptyList()))
+        windowPaths.clear()
+        assertFalse("outside the window", loads.needsLoadOnAttach(me, listOf(me)))
+        assertFalse("no page", loads.needsLoadOnAttach(FakeSlot(null, read = null), emptyList()))
+    }
+
+    @Test
+    fun leavingTheWindowCancelsTheReadAndMarksTheSlotOnce() {
+        val me = slot()
+        assertTrue(loads.cancelOutsideWindow(me))
+        assertTrue(me.cancelledOutsideWindow)
+        assertTrue(me.read!!.isCancelled)
+        assertFalse("already cancelled", loads.cancelOutsideWindow(me))
+    }
+
+    @Test
+    fun aShownPageStaysWhenItLeavesTheWindow() {
+        val shown = slot(phase = LoadPhase.LOADED)
+        assertFalse(loads.cancelOutsideWindow(shown))
+        assertFalse(shown.cancelledOutsideWindow)
+        assertFalse(shown.read!!.isCancelled)
+    }
+
+    @Test
+    fun theWindowUpdateCancelsPagesOutsideAndRestartsPagesBackInside() {
+        val inside = path("2.jpg")
+        val outside = path("3.jpg")
+        windowPaths.add(inside)
+        val leaving = slot(path = outside)
+        val back = slot(path = inside, cancelledRead = true, cancelledOutsideWindow = true)
+        val running = slot(path = page)
+        val cancelled = mutableListOf<LoadSlot>()
+
+        val restarts = loads.updateForWindow(listOf(leaving, back, running), cancelled::add)
+
+        assertEquals(listOf<LoadSlot>(leaving), cancelled)
+        assertTrue(leaving.read!!.isCancelled)
+        assertEquals(listOf(back), restarts)
+        assertFalse("the new load starts without the flag", back.cancelledOutsideWindow)
+        assertFalse(running.read!!.isCancelled)
+    }
+
+    @Test
+    fun theWindowUpdateStartsOneLoadPerPageAndPrefersTheAttachedHolder() {
+        val dropped = slot(cancelledRead = true, attached = false)
+        val attached = slot(cancelledRead = true, attached = true)
+        val alsoAttached = slot(cancelledRead = true, attached = true)
+
+        val restarts = loads.updateForWindow(listOf(dropped, attached, alsoAttached)) {}
+
+        assertEquals(listOf(attached), restarts)
+    }
+
+    @Test
+    fun theWindowUpdateLeavesShownAndRunningPagesAlone() {
+        val shown = slot(phase = LoadPhase.LOADED, cancelledRead = true)
+        val running = slot()
+
+        val restarts = loads.updateForWindow(listOf(shown, running)) {
+            throw AssertionError("nothing leaves the window")
+        }
+
+        assertTrue(restarts.isEmpty())
+        assertFalse(shown.cancelledOutsideWindow)
     }
 }

@@ -70,11 +70,34 @@ internal enum class StallCheck {
 }
 
 /**
- * The load logic of the image viewer pages that needs no views: which pages failed or timed out,
- * whether a failed page is loaded again, and when a stalled load shows the error page. The
- * adapter applies the results to the views of its holders. Used on the main thread only.
+ * A holder of the viewer as the load logic sees it, without its views. The load logic reads and
+ * changes the load state of the page it shows, and asks whether the holder is attached.
  */
-internal class PageLoadController(private val isSelected: (Path) -> Boolean) {
+internal interface LoadSlot {
+    val load: PageLoadState
+
+    /** The path this holder shows. */
+    val boundPath: Path?
+
+    /** The window read of the current bind. Cancelled when the page leaves the window. */
+    val read: ViewerSwipeWindow.Read?
+
+    /** The read was not started or was cancelled because the page is outside the window. */
+    var cancelledOutsideWindow: Boolean
+
+    val isAttached: Boolean
+}
+
+/**
+ * The load logic of the image viewer pages that needs no views: which pages failed or timed out,
+ * whether a failed page is loaded again, when a stalled load shows the error page, and which
+ * loads the swipe window ([isInWindow]) cancels or starts again. The adapter applies the results
+ * to the views of its holders. Used on the main thread only.
+ */
+internal class PageLoadController(
+    private val isInWindow: (Path) -> Boolean,
+    private val isSelected: (Path) -> Boolean
+) {
     /** Pages whose last load failed, e.g. a neighbor preloaded while the share was offline. */
     private val failedPaths = mutableSetOf<Path>()
 
@@ -168,5 +191,80 @@ internal class PageLoadController(private val isSelected: (Path) -> Boolean) {
             return StallCheck.TIME_OUT
         }
         return if (hasScheduledCheck) StallCheck.NONE else StallCheck.CHECK_AGAIN
+    }
+
+    /** The [slot] shows [path] and its load is running, shown, or waiting to enter the window. */
+    fun keepsItsLoad(slot: LoadSlot, path: Path): Boolean {
+        val read = slot.read ?: return false
+        if (slot.load.phase == LoadPhase.LOADED) {
+            return true
+        }
+        if (slot.load.phase == LoadPhase.FAILED) {
+            return false
+        }
+        if (!read.isCancelled && !slot.cancelledOutsideWindow) {
+            return true
+        }
+        // Cancelled because the page was outside the window. It is loaded again when the page
+        // enters the window (see updateForWindow()).
+        return !isInWindow(path)
+    }
+
+    /** Another of the [slots] shows [path] and is loading it or has loaded it. */
+    fun hasRunningLoad(path: Path, except: LoadSlot, slots: Collection<LoadSlot>): Boolean =
+        slots.any { other ->
+            other !== except && other.boundPath == path &&
+                (other.load.phase == LoadPhase.LOADED ||
+                    (other.read?.isCancelled == false && !other.cancelledOutsideWindow))
+        }
+
+    /**
+     * The [slot] is attached to the window again. Its page loads again if the read was cancelled
+     * while the page was outside the window and no other holder loads or shows the page.
+     */
+    fun needsLoadOnAttach(slot: LoadSlot, slots: Collection<LoadSlot>): Boolean {
+        val path = slot.boundPath ?: return false
+        return slot.read?.isCancelled == true && isInWindow(path) &&
+            slot.load.phase != LoadPhase.LOADED && !hasRunningLoad(path, slot, slots)
+    }
+
+    /**
+     * The page of [slot] left the swipe window: its read is cancelled and it is marked as
+     * cancelled by the window, so it is loaded again when the page is back. Returns whether the
+     * caller has to stop the load itself; a page that is shown or was cancelled already is not.
+     */
+    fun cancelOutsideWindow(slot: LoadSlot): Boolean {
+        if (slot.load.phase == LoadPhase.LOADED || slot.cancelledOutsideWindow) {
+            return false
+        }
+        slot.cancelledOutsideWindow = true
+        slot.read?.cancel()
+        return true
+    }
+
+    /**
+     * The swipe window moved. Calls [onCancel] for every slot whose page left the window and has
+     * to stop its load, and returns the slots that load again because their page is back in the
+     * window. At most one slot per page is returned, so holders that RecyclerView dropped
+     * instead of recycling do not each start a load of their own.
+     */
+    fun <S : LoadSlot> updateForWindow(slots: Collection<S>, onCancel: (S) -> Unit): List<S> {
+        val restarts = LinkedHashMap<Path, S>()
+        for (slot in slots.toList()) {
+            val path = slot.boundPath ?: continue
+            if (!isInWindow(path)) {
+                if (cancelOutsideWindow(slot)) {
+                    onCancel(slot)
+                }
+            } else if (slot.read?.isCancelled == true && slot.load.phase != LoadPhase.LOADED) {
+                // The flag alone does not count: a coroutine of an earlier bind may have set it.
+                slot.cancelledOutsideWindow = false
+                val previous = restarts[path]
+                if (previous == null || (!previous.isAttached && slot.isAttached)) {
+                    restarts[path] = slot
+                }
+            }
+        }
+        return restarts.values.toList()
     }
 }
