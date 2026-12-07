@@ -5,16 +5,23 @@
 
 package me.zhanghai.android.files.viewer.image
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import coil.annotation.ExperimentalCoilApi
+import coil.disk.DiskCache
+import coil.imageLoader
 import coil.memory.MemoryCache
 import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
 import me.zhanghai.android.files.coil.PathAttributesKeyer
+import me.zhanghai.android.files.coil.RemoteThumbnailDiskCache
+import java.io.IOException
 
 /**
  * The file list's thumbnail of an image, shown while the viewer loads the full image. Only what
- * is already in Coil's memory cache is used; the file itself is never read for it.
+ * is already in Coil's memory or disk cache is used; the file itself is never read for it.
  */
 internal object ThumbnailPlaceholder {
     /** The key the file list's request stored its thumbnail under. */
@@ -45,6 +52,28 @@ internal object ThumbnailPlaceholder {
             newest = CachedThumbnail(key, bitmap, lastModified)
         }
         return newest
+    }
+
+    /**
+     * The file list's thumbnail of the remote file [path] in Coil's [diskCache], for when it is
+     * not in the memory cache any more, e.g. after full images pushed it out. Reads only the small
+     * stored copy (see [RemoteThumbnailDiskCache]), never the file. Blocks, so call it off the
+     * main thread.
+     */
+    @OptIn(ExperimentalCoilApi::class)
+    fun storedThumbnail(diskCache: DiskCache?, path: Path): CachedThumbnail? {
+        val cache = diskCache ?: return null
+        val key = RemoteThumbnailDiskCache.storedKey(path) ?: return null
+        val lastModified = RemoteThumbnailDiskCache.lastModifiedMillisOf(key) ?: return null
+        val bitmap = try {
+            cache.openSnapshot(key)?.use { BitmapFactory.decodeFile(it.data.toFile().path) }
+        } catch (e: IOException) {
+            // Only a placeholder.
+            null
+        } ?: return null
+        return CachedThumbnail(
+            MemoryCache.Key("$path$KEY_SEPARATOR$lastModified"), bitmap, lastModified
+        )
     }
 
     /**
@@ -89,3 +118,20 @@ internal object ThumbnailPlaceholder {
         return stored
     }
 }
+
+/** The file list's thumbnails in Coil's disk cache, as the viewer reads them. */
+internal interface StoredThumbnails {
+    /** Whether [path] may have a stored thumbnail. Cheap, may be called on the main thread. */
+    fun mayHave(path: Path): Boolean
+
+    /** The stored thumbnail of [path], or null. Blocks. */
+    fun read(context: Context, path: Path): ThumbnailPlaceholder.CachedThumbnail?
+
+    object Default : StoredThumbnails {
+        override fun mayHave(path: Path): Boolean = RemoteThumbnailDiskCache.storedKey(path) != null
+
+        override fun read(context: Context, path: Path): ThumbnailPlaceholder.CachedThumbnail? =
+            ThumbnailPlaceholder.storedThumbnail(context.imageLoader.diskCache, path)
+    }
+}
+

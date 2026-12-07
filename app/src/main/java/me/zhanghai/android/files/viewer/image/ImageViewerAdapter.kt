@@ -35,6 +35,7 @@ internal class ImageViewerAdapter(
     private val readPriority: ViewerReadPriority = ViewerReadPriority.shared,
     internal val swipeWindow: ViewerSwipeWindow = ViewerSwipeWindow.shared,
     private val loadTimeoutMillis: Long = LOAD_TIMEOUT_MILLIS,
+    private val storedThumbnails: StoredThumbnails = StoredThumbnails.Default,
     private val readImageInfo: suspend (Path) -> ImageInfo = {
         // The stream is closed if the page leaves the window meanwhile.
         withContext(Dispatchers.IO) {
@@ -54,7 +55,8 @@ internal class ImageViewerAdapter(
 
     private val pageLoader = ImagePageLoader(
         lifecycleOwner, loads, this, preloadGate, newLargeImageDecoder,
-        largeImageDecodeTimeoutMillis, readPriority, swipeWindow, readImageInfo
+        largeImageDecodeTimeoutMillis, readPriority, swipeWindow, storedThumbnails,
+        readImageInfo
     )
 
     /** Holders that show a page, also one that is not laid out yet. */
