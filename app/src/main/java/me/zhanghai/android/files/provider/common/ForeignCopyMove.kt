@@ -9,7 +9,7 @@ import java8.nio.file.AtomicMoveNotSupportedException
 import java8.nio.file.CopyOption
 import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.LinkOption
-import java8.nio.file.NoSuchFileException
+import java8.nio.file.OpenOption
 import java8.nio.file.Path
 import java8.nio.file.StandardCopyOption
 import java8.nio.file.StandardOpenOption
@@ -17,6 +17,8 @@ import java8.nio.file.attribute.BasicFileAttributeView
 import java8.nio.file.attribute.BasicFileAttributes
 import java8.nio.file.attribute.FileTime
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import me.zhanghai.android.files.util.logFailure
 
 internal object ForeignCopyMove {
@@ -36,9 +38,13 @@ internal object ForeignCopyMove {
                 || sourceAttributes.isSymbolicLink)) {
             throw IOException("Cannot copy special file to foreign provider")
         }
-        if (!copyOptions.replaceExisting && target.exists(LinkOption.NOFOLLOW_LINKS)) {
-            throw FileAlreadyExistsException(source.toString(), target.toString(), null)
-        }
+        // Paths of two providers are never the same file. An existing target only matters without
+        // replaceExisting, otherwise it is deleted below.
+        val targetMustNotExist = !copyOptions.replaceExisting
+        checkExistingTarget(
+            source, target, targetMustNotExist && target.exists(LinkOption.NOFOLLOW_LINKS),
+            sourceAttributes.size(), copyOptions
+        ) { false }
         when {
             sourceAttributes.isRegularFile -> {
                 if (copyOptions.replaceExisting) {
@@ -49,33 +55,7 @@ internal object ForeignCopyMove {
                 } else {
                     emptyArray()
                 }
-                source.newInputStream(*openOptions).use { inputStream ->
-                    val outputStream = target.newOutputStream(
-                        StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
-                    )
-                    var successful = false
-                    try {
-                        inputStream.copyTo(
-                            outputStream, copyOptions.progressIntervalMillis,
-                            copyOptions.progressListener
-                        )
-                        successful = true
-                    } finally {
-                        try {
-                            outputStream.close()
-                        } finally {
-                            if (!successful) {
-                                try {
-                                    target.deleteIfExists()
-                                } catch (e: IOException) {
-                                    e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
-                                } catch (e: UnsupportedOperationException) {
-                                    e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
-                                }
-                            }
-                        }
-                    }
-                }
+                copyStreams(ForeignStreamCopy(source, target, openOptions), copyOptions)
             }
             sourceAttributes.isDirectory -> {
                 if (copyOptions.replaceExisting) {
@@ -133,37 +113,47 @@ internal object ForeignCopyMove {
                 "Cannot move file atomically to foreign provider"
             )
         }
-        val optionsForCopy = if (copyOptions.copyAttributes && copyOptions.noFollowLinks) {
-            options
-        } else {
-            CopyOptions(
-                copyOptions.replaceExisting, true, false, true, copyOptions.progressIntervalMillis,
-                copyOptions.progressListener
-            ).toArray()
-        }
-        copy(source, target, *optionsForCopy)
-        try {
-            source.delete()
-        } catch (e: IOException) {
-            if (e !is NoSuchFileException) {
-                try {
-                    target.delete()
-                } catch (e2: IOException) {
-                    e.addSuppressed(e2)
-                } catch (e2: UnsupportedOperationException) {
-                    e.addSuppressed(e2)
-                }
-            }
-            throw e
-        } catch (e: UnsupportedOperationException) {
+        // A move between providers is never a rename, so the size for a rename is not needed.
+        moveByRenameOrCopy(ForeignMove(source, target), copyOptions, sourceSize = 0)
+    }
+
+    private class ForeignStreamCopy(
+        private val source: Path,
+        private val target: Path,
+        private val openOptions: Array<out OpenOption>
+    ) : StreamCopy {
+        override fun openSource(): InputStream = source.newInputStream(*openOptions)
+
+        override fun openTarget(): OutputStream =
+            target.newOutputStream(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+
+        // Written directly to the target.
+        override fun commit() {}
+
+        override fun discard() {
             try {
-                target.delete()
-            } catch (e2: IOException) {
-                e.addSuppressed(e2)
-            } catch (e2: UnsupportedOperationException) {
-                e.addSuppressed(e2)
+                target.deleteIfExists()
+            } catch (e: IOException) {
+                e.logFailure(FAILURE_LOG_TAG, "Cannot remove the partial copy")
+            } catch (e: UnsupportedOperationException) {
+                e.logFailure(FAILURE_LOG_TAG, "Cannot remove the partial copy")
             }
-            throw e
+        }
+    }
+
+    private class ForeignMove(private val source: Path, private val target: Path) : Move {
+        override fun rename(): Boolean = false
+
+        override fun copy(copyOptions: CopyOptions) {
+            ForeignCopyMove.copy(source, target, *copyOptions.toArray())
+        }
+
+        override fun deleteSource() {
+            source.delete()
+        }
+
+        override fun deleteTarget() {
+            target.delete()
         }
     }
 }

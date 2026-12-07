@@ -6,13 +6,17 @@
 package me.zhanghai.android.files.provider.linux
 
 import android.system.OsConstants
-import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.FileSystemException
 import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.CopyOptions
+import me.zhanghai.android.files.provider.common.Move
+import me.zhanghai.android.files.provider.common.checkExistingTarget
+import me.zhanghai.android.files.provider.common.moveByRenameOrCopy
+import me.zhanghai.android.files.provider.common.tempCopyFileName
 import me.zhanghai.android.files.provider.common.toByteString
 import me.zhanghai.android.files.provider.linux.syscall.Constants
+import me.zhanghai.android.files.provider.linux.syscall.StructStat
 import me.zhanghai.android.files.provider.linux.syscall.StructTimespec
 import me.zhanghai.android.files.provider.linux.syscall.Syscall
 import me.zhanghai.android.files.provider.linux.syscall.SyscallException
@@ -44,16 +48,10 @@ internal object LinuxCopyMove {
             // Ignored.
             null
         }
-        if (targetStat != null) {
-            if (sourceStat.st_dev == targetStat.st_dev && sourceStat.st_ino == targetStat.st_ino) {
-                copyOptions.progressListener?.invoke(sourceStat.st_size)
-                return
-            }
-            if (!copyOptions.replaceExisting) {
-                throw FileAlreadyExistsException(source.toString(), target.toString(), null)
-            }
-            // Symbolic links may not be supported so we cannot simply remove the target here.
+        if (checkExistingTarget(sourceStat, targetStat, source, target, copyOptions)) {
+            return
         }
+        // Symbolic links may not be supported so we cannot simply remove an existing target here.
         if (OsConstants.S_ISREG(sourceStat.st_mode)) {
             // Write beside an existing file and rename over it. Deleting first loses the old
             // file when the copy fails.
@@ -113,17 +111,11 @@ internal object LinuxCopyMove {
                     } catch (e: SyscallException) {
                         throw e.toFileSystemException(target.toString())
                     } finally {
-                        if (!successful && writePath != target) {
+                        if (!successful) {
                             try {
                                 Syscall.remove(writePath)
                             } catch (e: SyscallException) {
-                                e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
-                            }
-                        } else if (!successful) {
-                            try {
-                                Syscall.remove(writePath)
-                            } catch (e: SyscallException) {
-                                e.logFailure(FAILURE_LOG_TAG, "Failure in copy")
+                                e.logFailure(FAILURE_LOG_TAG, "Cannot remove the partial copy")
                             }
                         }
                     }
@@ -250,12 +242,31 @@ internal object LinuxCopyMove {
         }
     }
 
-    private fun tempSibling(target: ByteString): ByteString {
+    /** A temporary file beside [target], named like the temporary files of the other providers. */
+    internal fun tempSibling(target: ByteString): ByteString {
         val slash = target.lastIndexOf('/'.code.toByte())
         val parent = if (slash >= 0) target.substring(0, slash + 1) else ByteString.EMPTY
         val name = if (slash >= 0) target.substring(slash + 1) else target
-        return parent + ".$name.mftmp${System.nanoTime()}".toByteString()
+        return parent + tempCopyFileName(name)
     }
+
+    /**
+     * The same file is identified by device and inode, so a hard link or another path to the
+     * source is not copied onto itself.
+     *
+     * @see checkExistingTarget
+     */
+    @Throws(IOException::class)
+    private fun checkExistingTarget(
+        sourceStat: StructStat,
+        targetStat: StructStat?,
+        source: ByteString,
+        target: ByteString,
+        copyOptions: CopyOptions
+    ): Boolean =
+        checkExistingTarget(source, target, targetStat != null, sourceStat.st_size, copyOptions) {
+            sourceStat.st_dev == targetStat!!.st_dev && sourceStat.st_ino == targetStat.st_ino
+        }
 
     @Throws(IOException::class)
     fun move(source: ByteString, target: ByteString, copyOptions: CopyOptions) {
@@ -273,53 +284,48 @@ internal object LinuxCopyMove {
             // Ignored.
             null
         }
-        if (targetStat != null) {
-            if (sourceStat.st_dev == targetStat.st_dev && sourceStat.st_ino == targetStat.st_ino) {
-                copyOptions.progressListener?.invoke(sourceStat.st_size)
-                return
-            }
-            if (!copyOptions.replaceExisting) {
-                throw FileAlreadyExistsException(source.toString(), target.toString(), null)
-            }
-        }
-        var renameSuccessful = false
-        try {
-            Syscall.rename(source, target)
-            renameSuccessful = true
-        } catch (e: SyscallException) {
-            if (copyOptions.atomicMove) {
-                e.maybeThrowAtomicMoveNotSupportedException(source.toString(), target.toString())
-                e.maybeThrowInvalidFileNameException(target.toString())
-                throw e.toFileSystemException(source.toString(), target.toString())
-            }
-            // Ignored.
-        }
-        if (renameSuccessful) {
-            copyOptions.progressListener?.invoke(sourceStat.st_size)
+        if (checkExistingTarget(sourceStat, targetStat, source, target, copyOptions)) {
             return
         }
-        if (copyOptions.atomicMove) {
-            throw AssertionError()
-        }
-        var copyOptions = copyOptions
-        if (!copyOptions.copyAttributes || !copyOptions.noFollowLinks) {
-            copyOptions = CopyOptions(
-                copyOptions.replaceExisting, true, false, true, copyOptions.progressIntervalMillis,
-                copyOptions.progressListener
-            )
-        }
-        copy(source, target, copyOptions)
-        try {
-            Syscall.remove(source)
-        } catch (e: SyscallException) {
-            if (e.errno != OsConstants.ENOENT) {
-                try {
-                    Syscall.remove(target)
-                } catch (e2: SyscallException) {
-                    e.addSuppressed(e2.toFileSystemException(target.toString()))
+        moveByRenameOrCopy(LinuxMove(source, target, copyOptions), copyOptions, sourceStat.st_size)
+    }
+
+    private class LinuxMove(
+        private val source: ByteString,
+        private val target: ByteString,
+        private val copyOptions: CopyOptions
+    ) : Move {
+        override fun rename(): Boolean =
+            try {
+                Syscall.rename(source, target)
+                true
+            } catch (e: SyscallException) {
+                if (copyOptions.atomicMove) {
+                    e.maybeThrowAtomicMoveNotSupportedException(source.toString(), target.toString())
+                    e.maybeThrowInvalidFileNameException(target.toString())
+                    throw e.toFileSystemException(source.toString(), target.toString())
                 }
+                false
             }
-            throw e.toFileSystemException(source.toString())
+
+        override fun copy(copyOptions: CopyOptions) {
+            LinuxCopyMove.copy(source, target, copyOptions)
+        }
+
+        override fun deleteSource() {
+            try {
+                Syscall.remove(source)
+            } catch (e: SyscallException) {
+                throw e.toFileSystemException(source.toString())
+            }
+        }
+
+        override fun deleteTarget() {
+            try {
+                Syscall.remove(target)
+            } catch (e: SyscallException) {
+                throw e.toFileSystemException(target.toString())
+            }
         }
     }
 }

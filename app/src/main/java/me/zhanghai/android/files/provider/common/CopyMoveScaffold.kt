@@ -118,7 +118,11 @@ private fun copyToTarget(copy: StreamCopy, inputStream: InputStream, copyOptions
     }
 }
 
-/** The provider specific steps of [moveByRenameOrCopy]. Every failure must be an [IOException]. */
+/**
+ * The provider specific steps of [moveByRenameOrCopy]. Every failure must be an [IOException],
+ * except that [deleteSource] and [deleteTarget] may also throw an [UnsupportedOperationException]
+ * for a provider that cannot delete.
+ */
 internal interface Move {
     /**
      * Tries the provider's rename, which is much cheaper than copying.
@@ -165,15 +169,23 @@ internal fun moveByRenameOrCopy(
     )
     try {
         move.deleteSource()
+    } catch (e: NoSuchFileException) {
+        return
     } catch (e: IOException) {
-        if (e is NoSuchFileException) {
-            return
-        }
-        try {
-            move.deleteTarget()
-        } catch (e2: IOException) {
-            e.addSuppressed(e2)
-        }
-        throw e
+        throw rollBackCopy(move, e)
+    } catch (e: UnsupportedOperationException) {
+        throw rollBackCopy(move, e)
     }
+}
+
+/** Deletes the copy of a move whose source could not be deleted, and returns [failure]. */
+private fun <E : Exception> rollBackCopy(move: Move, failure: E): E {
+    try {
+        move.deleteTarget()
+    } catch (e: IOException) {
+        failure.addSuppressed(e)
+    } catch (e: UnsupportedOperationException) {
+        failure.addSuppressed(e)
+    }
+    return failure
 }
