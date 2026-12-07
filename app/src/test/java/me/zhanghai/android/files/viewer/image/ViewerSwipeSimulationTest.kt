@@ -76,7 +76,10 @@ class ViewerSwipeSimulationTest {
 
     @Test(timeout = 120_000)
     fun swipingOverTwelvePagesKeepsTheCurrentPageAndThumbnailsMoving() {
-        val window = ViewerSwipeWindow().apply {
+        // The streams here close at once and the bound below counts holders to the chunk, so
+        // they are closed right where the read is cancelled. That the app closes them on the IO
+        // dispatcher is covered by ViewerSwipeWindowTest.
+        val window = ViewerSwipeWindow(closeExecutor = Runnable::run).apply {
             setPages(pages)
             onPageSelected(0)
         }

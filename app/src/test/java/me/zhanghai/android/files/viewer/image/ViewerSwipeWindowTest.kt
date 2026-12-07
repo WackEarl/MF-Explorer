@@ -7,12 +7,15 @@ package me.zhanghai.android.files.viewer.image
 
 import java8.nio.file.Path
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.lang.reflect.Proxy
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** The selected page and one neighbor on each side may read. Leaving the window closes streams. */
 class ViewerSwipeWindowTest {
@@ -37,9 +40,41 @@ class ViewerSwipeWindowTest {
         }
     }
 
+    /** Review of #125: the page is selected on main, and closing an NFS stream is network I/O. */
+    @Test
+    fun cancellingClosesTheStreamsOffTheCallingThreadOnTheIoDispatcher() {
+        val window = ViewerSwipeWindow().apply {
+            setPages(pages)
+            onPageSelected(5)
+        }
+        val read = window.newRead(pages[4])
+        val release = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        var closeThread: Thread? = null
+        window.cancellable(object : ByteArrayInputStream(ByteArray(16)) {
+            override fun close() {
+                closeThread = Thread.currentThread()
+                // A close that waits for the connection, like NFS under the connection lock.
+                release.await(5, TimeUnit.SECONDS)
+                closed.countDown()
+            }
+        }, read)
+
+        val start = System.nanoTime()
+        window.onPageSelected(7)
+        val selectMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+
+        assertTrue(read.isCancelled)
+        assertTrue("onPageSelected waited for the close: $selectMillis ms", selectMillis < 1_000)
+        release.countDown()
+        assertTrue(closed.await(5, TimeUnit.SECONDS))
+        assertNotSame(Thread.currentThread(), closeThread)
+        assertTrue(closeThread!!.name, closeThread!!.name.startsWith("DefaultDispatcher-worker"))
+    }
+
     @Test
     fun leavingTheWindowClosesTheStreamsOfThatPage() {
-        val window = ViewerSwipeWindow().apply {
+        val window = ViewerSwipeWindow(closeExecutor = Runnable::run).apply {
             setPages(pages)
             onPageSelected(5)
         }
@@ -93,7 +128,7 @@ class ViewerSwipeWindowTest {
     /** A recycled or rebound holder ends its read: streams it still has open are closed. */
     @Test
     fun endingAReadClosesItsOpenStreams() {
-        val window = ViewerSwipeWindow().apply {
+        val window = ViewerSwipeWindow(closeExecutor = Runnable::run).apply {
             setPages(pages)
             onPageSelected(3)
         }
