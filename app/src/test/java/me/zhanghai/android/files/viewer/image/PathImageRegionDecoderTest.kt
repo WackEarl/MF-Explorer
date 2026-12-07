@@ -82,6 +82,28 @@ class PathImageRegionDecoderTest {
         }
     }
 
+    /** #130 B2: a page released twice, e.g. on leaving the viewer, writes one tiles line. */
+    @Test
+    fun recyclingTwiceWritesTheTilesLineOnce() {
+        val lines = mutableListOf<String>()
+        val decoder = PathImageRegionDecoder(path) { ByteArrayInputStream(jpeg) }
+        decoder.timing = ViewerLoadTiming(
+            fileName = { "image.jpg" }, source = { "local" }, preload = false, enabled = true,
+            sink = { lines += it }
+        )
+        decoder.init(context, uri)
+        decoder.decodeRegion(Rect(0, 0, 160, 120), 1)
+        decoder.decodeRegion(Rect(160, 0, 320, 120), 2)
+
+        decoder.recycle()
+        decoder.recycle()
+
+        val tiles = lines.filter { " tiles " in it }
+        assertEquals(lines.toString(), 1, tiles.size)
+        assertTrue(tiles.single(), " regions=2 " in tiles.single())
+        assertTrue(tiles.single(), " sample1=1 " in tiles.single())
+    }
+
     @Test
     fun readsThePathAndClosesItsStream() {
         val opened = mutableListOf<Path>()
