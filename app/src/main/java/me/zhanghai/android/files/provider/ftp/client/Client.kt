@@ -39,42 +39,25 @@ object Client {
     @Volatile
     lateinit var authenticator: Authenticator
 
-    private val clientPool = mutableMapOf<Authority, MutableList<FTPClient>>()
-
-    private val directoryFilesCache = Collections.synchronizedMap(WeakHashMap<Path, FTPFile>())
-
-    @Throws(IOException::class)
-    private fun acquireClient(authority: Authority): FTPClient {
-        while (true) {
-            val client = acquireClientUnchecked(authority) ?: break
-            if (!client.isConnected) {
-                client.disconnect()
-                continue
-            }
-            val isAlive = try {
+    private val clientPool = ClientPool<Authority, FTPClient>(
+        isConnected = { it.isConnected },
+        disconnect = { it.disconnect() },
+        isAlive = { client ->
+            try {
                 client.sendNoOp()
             } catch (e: IOException) {
                 e.logFailure(FAILURE_LOG_TAG, "Failure in acquireClient")
                 false
             }
-            if (!isAlive) {
-                closeClient(client)
-                continue
-            }
-            return client
-        }
-        return createClient(authority)
-    }
+        },
+        close = ::closeClient
+    )
 
-    private fun acquireClientUnchecked(authority: Authority): FTPClient? =
-        synchronized(clientPool) {
-            val pooledClients = clientPool[authority] ?: return null
-            pooledClients.removeLastOrNull().also {
-                if (pooledClients.isEmpty()) {
-                    clientPool -= authority
-                }
-            }
-        }
+    private val directoryFilesCache = Collections.synchronizedMap(WeakHashMap<Path, FTPFile>())
+
+    @Throws(IOException::class)
+    private fun acquireClient(authority: Authority): FTPClient =
+        clientPool.acquire(authority) { createClient(authority) }
 
     @Throws(IOException::class)
     private fun createClient(authority: Authority): FTPClient {
@@ -121,18 +104,7 @@ object Client {
     }
 
     private fun releaseClient(authority: Authority, client: FTPClient) {
-        if (!client.isConnected) {
-            client.disconnect()
-            return
-        }
-        // FIXME: Disconnect clients based on time.
-        if (false) {
-            closeClient(client)
-            return
-        }
-        synchronized(clientPool) {
-            clientPool.getOrPut(authority) { mutableListOf() } += client
-        }
+        clientPool.release(authority, client)
     }
 
     private fun closeClient(client: FTPClient) {

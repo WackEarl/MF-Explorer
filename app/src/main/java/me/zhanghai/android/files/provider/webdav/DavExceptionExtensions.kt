@@ -16,8 +16,10 @@ fun DavException.toFileSystemException(
     other: String? = null
 ): FileSystemException {
     return when (this) {
-        is DavIOException ->
-            return FileSystemException(file, other, message).apply { initCause(cause) }
+        // The I/O error itself is the cause, not its wrapper. Inside apply, a bare "cause"
+        // would be the new exception's own, still empty, cause.
+        is DavIOException -> return FileSystemException(file, other, message)
+            .apply { initCause(this@toFileSystemException.cause) }
         is UnauthorizedException, is ForbiddenException ->
             AccessDeniedException(file, other, message)
         is NotFoundException -> NoSuchFileException(file, other, message)
