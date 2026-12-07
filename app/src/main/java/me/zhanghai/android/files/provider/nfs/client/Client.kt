@@ -200,12 +200,12 @@ internal object Client {
     }
 
     /**
-     * @param replay run [block] once more after a dead session was dropped.
-     * Only for calls that are safe to repeat. A retried mkdir, unlink, rename
-     * or close would apply twice or use a file handle from the destroyed
-     * context.
-     */
-    /**
+     * Runs [block] on the current context of [authority], mounting it first if there is none.
+     * A transport failure drops the context and is retried once, see [CallAttempt].
+     *
+     * @param replay run [block] once more on a new context after a dead session was dropped.
+     * Only for calls that are safe to repeat. A retried mkdir, unlink, rename or close would
+     * apply twice or use a file handle from the destroyed context.
      * @param waiter list, stat and an open outside a thumbnail: a non-pipeline read does not
      * take the mount lock while one of these is waiting for it.
      */
@@ -217,78 +217,36 @@ internal object Client {
     ): R {
         checkThread()
         val start = System.nanoTime()
-        var transportRetry = true
-        var firstFailure: ClientException? = null
-        // Remount plus replayed call, or 0 when this is not a replay.
-        var replayBudget = 0
+        val attempt = CallAttempt(replay)
         while (true) {
-            if (NfsTimeouts.failWithoutNetwork(NfsNetworkMonitor.isNetworkAvailable, authority.host)) {
-                val e = exception(OsConstants.ENETUNREACH, "Network is unreachable")
-                firstFailure?.let { e.addSuppressed(it) }
-                throw e
-            }
+            failIfOffline(authority, attempt)
             val mountStart = System.nanoTime()
-            val mount = try {
-                mount(authority)
-            } catch (e: ClientException) {
-                firstFailure?.let { e.addSuppressed(it) }
-                throw e
-            }
-            val replayTimeout = if (replayBudget > 0) {
-                NfsTimeouts.replayTimeoutMillis(replayBudget, millisSince(mountStart))
-            } else {
-                0
-            }
-            if (waiter) {
-                mount.gate.lockAsWaiter()
-            } else {
-                mount.lock.lock()
-            }
+            val mount = mountOrFail(authority, attempt)
+            val replayTimeout = attempt.replayTimeoutMillis(millisSince(mountStart))
+            lockFor(mount, waiter)
             var timeoutChanged = false
             try {
-                when (mount.phase) {
-                    MountTable.Phase.ACTIVE -> {}
-                    MountTable.Phase.DESTROYED -> continue
-                    MountTable.Phase.STALE, MountTable.Phase.DETACHED -> {
-                        // Open files keep this context; this call and later ones get a new one.
-                        Log.i(TAG, "Replacing stale NFS context (open files: " +
-                            "${mount.files})")
-                        retireLocked(mount)
-                        continue
-                    }
+                if (!isServingLocked(mount)) {
+                    continue
                 }
                 try {
-                    mount.ensureSession()
-                    if (incompleteFiles.hasPending()) {
-                        deletePendingLocked(mount)
-                    }
-                    if (replayTimeout in 1 until NfsTimeouts.RPC_TIMEOUT_MILLIS) {
-                        nfs.setTimeout(mount.context, replayTimeout)
-                        timeoutChanged = true
-                    }
+                    prepareLocked(mount)
+                    timeoutChanged = shortenTimeoutLocked(mount, replayTimeout)
                     return block(mount)
                 } catch (e: ClientException) {
-                    firstFailure?.let { e.addSuppressed(it) }
+                    attempt.withFirstFailure(e)
                     val transport = e.isTransportFailure()
                     if (transport) {
-                        Log.w(
-                            TAG, "NFS transport failure (open files: " +
-                                "${mount.files}): errno ${e.errno}, ${LogRedaction.exceptionText(e)}"
-                        )
+                        logTransportFailure(mount, e)
                         // Not for new calls any more. Open files stay on it until closed.
                         mount.markStale()
                     }
-                    if (transportRetry && transport) {
-                        transportRetry = false
-                        firstFailure = e
-                        retireLocked(mount)
-                        if (replay) {
-                            // A call that already ran into the RPC timeout would wait for a
-                            // remount and a second timeout. Only replay within the budget.
-                            replayBudget = NfsTimeouts.replayBudgetMillis(millisSince(start))
-                            if (replayBudget > 0) {
-                                continue
-                            }
+                    when (attempt.onFailure(e, transport, millisSince(start))) {
+                        CallAttempt.Next.FAIL -> {}
+                        CallAttempt.Next.RETIRE_AND_FAIL -> retireLocked(mount)
+                        CallAttempt.Next.RETIRE_AND_REPLAY -> {
+                            retireLocked(mount)
+                            continue
                         }
                     }
                     throw e.withCredentials(authority)
@@ -301,6 +259,70 @@ internal object Client {
                 reap(mount)
             }
         }
+    }
+
+    /** Fails at once while there is no network, instead of waiting for a timeout. */
+    private fun failIfOffline(authority: Authority, attempt: CallAttempt) {
+        if (NfsTimeouts.failWithoutNetwork(NfsNetworkMonitor.isNetworkAvailable, authority.host)) {
+            throw attempt.withFirstFailure(
+                exception(OsConstants.ENETUNREACH, "Network is unreachable")
+            )
+        }
+    }
+
+    private fun mountOrFail(authority: Authority, attempt: CallAttempt): Mount =
+        try {
+            mount(authority)
+        } catch (e: ClientException) {
+            throw attempt.withFirstFailure(e)
+        }
+
+    private fun lockFor(mount: Mount, waiter: Boolean) {
+        if (waiter) {
+            mount.gate.lockAsWaiter()
+        } else {
+            mount.lock.lock()
+        }
+    }
+
+    /**
+     * Whether [mount], with its lock held, serves a new call. If not, it was destroyed or has
+     * just been taken out of service, and the caller mounts again. Open files keep a stale
+     * context; this call and later ones get a new one.
+     */
+    private fun isServingLocked(mount: Mount): Boolean =
+        when (mount.phase) {
+            MountTable.Phase.ACTIVE -> true
+            MountTable.Phase.DESTROYED -> false
+            MountTable.Phase.STALE, MountTable.Phase.DETACHED -> {
+                Log.i(TAG, "Replacing stale NFS context (open files: ${mount.files})")
+                retireLocked(mount)
+                false
+            }
+        }
+
+    /** Checks the session, and runs the deletes that wait for this server. */
+    private fun prepareLocked(mount: Mount) {
+        mount.ensureSession()
+        if (incompleteFiles.hasPending()) {
+            deletePendingLocked(mount)
+        }
+    }
+
+    /** Gives a replayed call its share of the budget. Returns whether the timeout was changed. */
+    private fun shortenTimeoutLocked(mount: Mount, replayTimeoutMillis: Int): Boolean {
+        if (replayTimeoutMillis !in 1 until NfsTimeouts.RPC_TIMEOUT_MILLIS) {
+            return false
+        }
+        nfs.setTimeout(mount.context, replayTimeoutMillis)
+        return true
+    }
+
+    private fun logTransportFailure(mount: Mount, e: ClientException) {
+        Log.w(
+            TAG, "NFS transport failure (open files: " +
+                "${mount.files}): errno ${e.errno}, ${LogRedaction.exceptionText(e)}"
+        )
     }
 
     /**
@@ -444,17 +466,24 @@ internal object Client {
                 return block(mount)
             } catch (e: ClientException) {
                 if (e.isTransportFailure()) {
-                    // No new calls on it; and if the session is dead, nothing at all.
-                    mount.markStale()
-                    if (isSessionDeadLocked(mount)) {
-                        retireLocked(mount)
-                    }
+                    dropAfterTransportFailureLocked(mount)
                 }
                 throw e
             }
         } finally {
             mount.lock.unlock()
             reap(mount)
+        }
+    }
+
+    /**
+     * An open file's call failed in transport. No new calls on its context; and if the session
+     * is dead, nothing at all. [Mount.lock] must be held.
+     */
+    private fun dropAfterTransportFailureLocked(mount: Mount) {
+        mount.markStale()
+        if (isSessionDeadLocked(mount)) {
+            retireLocked(mount)
         }
     }
 
