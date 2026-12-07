@@ -151,4 +151,20 @@ class ViewerReadPriorityTest {
         val next = priority.acquireBlocking(selected)
         priority.release(next)
     }
+
+    @Test
+    fun tellsWhetherAReadOfAPathHoldsOrWaitsForTheTurn() = runBlocking {
+        val priority = ViewerReadPriority()
+        assertFalse(priority.isHoldingOrWaiting(selected))
+        val held = priority.acquire(selected)
+        val waiting = launch { priority.release(priority.acquire(other)) }
+        yield()
+        assertTrue(priority.isHoldingOrWaiting(selected))
+        assertTrue(priority.isHoldingOrWaiting(other))
+        assertFalse(priority.isHoldingOrWaiting(stale))
+        priority.release(held)
+        waiting.join()
+        assertFalse(priority.isHoldingOrWaiting(selected))
+        assertFalse(priority.isHoldingOrWaiting(other))
+    }
 }

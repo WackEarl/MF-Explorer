@@ -86,6 +86,13 @@ internal interface LoadSlot {
     var cancelledOutsideWindow: Boolean
 
     val isAttached: Boolean
+
+    /**
+     * The load has read all bytes of its file, e.g. a large image that only decodes now.
+     * Stopping it would throw that read away and read the whole file again.
+     */
+    val hasReadWholeFile: Boolean
+        get() = false
 }
 
 /**
@@ -97,7 +104,8 @@ internal interface LoadSlot {
 internal class PageLoadController(
     private val isInWindow: (Path) -> Boolean,
     private val isSelected: (Path) -> Boolean,
-    private val isRemote: (Path) -> Boolean = { it.isRemotePathSafe }
+    private val isRemote: (Path) -> Boolean = { it.isRemotePathSafe },
+    private val usesReadTurn: (Path) -> Boolean = { true }
 ) {
     /** Pages whose last load failed, e.g. a neighbor preloaded while the share was offline. */
     private val failedPaths = mutableSetOf<Path>()
@@ -253,6 +261,10 @@ internal class PageLoadController(
      * but that is still in the window, may be in the middle of reading a large file, and the page
      * the user looks at now would wait for all of it. Only loads of remote files that have
      * started and are still running stop, and only while the selected page is not shown yet.
+     *
+     * A load that neither holds nor waits for a read turn ([usesReadTurn]) keeps no read waiting,
+     * e.g. one that has read its file and decodes it now. It goes on, and so does a load that has
+     * read all of its file: stopping either would only throw away bytes read already.
      */
     fun <S : LoadSlot> loadsToYield(slots: Collection<S>, selectedPath: Path): List<S> {
         val selectedDone = slots.any {
@@ -267,7 +279,8 @@ internal class PageLoadController(
             path != null && path != selectedPath && isRemote(path) && isInWindow(path) &&
                 slot.load.loadStarted &&
                 (slot.load.phase == LoadPhase.LOADING || slot.load.phase == LoadPhase.PREVIEW) &&
-                slot.read?.isCancelled == false && !slot.cancelledOutsideWindow
+                slot.read?.isCancelled == false && !slot.cancelledOutsideWindow &&
+                !slot.hasReadWholeFile && usesReadTurn(path)
         }
     }
 

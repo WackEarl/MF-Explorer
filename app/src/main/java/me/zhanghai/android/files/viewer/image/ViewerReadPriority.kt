@@ -76,6 +76,13 @@ internal class ViewerReadPriority {
     internal val waitingCount: Int
         get() = synchronized(lock) { waiting.size }
 
+    /**
+     * Whether a read of [path] holds the turn or waits for it. A load that does neither, e.g. one
+     * that decodes bytes it has read already, keeps no other read waiting.
+     */
+    fun isHoldingOrWaiting(path: Path): Boolean =
+        synchronized(lock) { holderPath == path || waiting.any { it.path == path } }
+
     /** Waits for a hold on the turn of [path]. Throws if the caller is cancelled while it waits. */
     @OptIn(InternalCoroutinesApi::class)
     suspend fun acquire(path: Path, onQueued: ((Int) -> Unit)? = null): Turn {
