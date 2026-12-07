@@ -17,9 +17,11 @@ import java.io.OutputStream
  */
 
 /**
- * Applies the rules for an already existing target: the same path is a no-op that only reports
+ * Applies the rules for an already existing target: the same file is a no-op that only reports
  * progress, and any other existing target needs [CopyOptions.replaceExisting].
  *
+ * @param sameFile whether [source] and [target] are the same file, which is only asked about when
+ * the target exists; providers that can identify files better than by path override it
  * @return whether [source] and [target] are the same existing file, so that nothing is left to do
  * @throws FileAlreadyExistsException if the target exists and must not be replaced
  */
@@ -29,12 +31,13 @@ internal fun <P : Any> checkExistingTarget(
     target: P,
     targetExists: Boolean,
     sourceSize: Long,
-    copyOptions: CopyOptions
+    copyOptions: CopyOptions,
+    sameFile: () -> Boolean = { source == target }
 ): Boolean {
     if (!targetExists) {
         return false
     }
-    if (source == target) {
+    if (sameFile()) {
         copyOptions.progressListener?.invoke(sourceSize)
         return true
     }
@@ -137,9 +140,8 @@ internal interface Move {
 /**
  * Moves by [Move.rename], or else by copying and then deleting the source.
  *
- * If the source cannot be deleted the copy is rolled back, unless the source is simply gone already
- * (then the copy is kept). That failure is then still thrown, except when [sourceGoneIsSuccess] is
- * set.
+ * If the source cannot be deleted the copy is rolled back and the failure is thrown. A source that
+ * is already gone after the copy counts as moved, and the copy is kept.
  *
  * @param fallbackReplaceExisting whether the fallback copy may replace the target
  */
@@ -148,8 +150,7 @@ internal fun moveByRenameOrCopy(
     move: Move,
     copyOptions: CopyOptions,
     sourceSize: Long,
-    fallbackReplaceExisting: Boolean = copyOptions.replaceExisting,
-    sourceGoneIsSuccess: Boolean = false
+    fallbackReplaceExisting: Boolean = copyOptions.replaceExisting
 ) {
     if (move.rename()) {
         copyOptions.progressListener?.invoke(sourceSize)
@@ -166,15 +167,12 @@ internal fun moveByRenameOrCopy(
         move.deleteSource()
     } catch (e: IOException) {
         if (e is NoSuchFileException) {
-            if (sourceGoneIsSuccess) {
-                return
-            }
-        } else {
-            try {
-                move.deleteTarget()
-            } catch (e2: IOException) {
-                e.addSuppressed(e2)
-            }
+            return
+        }
+        try {
+            move.deleteTarget()
+        } catch (e2: IOException) {
+            e.addSuppressed(e2)
         }
         throw e
     }

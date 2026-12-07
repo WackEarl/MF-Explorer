@@ -323,8 +323,7 @@ internal object NfsCopyMove {
                     }
                 }
             },
-            copyOptions, sourceAttributes.size, fallbackReplaceExisting = true,
-            sourceGoneIsSuccess = true
+            copyOptions, sourceAttributes.size, fallbackReplaceExisting = true
         )
     }
 

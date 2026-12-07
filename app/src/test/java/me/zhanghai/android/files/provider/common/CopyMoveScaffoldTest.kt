@@ -72,6 +72,24 @@ class CopyMoveScaffoldTest {
     }
 
     @Test
+    fun sameFileOverridesThePathComparison() {
+        val progress = mutableListOf<Long>()
+        val options = options(progress = { progress += it })
+        assertTrue(checkExistingTarget("a", "b", true, 10, options) { true })
+        assertEquals(listOf(10L), progress)
+        assertFalse(
+            checkExistingTarget("a", "a", true, 10, options(replaceExisting = true)) { false }
+        )
+    }
+
+    @Test
+    fun sameFileIsNotAskedWhenTheTargetIsMissing() {
+        assertFalse(
+            checkExistingTarget("a", "a", false, 10, options()) { fail("asked"); true }
+        )
+    }
+
+    @Test
     fun existingTargetWithReplaceContinues() {
         assertFalse(checkExistingTarget("a", "b", true, 10, options(replaceExisting = true)))
     }
@@ -456,24 +474,11 @@ class CopyMoveScaffoldTest {
     }
 
     @Test
-    fun vanishedSourceKeepsTheCopyAndStillThrowsByDefault() {
-        val failure = NoSuchFileException("source")
-        val move = FakeMove(renameResult = false, deleteSourceFailure = failure)
-        try {
-            moveByRenameOrCopy(move, options(), 1)
-            fail("Expected NoSuchFileException")
-        } catch (e: NoSuchFileException) {
-            assertSame(failure, e)
-        }
-        assertEquals(listOf("rename", "copy", "deleteSource"), move.events)
-    }
-
-    @Test
-    fun vanishedSourceCanCountAsMoved() {
+    fun vanishedSourceCountsAsMovedAndKeepsTheCopy() {
         val move = FakeMove(
             renameResult = false, deleteSourceFailure = NoSuchFileException("source")
         )
-        moveByRenameOrCopy(move, options(), 1, sourceGoneIsSuccess = true)
+        moveByRenameOrCopy(move, options(), 1)
         assertEquals(listOf("rename", "copy", "deleteSource"), move.events)
     }
 }
