@@ -6,6 +6,8 @@
 package me.zhanghai.android.files.util
 
 import android.util.Log
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import me.zhanghai.android.files.provider.nfs.client.ClientException
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -15,6 +17,16 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.channels.ClosedByInterruptException
 import java.util.concurrent.CancellationException
+
+/**
+ * Rethrows a [CancellationException] and, if the current coroutine is already cancelled,
+ * any other throwable as cancellation. Call this from a broad catch before treating the
+ * failure as a load error.
+ */
+suspend fun Throwable.rethrowIfCancelled() {
+    if (this is CancellationException) throw this
+    currentCoroutineContext().ensureActive()
+}
 
 enum class FailureKind {
     /** A load that was cancelled, e.g. because its item scrolled away. Not logged. */
