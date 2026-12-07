@@ -198,9 +198,7 @@ internal class ImagePageLoader(
         if (!path.isRemotePathSafe) {
             return readImageInfo(path)
         }
-        val waitStart = System.nanoTime()
-        val turn = readPriority.acquire(path)
-        timing.addTurnWait(System.nanoTime() - waitStart)
+        val turn = readPriority.acquire(path, timing)
         return try {
             readImageInfo(path)
         } finally {

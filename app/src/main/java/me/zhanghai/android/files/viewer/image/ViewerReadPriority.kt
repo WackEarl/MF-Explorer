@@ -101,6 +101,19 @@ internal class ViewerReadPriority {
     }
 
     /**
+     * [acquire], adding the time waited to [timing]. The wait is counted also when it ends by
+     * cancellation, so the timing line of a load cancelled in the queue shows that it queued.
+     */
+    suspend fun acquire(path: Path, timing: ViewerLoadTiming?): Turn {
+        val waitStart = System.nanoTime()
+        try {
+            return acquire(path)
+        } finally {
+            timing?.addTurnWait(System.nanoTime() - waitStart)
+        }
+    }
+
+    /**
      * Waits for a hold on the turn of [path] on a thread that is not a coroutine, e.g. the decoder
      * thread of the large image view. The wait is not interrupted.
      */
@@ -212,9 +225,7 @@ internal class ViewerReadPriority {
         timing: ViewerLoadTiming? = null,
         open: () -> InputStream
     ): InputStream {
-        val waitStart = System.nanoTime()
-        val turn = acquire(path)
-        timing?.addTurnWait(System.nanoTime() - waitStart)
+        val turn = acquire(path, timing)
         return openHoldingTurn(turn, timing, open)
     }
 
@@ -226,8 +237,11 @@ internal class ViewerReadPriority {
         open: () -> InputStream
     ): InputStream {
         val waitStart = System.nanoTime()
-        val turn = acquireBlocking(path, isCurrent)
-        timing?.addTurnWait(System.nanoTime() - waitStart)
+        val turn = try {
+            acquireBlocking(path, isCurrent)
+        } finally {
+            timing?.addTurnWait(System.nanoTime() - waitStart)
+        }
         return openAndHoldTurn(turn, timing, open)
     }
 
