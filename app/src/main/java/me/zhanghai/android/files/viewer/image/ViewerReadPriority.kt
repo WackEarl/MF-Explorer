@@ -35,7 +35,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * turn ends, a waiting read of the selected image gets it next, otherwise the oldest waiting read.
  * A read that is cancelled while it waits for its turn never opens the file.
  */
-internal class ViewerReadPriority {
+internal class ViewerReadPriority(
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
+) {
     private val lock = Any()
     private var holderPath: Path? = null
     private var holds = 0
@@ -43,6 +45,9 @@ internal class ViewerReadPriority {
 
     @Volatile
     private var currentPath: Path? = null
+
+    @Volatile
+    private var selectedAtMillis = 0L
 
     private class Waiter(val path: Path) {
         /** Resumes the waiting coroutine, or counts down the latch of a blocking thread. */
@@ -67,8 +72,18 @@ internal class ViewerReadPriority {
 
     /** Called on the main thread when the selected page changes. */
     fun onPageSelected(path: Path?) {
+        // Called again for the same page, e.g. after a restore: it was not selected anew.
+        if (path != currentPath) {
+            selectedAtMillis = clock()
+        }
         currentPath = path
     }
+
+    /**
+     * When [path] was selected, in milliseconds of the viewer's load timing clock, or null if it
+     * is not the selected page.
+     */
+    fun selectedAt(path: Path): Long? = selectedAtMillis.takeIf { currentPath == path }
 
     /** Whether [path] is the selected page. */
     fun isCurrent(path: Path): Boolean = currentPath == path

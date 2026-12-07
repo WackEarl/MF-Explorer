@@ -44,7 +44,9 @@ internal class ViewerLoadTiming(
     private val sink: (String) -> Unit = DebugLog::write,
     private val loadId: Int? = null,
     private val holderId: Int? = null,
-    private val position: Int? = null
+    private val position: Int? = null,
+    /** When the page of this load was selected, on [clock], or null while it is not selected. */
+    private val selectedAt: () -> Long? = { null }
 ) {
     // Read only when a line is written, and only if the path can tell: nothing of the path is
     // touched while the debug log is off.
@@ -54,7 +56,8 @@ internal class ViewerLoadTiming(
         loadId: Int? = null,
         holderId: Int? = null,
         position: Int? = null,
-        isCurrent: () -> Boolean = { !preload }
+        isCurrent: () -> Boolean = { !preload },
+        selectedAt: () -> Long? = { null }
     ) : this(
         { runCatching { path.fileName?.toString() }.getOrNull() },
         { runCatching { sourceType(path) }.getOrDefault("unknown") },
@@ -62,7 +65,8 @@ internal class ViewerLoadTiming(
         isCurrent = isCurrent,
         loadId = loadId,
         holderId = holderId,
-        position = position
+        position = position,
+        selectedAt = selectedAt
     )
 
     enum class Result { OK, ERROR, TIMEOUT, CANCELLED }
@@ -77,7 +81,9 @@ internal class ViewerLoadTiming(
         /** The page left the window of pages around the selected one. */
         WINDOW,
         /** The holder was bound again, e.g. to another page. */
-        REBIND
+        REBIND,
+        /** RecyclerView recycled the holder. */
+        RECYCLE
     }
 
     @Volatile
@@ -255,6 +261,11 @@ internal class ViewerLoadTiming(
                 append(" view=").append(if (it.shouldUseLargeImageView) "large" else "normal")
             }
             append(" totalMs=").append(total)
+            // How long the user has looked at this page, the wait they see: from its selection,
+            // also when the load began before as a neighbor or after as a new bind.
+            if (isCurrent()) {
+                selectedAt()?.let { append(" sinceSelectMs=").append((now - it).coerceAtLeast(0)) }
+            }
             if (gated > 0) {
                 append(" gatedMs=").append(gated)
             }

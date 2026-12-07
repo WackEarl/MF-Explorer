@@ -237,4 +237,66 @@ class ViewerDiagnosticsTest {
         assertTrue(line, " ext=jpg from=disk ms=35" in line)
         assertNoPrivateParts(line)
     }
+
+    @Test
+    fun aLoadOfARecycledHolderSaysItWasRecycled() {
+        val activity = org.robolectric.Robolectric
+            .buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
+        val adapter = ImageViewerAdapter(activity, {}, NeighborPreloadGate(null)) {
+            throw AssertionError("not loaded")
+        }
+        val holder = adapter.onCreateViewHolder(android.widget.FrameLayout(activity), 0)
+        holder.timing = timing().also { it.markStarted() }
+
+        adapter.onViewRecycled(holder)
+
+        val line = lines.single()
+        assertTrue(line, " result=cancelled " in line)
+        assertTrue(line, " cancel=recycle " in line)
+    }
+
+    @Test
+    fun theSelectedPageWritesHowLongItHasBeenSelected() {
+        val priority = ViewerReadPriority(clock = { now })
+        val page = path("1.jpg")
+        val other = path("2.jpg")
+        now = 100
+        priority.onPageSelected(other)
+        // Loaded as a neighbor from 150 on, selected at 400.
+        now = 150
+        val timing = ViewerLoadTiming(
+            fileName = { "Holiday on NAS.jpg" }, source = { "nfs" }, preload = true,
+            isCurrent = { priority.isCurrent(page) }, enabled = true, clock = { now },
+            wallClock = { 0L }, sink = { lines += it },
+            selectedAt = { priority.selectedAt(page) }
+        )
+        now = 400
+        priority.onPageSelected(page)
+        // Selecting the same page again, e.g. after a restore, does not start the time anew.
+        now = 600
+        priority.onPageSelected(page)
+        now = 1_150
+        timing.finish(ViewerLoadTiming.Result.OK)
+
+        val line = lines.single()
+        assertTrue(line, " page=current " in line)
+        assertTrue(line, " sinceSelectMs=750 " in line)
+        assertNoPrivateParts(line)
+    }
+
+    @Test
+    fun aNeighborWritesNoTimeSinceSelection() {
+        val priority = ViewerReadPriority(clock = { now })
+        priority.onPageSelected(path("2.jpg"))
+        val page = path("1.jpg")
+        val timing = ViewerLoadTiming(
+            fileName = { "a.jpg" }, source = { "nfs" }, preload = true,
+            isCurrent = { priority.isCurrent(page) }, enabled = true, clock = { now },
+            wallClock = { 0L }, sink = { lines += it },
+            selectedAt = { priority.selectedAt(page) }
+        )
+        timing.finish(ViewerLoadTiming.Result.OK)
+
+        assertFalse(lines.single(), "sinceSelectMs" in lines.single())
+    }
 }
