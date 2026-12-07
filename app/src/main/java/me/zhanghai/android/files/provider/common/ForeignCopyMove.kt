@@ -38,24 +38,26 @@ internal object ForeignCopyMove {
                 || sourceAttributes.isSymbolicLink)) {
             throw IOException("Cannot copy special file to foreign provider")
         }
-        // Paths of two providers are never the same file. An existing target only matters without
-        // replaceExisting, otherwise it is deleted below.
-        val targetMustNotExist = !copyOptions.replaceExisting
+        // Paths of two providers are never the same file.
+        val targetExists = target.exists(LinkOption.NOFOLLOW_LINKS)
         checkExistingTarget(
-            source, target, targetMustNotExist && target.exists(LinkOption.NOFOLLOW_LINKS),
-            sourceAttributes.size(), copyOptions
+            source, target, targetExists, sourceAttributes.size(), copyOptions
         ) { false }
         when {
             sourceAttributes.isRegularFile -> {
-                if (copyOptions.replaceExisting) {
-                    target.deleteIfExists()
-                }
+                // Write beside an existing file and rename over it once everything is written,
+                // as #136 does for the remote providers. Deleting first loses the old file when
+                // the copy fails.
+                val writePath = if (targetExists) target.tempCopy() else target
                 val openOptions = if (copyOptions.noFollowLinks) {
                     arrayOf(LinkOption.NOFOLLOW_LINKS)
                 } else {
                     emptyArray()
                 }
-                copyStreams(ForeignStreamCopy(source, target, openOptions), copyOptions)
+                copyStreams(
+                    ForeignStreamCopy(source, writePath, target, openOptions),
+                    copyOptions
+                )
             }
             sourceAttributes.isDirectory -> {
                 if (copyOptions.replaceExisting) {
@@ -119,20 +121,60 @@ internal object ForeignCopyMove {
 
     private class ForeignStreamCopy(
         private val source: Path,
+        private val writePath: Path,
         private val target: Path,
         private val openOptions: Array<out OpenOption>
     ) : StreamCopy {
+        private val viaTempFile = writePath != target
+
         override fun openSource(): InputStream = source.newInputStream(*openOptions)
 
         override fun openTarget(): OutputStream =
-            target.newOutputStream(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+            writePath.newOutputStream(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
 
-        // Written directly to the target.
-        override fun commit() {}
+        override fun commit() {
+            if (!viaTempFile) {
+                return
+            }
+            try {
+                // Replaces an existing target in one step on most providers.
+                writePath.moveTo(target, StandardCopyOption.REPLACE_EXISTING)
+                return
+            } catch (e: FileAlreadyExistsException) {
+                // The provider's own move does not replace an existing target.
+            }
+            // Back the old target up next to it, put the copy in its place, and restore the backup
+            // if that fails, so the original target is never lost.
+            val backup = target.tempCopy()
+            target.moveTo(backup)
+            try {
+                writePath.moveTo(target)
+            } catch (e: IOException) {
+                restoreBackup(backup, e)
+                throw e
+            }
+            try {
+                backup.deleteIfExists()
+            } catch (e: IOException) {
+                e.logFailure(FAILURE_LOG_TAG, "Cannot remove the backup of the old target")
+            } catch (e: UnsupportedOperationException) {
+                e.logFailure(FAILURE_LOG_TAG, "Cannot remove the backup of the old target")
+            }
+        }
+
+        private fun restoreBackup(backup: Path, failure: Exception) {
+            try {
+                backup.moveTo(target)
+            } catch (e: IOException) {
+                failure.addSuppressed(e)
+            } catch (e: UnsupportedOperationException) {
+                failure.addSuppressed(e)
+            }
+        }
 
         override fun discard() {
             try {
-                target.deleteIfExists()
+                writePath.deleteIfExists()
             } catch (e: IOException) {
                 e.logFailure(FAILURE_LOG_TAG, "Cannot remove the partial copy")
             } catch (e: UnsupportedOperationException) {
@@ -159,3 +201,14 @@ internal object ForeignCopyMove {
 }
 
 private const val FAILURE_LOG_TAG = "ForeignCopyMove"
+
+/**
+ * A hidden temporary file next to this path, named like the temporary files of the copy/move
+ * scaffold ([tempCopyFileName]).
+ */
+private fun Path.tempCopy(): Path {
+    val path = this as? ByteStringListPath<*> ?: throw IOException(
+        "Cannot create a temporary copy next to a path of this type"
+    )
+    return path.resolveSibling(tempCopyFileName(path.fileNameByteString))
+}
