@@ -7,6 +7,9 @@ package me.zhanghai.android.files.util
 
 import android.system.OsConstants
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.provider.nfs.client.ClientException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -68,6 +71,34 @@ class FailureLogTest {
         assertEquals(2, logs.size)
         assertEquals(e, logs[0].throwable)
         assertNotNull(logs[1].throwable)
+    }
+
+
+    @Test
+    fun rethrowIfCancelledRethrowsCancellation() = runBlocking {
+        val e = CancellationException("scrolled away")
+        val thrown = runCatching { e.rethrowIfCancelled() }.exceptionOrNull()
+        assertEquals(e, thrown)
+    }
+
+    @Test
+    fun rethrowIfCancelledPropagatesCallerCancellation() = runBlocking {
+        val job = Job()
+        var helperThrew: Throwable? = null
+        runCatching {
+            withContext(job) {
+                job.cancel()
+                helperThrew = runCatching {
+                    IOException("read failed").rethrowIfCancelled()
+                }.exceptionOrNull()
+            }
+        }
+        assertTrue(helperThrew is CancellationException)
+    }
+
+    @Test
+    fun rethrowIfCancelledLetsOrdinaryFailuresThrough() = runBlocking {
+        IOException("bad apk").rethrowIfCancelled()
     }
 
     companion object {
