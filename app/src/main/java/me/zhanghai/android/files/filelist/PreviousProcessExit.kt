@@ -10,6 +10,7 @@ import android.app.ApplicationExitInfo
 import android.os.Build
 import androidx.annotation.RequiresApi
 import me.zhanghai.android.files.app.application
+import me.zhanghai.android.files.debuglog.DebugLog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -17,11 +18,12 @@ import java.util.Locale
 /**
  * Logs why the previous process of the app ended, e.g. low memory or a crash, once at startup
  * under the OpenTabs tag. Only the reason and the time: the system's description can name
- * processes and is left out. Needs Android 11; older versions log nothing.
+ * processes and is left out. Needs Android 11; older versions log nothing. Part of the debug log:
+ * with the debug log setting off, nothing is asked and nothing is logged.
  */
 internal object PreviousProcessExit {
-    fun logAtStartup() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+    fun logAtStartup(enabled: Boolean = DebugLog.isEnabled) {
+        if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             return
         }
         try {

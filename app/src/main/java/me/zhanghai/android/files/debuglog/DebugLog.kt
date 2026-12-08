@@ -34,13 +34,19 @@ internal object DebugLog {
     @Volatile
     private var logFile: RotatingLogFile? = null
 
-    val isEnabled: Boolean
-        get() = try {
+    /** Where [isEnabled] reads the setting from; replaced in tests. */
+    @Volatile
+    internal var enabledSource: () -> Boolean = {
+        try {
             Settings.DEBUG_LOG.valueCompat
         } catch (t: Throwable) {
             // E.g. in unit tests without the application.
             false
         }
+    }
+
+    val isEnabled: Boolean
+        get() = enabledSource()
 
     fun logFile(): RotatingLogFile = logFile ?: synchronized(this) {
         logFile ?: RotatingLogFile(File(File(application.filesDir, DIRECTORY), FILE_NAME))
@@ -49,15 +55,6 @@ internal object DebugLog {
 
     /** Writes [line] if the debug log is on. Returns at once; writing happens on its own thread. */
     fun write(line: String) = write(line, isEnabled, ::logFile)
-
-    /**
-     * Writes [line] to the log file whether or not the debug log setting is on, so a few
-     * diagnostic lines, e.g. about the open tabs, are in the exported log on a device without
-     * adb. Logcat gets the line from the caller under its own tag.
-     */
-    fun writeAlways(line: String) {
-        writer.execute { writeNow(line, ::logFile) }
-    }
 
     internal fun write(line: String, enabled: Boolean, logFile: () -> RotatingLogFile) {
         if (!enabled) {
