@@ -107,6 +107,7 @@ internal class ViewerLoadTiming(
     private val decodeWaitNanos = AtomicLong()
     private val readNanos = AtomicLong()
     private val bytesRead = AtomicLong()
+    private val cachedBytes = AtomicLong()
     private val finished = AtomicBoolean()
     private val timedOut = AtomicBoolean()
 
@@ -216,6 +217,11 @@ internal class ViewerLoadTiming(
         decodeWaitNanos.addAndGet(nanos)
     }
 
+    /** Bytes of the image taken from the disk cache of large files instead of the share. */
+    fun addCachedBytes(bytes: Long) {
+        cachedBytes.addAndGet(bytes)
+    }
+
     fun addRead(nanos: Long, bytes: Int) {
         readNanos.addAndGet(nanos)
         if (bytes > 0) {
@@ -304,6 +310,10 @@ internal class ViewerLoadTiming(
             }
             append(" readMs=").append(read)
             append(" bytes=").append(bytesRead.get())
+            val diskBytes = cachedBytes.get()
+            if (diskBytes > 0) {
+                append(" diskBytes=").append(diskBytes)
+            }
             append(" decodeMs=").append(decode)
             val decodeWait = decodeWaitNanos.get() / 1_000_000
             if (decodeWait > 0) {

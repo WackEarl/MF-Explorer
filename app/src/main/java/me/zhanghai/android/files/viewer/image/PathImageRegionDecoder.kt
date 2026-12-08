@@ -17,7 +17,6 @@ import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.davemorrissey.labs.subscaleview.decoder.ImageRegionDecoder
 import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
-import me.zhanghai.android.files.provider.common.newInputStream
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -55,13 +54,24 @@ internal class PathImageRegionDecoder(
     @Volatile
     var isCurrent: () -> Boolean = { true }
 
-    private val openStream: (Path) -> InputStream = open ?: { path ->
-        // A remote file is read in a turn of the viewer, the selected image first.
-        if (path.isRemotePathSafe) {
-            ViewerReadPriority.shared.openBlocking(path, timing, isCurrent) { path.newInputStream() }
+    /**
+     * Opens the file at an offset, which is not 0 for a read that continues a cancelled one. A
+     * remote file is read in a turn of the viewer, the selected image first.
+     */
+    private val openStream: (Path, Long) -> InputStream = { path, offset ->
+        if (open != null) {
+            open.invoke(path).also { it.skipFully(offset) }
         } else {
-            path.newInputStream()
-        }.let { ViewerSwipeWindow.shared.cancellable(it, ViewerSwipeWindow.shared.readFor(path)) }
+            if (path.isRemotePathSafe) {
+                ViewerReadPriority.shared.openBlocking(path, timing, isCurrent) {
+                    path.newInputStreamAt(offset)
+                }
+            } else {
+                path.newInputStreamAt(offset)
+            }.let {
+                ViewerSwipeWindow.shared.cancellable(it, ViewerSwipeWindow.shared.readFor(path))
+            }
+        }
     }
 
     /** Timing of the viewer load, if the debug log is on when the page starts loading. */
@@ -76,6 +86,9 @@ internal class PathImageRegionDecoder(
     var attributes: BasicFileAttributes? = null
 
     internal var bytesCache = ViewerFileBytesCache.shared
+
+    /** Keeps the bytes of a file too large for [bytesCache] on disk, also of a cancelled read. */
+    internal var largeFiles: ViewerLargeFileCache? = ViewerLargeFileCache.shared
 
     /** One image decodes at a time, the selected one first. Null decodes without a turn. */
     internal var decodePriority: ViewerReadPriority? = ViewerReadPriority.decodes
@@ -112,7 +125,9 @@ internal class PathImageRegionDecoder(
         // decode of these bytes without reading the file again, which on a remote share would
         // be a network read inside decodeRegion().
         val bytes = bytesCache.getOrRead(path, attributes) {
-            openStream(path).use { it.readBytes() }
+            readViewerFile(path, attributes, largeFiles, timing) { offset ->
+                openStream(path, offset)
+            }
         }
         checkCurrent()
         lock.write { fileBytes = bytes }
@@ -213,7 +228,7 @@ internal class PathImageRegionDecoder(
             decoder?.recycle()
             decoder = null
         }
-        val bytes = lock.read { fileBytes } ?: openStream(path).use { it.readBytes() }
+        val bytes = lock.read { fileBytes } ?: openStream(path, 0).use { it.readBytes() }
         val image = try {
             FullImageFallback.decode(bytes, bitmapConfig)
         } catch (e: IOException) {
