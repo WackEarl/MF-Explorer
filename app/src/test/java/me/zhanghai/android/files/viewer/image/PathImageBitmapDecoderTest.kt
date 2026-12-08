@@ -84,4 +84,69 @@ class PathImageBitmapDecoderTest {
 
         assertTrue(error is StaleDecoderException)
     }
+
+    @Test
+    fun aLargeImageSwipedAwayWhileReadingContinuesWhereItStoppedOnTheNextVisit() {
+        val directory = java.nio.file.Files.createTempDirectory("large").toFile()
+        val cache = ViewerLargeFileCache(
+            directory = { directory }, minFileBytes = 1, isEnabled = { true }, reserveBytes = 0
+        )
+        val attributes = Proxy.newProxyInstance(
+            javaClass.classLoader, arrayOf(java8.nio.file.attribute.BasicFileAttributes::class.java)
+        ) { _, method, _ ->
+            when (method.name) {
+                "size" -> jpeg.size.toLong()
+                "lastModifiedTime" -> java8.nio.file.attribute.FileTime.fromMillis(1_000)
+                else -> throw UnsupportedOperationException(method.name)
+            }
+        } as java8.nio.file.attribute.BasicFileAttributes
+        var cancelAfter = jpeg.size / 2
+        var servedFromShare = 0
+        val open = { _: Path ->
+            object : java.io.InputStream() {
+                private var position = 0
+
+                override fun read(): Int {
+                    val one = ByteArray(1)
+                    return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xFF
+                }
+
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (position >= jpeg.size) {
+                        return -1
+                    }
+                    if (position >= cancelAfter) {
+                        throw java.io.InterruptedIOException("swiped away")
+                    }
+                    val count = minOf(len, cancelAfter - position, jpeg.size - position)
+                    System.arraycopy(jpeg, position, b, off, count)
+                    position += count
+                    servedFromShare += count
+                    return count
+                }
+
+                // Like a seek: the skipped bytes are not read from the share.
+                override fun skip(n: Long): Long {
+                    val skipped = minOf(n, (jpeg.size - position).toLong())
+                    position += skipped.toInt()
+                    return skipped
+                }
+            }
+        }
+        fun decoder() = PathImageBitmapDecoder(path, open = open).apply {
+            this.attributes = attributes
+            largeFiles = cache
+            bytesCache = ViewerFileBytesCache(maxBytes = 0, maxEntryBytes = 0)
+        }
+
+        val first = runCatching { decoder().decode(context, uri) }.exceptionOrNull()
+        assertTrue("$first", first is java.io.InterruptedIOException)
+        cancelAfter = Int.MAX_VALUE
+        servedFromShare = 0
+        val bitmap = decoder().decode(context, uri)
+
+        assertEquals(320, bitmap.width)
+        assertEquals(jpeg.size - jpeg.size / 2, servedFromShare)
+        directory.deleteRecursively()
+    }
 }

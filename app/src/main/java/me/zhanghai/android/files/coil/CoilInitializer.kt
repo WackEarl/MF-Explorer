@@ -15,6 +15,7 @@ import coil.decode.ImageDecoderDecoder
 import coil.decode.SvgDecoder
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.settings.Settings
+import me.zhanghai.android.files.viewer.image.ViewerLargeFileCache
 import me.zhanghai.android.files.util.valueCompat
 
 fun initializeCoil() {
@@ -64,6 +65,7 @@ fun observeRemoteImageDiskCache() {
         if (caching && !enabled) {
             AsyncTask.THREAD_POOL_EXECUTOR.execute {
                 Coil.imageLoader(application).diskCache?.clear()
+                ViewerLargeFileCache.shared.clear()
             }
         }
         caching = enabled
