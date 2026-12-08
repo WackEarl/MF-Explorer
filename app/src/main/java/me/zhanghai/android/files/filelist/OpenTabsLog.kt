@@ -5,25 +5,25 @@
 
 package me.zhanghai.android.files.filelist
 
-import android.util.Log
 import me.zhanghai.android.files.debuglog.DebugLog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Logcat lines about saving and restoring the open tabs, for finding out why the tabs are gone
- * after the process was killed. Counts, indexes and reasons only: never a path, host or share
- * name.
+ * Lines about saving and restoring the open tabs, for finding out why the tabs are gone after the
+ * process was killed. They are part of the debug log: with the debug log setting off, nothing is
+ * logged and nothing is written to the file that "Share log" exports. Counts, indexes and reasons
+ * only: never a path, host or share name.
  */
 internal object OpenTabsLog {
     const val TAG = "OpenTabs"
 
-    /** Replaced in tests, so that they see the lines without logcat. */
-    internal var sink: (String) -> Unit = { line ->
-        Log.i(TAG, line)
-        DebugLog.writeAlways(fileLine(line))
-    }
+    /** What [sink] is by default: the debug log, which drops the line while the setting is off. */
+    internal val debugLogSink: (String) -> Unit = { line -> DebugLog.write(fileLine(line)) }
+
+    /** Replaced in tests, so that they see the lines without the debug log. */
+    internal var sink: (String) -> Unit = debugLogSink
 
     fun log(line: String) {
         sink(line)
