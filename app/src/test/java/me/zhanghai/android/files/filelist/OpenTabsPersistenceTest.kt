@@ -293,4 +293,21 @@ class OpenTabsPersistenceTest {
             lines
         )
     }
+
+    @Test
+    fun switchingTheSettingBackOnDoesNotWriteTheSkippedFallbackTab() {
+        // The stored value cannot be read, and the file list fell back to one default tab, which
+        // was not saved. Remembering it anyway would write it once the setting is switched back on.
+        val fixture = Fixture(enabled = true, storedUnreadable = true)
+        fixture.persistence.onFallback(SavedTabs.None(REASON_UNREADABLE))
+        assertFalse(fixture.persistence.save(listOf(nfsPath("/default")), 0, picking = false))
+
+        fixture.enabled = false
+        fixture.persistence.onEnabledChanged()
+        val writesAfterOff = fixture.writes
+        fixture.enabled = true
+        assertFalse(fixture.persistence.onEnabledChanged())
+        assertEquals(writesAfterOff, fixture.writes)
+        assertNull(fixture.stored)
+    }
 }
