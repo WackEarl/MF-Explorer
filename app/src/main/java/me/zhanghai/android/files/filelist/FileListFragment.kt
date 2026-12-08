@@ -261,6 +261,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 if (id == viewModel.activeTabId) {
                     return
                 }
+                OpenTabsPersistence.app.onUserTabChange()
                 viewModel.selectTab(id, layoutManager.onSaveInstanceState())
                 syncSearchView()
             }
@@ -307,6 +308,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 if (viewModel.canNavigateUpBreadcrumb) {
                     viewModel.navigateUp()
                 } else {
+                    OpenTabsPersistence.app.onUserTabChange()
                     viewModel.closeTab(viewModel.activeTabId)
                     syncSearchView()
                 }
@@ -386,19 +388,31 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             if (pickOptions != null) {
                 viewModel.resetTo(path)
                 viewModel.pickOptions = pickOptions
+                OpenTabsLog.log("restore source=picker, saved tabs not used")
             } else {
-                val saved = OpenTabsPersistence.app.restorable()
+                val saved = OpenTabsPersistence.app.readSaved()
                 val explicitPath = path.takeIf { argsPath != null || intent.action == ACTION_VIEW_DOWNLOADS }
-                if (saved != null) {
-                    viewModel.restoreTabs(saved.paths, saved.selectedIndex)
+                if (saved is SavedTabs.Found) {
+                    viewModel.restoreTabs(saved.tabs.paths, saved.tabs.selectedIndex)
+                    OpenTabsLog.log(
+                        "restore source=prefs tabs=${saved.tabs.paths.size} " +
+                            "selected=${saved.tabs.selectedIndex} explicitPath=${explicitPath != null}"
+                    )
                     if (explicitPath != null) {
                         viewModel.focusPath(explicitPath)
                     }
                 } else {
                     viewModel.resetTo(path)
+                    OpenTabsPersistence.app.onFallback(saved as SavedTabs.None)
                 }
             }
+        } else {
+            OpenTabsLog.log(
+                "restore source=viewmodel tabs=${viewModel.tabsLiveData.value?.ids?.size ?: 0}"
+            )
         }
+        OpenTabsPersistence.app.markRestoreDone()
+        OpenTabsLog.log("restore done savedInstanceState=${savedInstanceState != null}")
         viewModel.currentPathLiveData.observe(viewLifecycleOwner) { onCurrentPathChanged(it) }
         viewModel.searchViewExpandedLiveData.observe(viewLifecycleOwner) {
             onSearchViewExpandedChanged()
@@ -712,6 +726,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         tabBinding.titleText.text = title
         tabBinding.closeButton.isVisible = showClose
         tabBinding.closeButton.setOnClickListener {
+            OpenTabsPersistence.app.onUserTabChange()
             if (viewModel.closeTab(id)) {
                 syncSearchView()
             }
@@ -733,6 +748,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (viewModel.pickOptions != null) {
             return
         }
+        OpenTabsPersistence.app.onUserTabChange()
         if (!viewModel.openTab(path, layoutManager.onSaveInstanceState())) {
             showToast(R.string.file_list_tabs_full)
         } else {

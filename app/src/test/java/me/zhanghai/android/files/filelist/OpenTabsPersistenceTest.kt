@@ -37,7 +37,12 @@ class OpenTabsPersistenceTest {
         fileSystems.clear()
     }
 
-    private class Fixture(var enabled: Boolean, var stored: OpenTabs? = null) {
+    private class Fixture(
+        var enabled: Boolean,
+        var stored: OpenTabs? = null,
+        var storedUnreadable: Boolean = false,
+        restoreDone: Boolean = true
+    ) {
         var writes = 0
         val persistence = OpenTabsPersistence(
             { enabled },
@@ -45,8 +50,9 @@ class OpenTabsPersistenceTest {
             {
                 writes++
                 stored = it
-            }
-        )
+            },
+            { stored != null || storedUnreadable }
+        ).also { if (restoreDone) it.markRestoreDone() }
     }
 
     @Test
@@ -208,5 +214,83 @@ class OpenTabsPersistenceTest {
         fixture.persistence.save(listOf(nfsPath("/a"), nfsPath("/b")), 1, picking = false)
         assertEquals(writesAfterPurge, fixture.writes)
         assertNull(fixture.stored)
+    }
+
+    // Regression tests for the open tabs being gone after the process was killed (#315).
+
+    private fun lines(): MutableList<String> {
+        val lines = mutableListOf<String>()
+        OpenTabsLog.sink = { lines += it }
+        return lines
+    }
+
+    @Test
+    fun savesNothingBeforeTheRestoreIsDone() {
+        val stored = OpenTabs(listOf(nfsPath("/a"), nfsPath("/b"), nfsPath("/c")), 2)
+        val fixture = Fixture(enabled = true, stored = stored, restoreDone = false)
+        assertFalse(fixture.persistence.save(listOf(nfsPath("/default")), 0, picking = false))
+        assertEquals(stored, fixture.stored)
+        assertEquals(0, fixture.writes)
+    }
+
+    @Test
+    fun savesOnceTheRestoreIsDone() {
+        val fixture = Fixture(enabled = true, restoreDone = false)
+        val paths = listOf(nfsPath("/a"), nfsPath("/b"))
+        fixture.persistence.save(paths, 0, picking = false)
+        assertNull(fixture.stored)
+        fixture.persistence.markRestoreDone()
+        assertTrue(fixture.persistence.save(paths, 1, picking = false))
+        assertEquals(OpenTabs(paths, 1), fixture.stored)
+    }
+
+    @Test
+    fun anUnreadableSavedValueIsToldApartFromNothingSaved() {
+        val unreadable = Fixture(enabled = true, storedUnreadable = true)
+        assertEquals(SavedTabs.None(REASON_UNREADABLE), unreadable.persistence.readSaved())
+        assertNull(unreadable.persistence.restorable())
+        val missing = Fixture(enabled = true)
+        assertEquals(SavedTabs.None(REASON_NOTHING_SAVED), missing.persistence.readSaved())
+    }
+
+    @Test
+    fun theFallbackAfterAnUnreadableReadKeepsTheSavedTabsUntilTheUserChangesThem() {
+        // The stored value cannot be read now, so the file list falls back to one default tab.
+        // That single tab must not replace what is stored.
+        val fixture = Fixture(enabled = true, storedUnreadable = true)
+        fixture.persistence.onFallback(SavedTabs.None(REASON_UNREADABLE))
+        assertFalse(fixture.persistence.save(listOf(nfsPath("/default")), 0, picking = false))
+        assertEquals(0, fixture.writes)
+
+        // The user opens a tab: the open tabs are what the user wants now.
+        fixture.persistence.onUserTabChange()
+        fixture.storedUnreadable = false
+        val paths = listOf(nfsPath("/default"), nfsPath("/new"))
+        assertTrue(fixture.persistence.save(paths, 1, picking = false))
+        assertEquals(OpenTabs(paths, 1), fixture.stored)
+    }
+
+    @Test
+    fun theFallbackWithoutSavedTabsSavesTheDefaultTab() {
+        val fixture = Fixture(enabled = true)
+        fixture.persistence.onFallback(SavedTabs.None(REASON_NOTHING_SAVED))
+        val paths = listOf(nfsPath("/default"))
+        assertTrue(fixture.persistence.save(paths, 0, picking = false))
+        assertEquals(OpenTabs(paths, 0), fixture.stored)
+    }
+
+    @Test
+    fun logsSavesAndFallbacksWithCountsAndReasonsOnly() {
+        val lines = lines()
+        val fixture = Fixture(enabled = true, storedUnreadable = true)
+        fixture.persistence.onFallback(SavedTabs.None(REASON_UNREADABLE))
+        fixture.persistence.save(listOf(nfsPath("/secret/photos")), 0, picking = false)
+        assertEquals(
+            listOf(
+                "restore source=fallback reason=saved_unreadable keepSaved=true",
+                "save tabs=1 selected=0 result=skipped_keeps_saved_tabs"
+            ),
+            lines
+        )
     }
 }
