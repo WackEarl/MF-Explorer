@@ -34,6 +34,11 @@ object FileSystemProviders {
     @Volatile
     var overflowWatchEvents = false
 
+    /** Whether [install] ran, which it has not in unit tests that do not need the providers. */
+    @Volatile
+    var isInstalled = false
+        private set
+
     fun install() {
         FileSystemProvider.installDefaultProvider(LinuxFileSystemProvider)
         FileSystemProvider.installProvider(ArchiveFileSystemProvider)
@@ -50,6 +55,7 @@ object FileSystemProviders {
             FileSystemProvider.installProvider(WebDavsFileSystemProvider)
         }
         Files.installFileTypeDetector(AndroidFileTypeDetector)
+        isInstalled = true
     }
 
     operator fun get(scheme: String): FileSystemProvider {
