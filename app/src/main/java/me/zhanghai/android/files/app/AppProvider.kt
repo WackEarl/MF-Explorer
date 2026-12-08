@@ -13,6 +13,10 @@ import android.net.Uri
 
 lateinit var application: Application private set
 
+/** Whether [application] is set, which it is not in unit tests that do not set it. */
+internal val isApplicationInitialized: Boolean
+    get() = ::application.isInitialized
+
 class AppProvider : ContentProvider() {
     override fun onCreate(): Boolean {
         application = context as Application

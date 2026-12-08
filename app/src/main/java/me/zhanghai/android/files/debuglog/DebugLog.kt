@@ -7,6 +7,8 @@ package me.zhanghai.android.files.debuglog
 
 import android.util.Log
 import me.zhanghai.android.files.app.application
+import me.zhanghai.android.files.app.isApplicationInitialized
+import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
 import java.io.File
@@ -36,7 +38,13 @@ internal object DebugLog {
 
     /** Where [isEnabled] reads the setting from; replaced in tests. */
     @Volatile
-    internal var enabledSource: () -> Boolean = {
+    internal var enabledSource: () -> Boolean = enabled@{
+        // Touching the settings without the application or the file system providers, which
+        // their defaults need, would leave their class unusable for the rest of the process,
+        // e.g. for later unit tests. The app sets up both before anything logs.
+        if (!isApplicationInitialized || !FileSystemProviders.isInstalled) {
+            return@enabled false
+        }
         try {
             Settings.DEBUG_LOG.valueCompat
         } catch (t: Throwable) {

@@ -130,6 +130,7 @@ import me.zhanghai.android.files.util.setOnEditorConfirmActionListener
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.supportsExternalStorageManager
+import me.zhanghai.android.files.util.getParcelableSafe
 import me.zhanghai.android.files.util.takeIfNotEmpty
 import me.zhanghai.android.files.util.toUserMessage
 import me.zhanghai.android.files.util.valueCompat
@@ -385,10 +386,22 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             if (path == null) {
                 path = Settings.FILE_LIST_DEFAULT_DIRECTORY.valueCompat
             }
+            val stateTabs = savedInstanceState
+                ?.getParcelableSafe<OpenTabs>(STATE_OPEN_TABS)
+                ?.takeIf { it.paths.isNotEmpty() }
             if (pickOptions != null) {
                 viewModel.resetTo(path)
                 viewModel.pickOptions = pickOptions
                 OpenTabsLog.log("restore source=picker, saved tabs not used")
+            } else if (stateTabs != null) {
+                // The activity is recreated, e.g. after the system destroyed it while another
+                // activity like the image viewer was in front: the tabs come back from the
+                // saved instance state, whether or not the setting restores them on a new start.
+                viewModel.restoreTabs(stateTabs.paths, stateTabs.selectedIndex)
+                OpenTabsLog.log(
+                    "restore source=saved_state tabs=${stateTabs.paths.size} " +
+                        "selected=${stateTabs.selectedIndex}"
+                )
             } else {
                 val saved = OpenTabsPersistence.app.readSaved()
                 val explicitPath = path.takeIf { argsPath != null || intent.action == ACTION_VIEW_DOWNLOADS }
@@ -462,6 +475,20 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         if (!viewModel.isStorageAccessRequested) {
             ensureNotificationPermission()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+
+        // Only the paths and the selected index, at most as many as can be open, so the state
+        // stays small. Nothing of it is written to the settings.
+        val tabs = viewModel.tabsLiveData.value
+        if (viewModel.pickOptions == null && tabs != null && tabs.paths.isNotEmpty()) {
+            outState.putParcelable(
+                STATE_OPEN_TABS,
+                OpenTabs(tabs.paths.take(FileListViewModel.MAX_TABS), tabs.selectedIndex)
+            )
         }
     }
 
@@ -2011,6 +2038,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             "me.zhanghai.android.files.intent.action.VIEW_DOWNLOADS"
 
         private const val IMAGE_VIEWER_ACTIVITY_PATH_LIST_SIZE_MAX = 1000
+
+        private const val STATE_OPEN_TABS = "open_tabs"
     }
 
     private class RequestAllFilesAccessContract : ActivityResultContract<Unit, Boolean>() {
