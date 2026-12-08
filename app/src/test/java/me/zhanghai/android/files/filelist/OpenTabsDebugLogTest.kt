@@ -30,7 +30,7 @@ class OpenTabsDebugLogTest {
     fun theFileLineHasATimestampAndTheTagButNoPath() {
         val line = OpenTabsLog.fileLine("save tabs=3 selected=1 result=written", 0)
         assertEquals(true, line.endsWith(" OpenTabs save tabs=3 selected=1 result=written"))
-        assertEquals(true, Regex("""^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d OpenTabs """).containsMatchIn(line))
+        assertEquals(true, Regex("""^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}(Z|[+-]\d\d:\d\d) OpenTabs """).containsMatchIn(line))
     }
 
     @Test
