@@ -34,13 +34,19 @@ internal object DebugLog {
     @Volatile
     private var logFile: RotatingLogFile? = null
 
-    val isEnabled: Boolean
-        get() = try {
+    /** Where [isEnabled] reads the setting from; replaced in tests. */
+    @Volatile
+    internal var enabledSource: () -> Boolean = {
+        try {
             Settings.DEBUG_LOG.valueCompat
         } catch (t: Throwable) {
             // E.g. in unit tests without the application.
             false
         }
+    }
+
+    val isEnabled: Boolean
+        get() = enabledSource()
 
     fun logFile(): RotatingLogFile = logFile ?: synchronized(this) {
         logFile ?: RotatingLogFile(File(File(application.filesDir, DIRECTORY), FILE_NAME))

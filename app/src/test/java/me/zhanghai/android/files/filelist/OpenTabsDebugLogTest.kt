@@ -3,8 +3,6 @@ package me.zhanghai.android.files.filelist
 import android.app.ApplicationExitInfo
 import me.zhanghai.android.files.debuglog.DebugLog
 import me.zhanghai.android.files.debuglog.RotatingLogFile
-import me.zhanghai.android.files.provider.FileSystemProviders
-import me.zhanghai.android.files.settings.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.After
@@ -22,12 +20,15 @@ class OpenTabsDebugLogTest {
     @get:Rule
     val folder = TemporaryFolder()
 
+    // The real source reads the setting, whose class cannot be initialized in a test that runs
+    // after one that used it without the application.
+    private val originalEnabledSource = DebugLog.enabledSource
+
     private fun setApplication() {
         Class.forName("me.zhanghai.android.files.app.AppProviderKt")
             .getDeclaredField("application")
             .apply { isAccessible = true }
             .set(null, RuntimeEnvironment.getApplication())
-        installFileSystemProvidersOnce()
     }
 
     @Test
@@ -44,7 +45,7 @@ class OpenTabsDebugLogTest {
 
     private fun prepareLog(debugLogOn: Boolean): RotatingLogFile {
         setApplication()
-        Settings.DEBUG_LOG.putValue(debugLogOn)
+        DebugLog.enabledSource = { debugLogOn }
         OpenTabsLog.sink = OpenTabsLog.debugLogSink
         return DebugLog.logFile().also { it.clear() }
     }
@@ -52,6 +53,7 @@ class OpenTabsDebugLogTest {
     @After
     fun resetState() {
         OpenTabsLog.sink = OpenTabsLog.debugLogSink
+        DebugLog.enabledSource = originalEnabledSource
     }
 
     @Test
@@ -92,10 +94,10 @@ class OpenTabsDebugLogTest {
         setApplication()
         val lines = mutableListOf<String>()
         OpenTabsLog.sink = { lines += it }
-        Settings.DEBUG_LOG.putValue(false)
+        DebugLog.enabledSource = { false }
         PreviousProcessExit.logAtStartup()
         assertEquals(emptyList<String>(), lines)
-        Settings.DEBUG_LOG.putValue(true)
+        DebugLog.enabledSource = { true }
         PreviousProcessExit.logAtStartup()
         assertEquals(1, lines.size)
     }
@@ -107,18 +109,5 @@ class OpenTabsDebugLogTest {
         assertEquals("signaled", PreviousProcessExit.reasonName(ApplicationExitInfo.REASON_SIGNALED))
         assertEquals("user_requested", PreviousProcessExit.reasonName(ApplicationExitInfo.REASON_USER_REQUESTED))
         assertEquals("unknown", PreviousProcessExit.reasonName(-5))
-    }
-
-    private companion object {
-        private var providersInstalled = false
-
-        /** Settings builds default paths, which needs the file system providers. */
-        @Synchronized
-        fun installFileSystemProvidersOnce() {
-            if (!providersInstalled) {
-                FileSystemProviders.install()
-                providersInstalled = true
-            }
-        }
     }
 }
