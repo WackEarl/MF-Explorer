@@ -15,7 +15,7 @@ android {
     compileSdkMinor = 2
     ndkVersion '30.0.16248370'
     defaultConfig {
-        applicationId 'me.zhanghai.android.files'
+        applicationId 'com.wackearl.mfexplorer'
         minSdk 26
         // Not supporting the ACCESS_LOCAL_NETWORK runtime permission yet.
         //noinspection OldTargetApi
@@ -25,8 +25,6 @@ android {
         testInstrumentationRunner 'me.zhanghai.android.files.StorageAccessRunner'
         resValue 'string', 'app_version', versionName + ' (' + versionCode + ')'
         buildConfigField 'String', 'FILE_PROVIDIER_AUTHORITY', 'APPLICATION_ID + ".file_provider"'
-        resValue 'string', 'app_provider_authority', applicationId + '.app_provider'
-        resValue 'string', 'file_provider_authority', applicationId + '.file_provider'
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=none'
