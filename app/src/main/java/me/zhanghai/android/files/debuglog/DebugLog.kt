@@ -50,6 +50,15 @@ internal object DebugLog {
     /** Writes [line] if the debug log is on. Returns at once; writing happens on its own thread. */
     fun write(line: String) = write(line, isEnabled, ::logFile)
 
+    /**
+     * Writes [line] to the log file whether or not the debug log setting is on, so a few
+     * diagnostic lines, e.g. about the open tabs, are in the exported log on a device without
+     * adb. Logcat gets the line from the caller under its own tag.
+     */
+    fun writeAlways(line: String) {
+        writer.execute { writeNow(line, ::logFile) }
+    }
+
     internal fun write(line: String, enabled: Boolean, logFile: () -> RotatingLogFile) {
         if (!enabled) {
             return
