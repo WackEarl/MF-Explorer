@@ -26,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -48,6 +49,9 @@ class ViewerReadPriorityAdapterTest {
     private val first = nfsFile("1.jpg")
     private val second = nfsFile("2.jpg")
     private val third = nfsFile("3.jpg")
+
+    /** The reads that a simulated read looked up with [ViewerSwipeWindow.readFor]. */
+    private val readerLookups: MutableSet<ViewerSwipeWindow.Read> = ConcurrentHashMap.newKeySet()
 
     private val imageInfo =
         ImageInfo(attributes, 100, 100, "image/jpeg".asMimeType(), LargeImageOrientation.NORMAL)
@@ -113,6 +117,25 @@ class ViewerReadPriorityAdapterTest {
         awaitReads(reads, 3)
         assertEquals(listOf<Path>(first, third, second), reads.toList())
         release.getValue(second).complete(Unit)
+    }
+
+    /**
+     * Waits until the simulated read of [holder] runs with the [ViewerSwipeWindow.Read] of the
+     * holder's bind, which a yield cancels. The simulated read adds its path to `reads` on the
+     * main thread and looks its read up later on the IO thread, so [awaitReads] alone does not
+     * say that the lookup has happened.
+     */
+    private fun awaitReaderBound(holder: ImageViewerAdapter.ViewHolder) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline) {
+            idle()
+            val bound = holder.read
+            if (bound != null && bound in readerLookups) {
+                return
+            }
+            Thread.sleep(10)
+        }
+        throw AssertionError("The simulated read did not look up the read of its bind")
     }
 
     private fun awaitReads(reads: List<Path>, count: Int) {
@@ -188,6 +211,7 @@ class ViewerReadPriorityAdapterTest {
                 // Like a read blocked on the share: cancelling the coroutine does not end it,
                 // closing the stream of its read does.
                 val read = swipeWindow.readFor(path)
+                readerLookups += read
                 while (path == first && !releaseFirst.isCompleted && !read.isCancelled) {
                     Thread.sleep(5)
                 }
@@ -200,6 +224,10 @@ class ViewerReadPriorityAdapterTest {
         adapter.onBindViewHolder(firstHolder, 0)
         adapter.onPageSelected(0)
         awaitReads(reads, 1)
+        // The read of the first page has to hold the read of its bind before the swipe. The
+        // yield of the swipe cancels that read; a lookup after the yield finds the read of the
+        // restarted load instead, which is not cancelled, and the first page keeps its turn.
+        awaitReaderBound(firstHolder)
 
         // Swiped to the second image. The first stays in the window, as its neighbor.
         gate.onPageSelected(second)
