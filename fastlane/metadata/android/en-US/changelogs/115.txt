@@ -1,0 +1,4 @@
+- New application id `com.wackearl.mfexplorer`: MF Explorer installs as a separate app next to upstream Material Files and earlier MF Explorer versions.
+- Moving from an earlier version needs a fresh install. To keep settings, servers, bookmarks and tabs, use Settings, Export there and Settings, Import here.
+- The export file contains passwords in plain text. Delete it after the import.
+- Folders granted through the system folder picker (SAF) have to be granted again.

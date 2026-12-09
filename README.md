@@ -1,6 +1,6 @@
 # MF Explorer
 
-A modified fork of [Material Files](https://github.com/zhanghai/MaterialFiles) by [Hai Zhang](https://github.com/zhanghai). The package id is still `me.zhanghai.android.files`, but this fork is signed with a new key, so it does not replace an existing Material Files or debug install.
+A modified fork of [Material Files](https://github.com/zhanghai/MaterialFiles) by [Hai Zhang](https://github.com/zhanghai). The application id is `com.wackearl.mfexplorer`, and this fork is signed with its own key, so it installs as a separate app next to Material Files. The `namespace` and the Java/Kotlin packages are still `me.zhanghai.android.files`.
 
 ## Based on Material Files by Hai Zhang
 

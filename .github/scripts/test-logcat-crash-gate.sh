@@ -24,7 +24,7 @@ run_fatal() {
 }
 
 # Same pattern as emulator-tests.sh. grep -q exits 0 when an app ANR is present.
-ANR_PATTERN='ANR in me[.]zhanghai[.]android[.]files($|[^A-Za-z0-9_.])'
+ANR_PATTERN='ANR in com[.]wackearl[.]mfexplorer($|[^A-Za-z0-9_.])'
 
 run_anr() {
     local label="$1"
@@ -52,21 +52,21 @@ trap 'rm -rf "$tmp"' EXIT
 # App FATAL block, as logcat-v threadtime prints it.
 write_log > "$tmp/app-fatal.txt" <<'LOG'
 11-27 13:00:00.000  1234  1234 E AndroidRuntime: FATAL EXCEPTION: main
-11-27 13:00:00.000  1234  1234 E AndroidRuntime: Process: me.zhanghai.android.files
+11-27 13:00:00.000  1234  1234 E AndroidRuntime: Process: com.wackearl.mfexplorer
 11-27 13:00:00.000  1234  1234 E AndroidRuntime: java.lang.RuntimeException: boom
 LOG
 
 # Comma after the process name (some printers use "Process: pkg, PID: n").
 write_log > "$tmp/app-fatal-comma.txt" <<'LOG'
 11-27 13:00:00.000  1234  1234 E AndroidRuntime: FATAL EXCEPTION: main
-11-27 13:00:00.000  1234  1234 E AndroidRuntime: Process: me.zhanghai.android.files, PID: 1234
+11-27 13:00:00.000  1234  1234 E AndroidRuntime: Process: com.wackearl.mfexplorer, PID: 1234
 11-27 13:00:00.000  1234  1234 E AndroidRuntime: java.lang.RuntimeException: boom
 LOG
 
 # Test package must not trip the gate.
 write_log > "$tmp/test-fatal.txt" <<'LOG'
 11-27 13:00:00.000  1234  1234 E AndroidRuntime: FATAL EXCEPTION: main
-11-27 13:00:00.000  1234  1234 E AndroidRuntime: Process: me.zhanghai.android.files.test
+11-27 13:00:00.000  1234  1234 E AndroidRuntime: Process: com.wackearl.mfexplorer.test
 11-27 13:00:00.000  1234  1234 E AndroidRuntime: java.lang.RuntimeException: boom
 LOG
 
@@ -90,7 +90,7 @@ LOG
 } > "$tmp/many-then-app.txt"
 
 write_log > "$tmp/app-anr.txt" <<'LOG'
-11-27 12:44:38.177   521  2585 E ActivityManager: ANR in me.zhanghai.android.files (me.zhanghai.android.files/.filelist.FileListActivity)
+11-27 12:44:38.177   521  2585 E ActivityManager: ANR in com.wackearl.mfexplorer (com.wackearl.mfexplorer/.filelist.FileListActivity)
 11-27 12:44:38.177   521  2585 E ActivityManager: PID: 1234
 LOG
 
@@ -100,7 +100,7 @@ write_log > "$tmp/launcher-anr.txt" <<'LOG'
 LOG
 
 write_log > "$tmp/test-anr.txt" <<'LOG'
-11-27 12:44:38.177   521  2585 E ActivityManager: ANR in me.zhanghai.android.files.test
+11-27 12:44:38.177   521  2585 E ActivityManager: ANR in com.wackearl.mfexplorer.test
 LOG
 
 for engine in mawk gawk; do
