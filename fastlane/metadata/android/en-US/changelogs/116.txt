@@ -1,0 +1,2 @@
+- The launcher shortcuts "Downloads" and "FTP server" now open MF Explorer directly instead of asking which app to use when upstream Material Files is installed too.
+- Tapping an image in the file list now opens the built-in image viewer directly. "Open with" still shows the chooser.
