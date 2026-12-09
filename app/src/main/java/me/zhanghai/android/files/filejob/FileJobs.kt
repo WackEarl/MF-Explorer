@@ -93,6 +93,7 @@ import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.putArgs
+import me.zhanghai.android.files.util.setOwnImageViewerComponent
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.toEnumSet
 import me.zhanghai.android.files.util.toUserMessage
@@ -1491,6 +1492,7 @@ class OpenFileJob(
             file.fileProviderUri.createViewIntent(mimeType)
                 .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 .apply { extraPath = file }
+                .setOwnImageViewerComponent(mimeType, withChooser)
                 .let {
                     if (withChooser) {
                         it.withChooser(

@@ -17,6 +17,7 @@
 
         <intent
             android:action="me.zhanghai.android.files.intent.action.VIEW_DOWNLOADS"
+            android:targetClass="me.zhanghai.android.files.filelist.FileListActivity"
             android:targetPackage="com.wackearl.mfexplorer" />
     </shortcut>
 
@@ -27,6 +28,7 @@
 
         <intent
             android:action="me.zhanghai.android.files.intent.action.MANAGE_FTP_SERVER"
+            android:targetClass="me.zhanghai.android.files.ftpserver.FtpServerActivity"
             android:targetPackage="com.wackearl.mfexplorer" />
     </shortcut>
 </shortcuts>

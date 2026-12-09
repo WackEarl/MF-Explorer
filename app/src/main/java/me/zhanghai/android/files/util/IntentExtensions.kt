@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.util
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -12,6 +13,7 @@ import android.os.Parcelable
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.app.ShareCompat
+import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.app.appClassLoader
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.app.packageManager
@@ -19,6 +21,8 @@ import me.zhanghai.android.files.compat.DocumentsContractCompat
 import me.zhanghai.android.files.compat.removeFlagsCompat
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.intentType
+import me.zhanghai.android.files.file.isImage
+import me.zhanghai.android.files.viewer.image.ImageViewerActivity
 import kotlin.reflect.KClass
 
 fun <T : Context> KClass<T>.createIntent(): Intent = Intent(application, java)
@@ -165,6 +169,26 @@ fun Uri.createViewIntent(mimeType: MimeType): Intent =
         // Calling setType() will clear data.
         .setDataAndType(this, mimeType.intentType)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+/**
+ * Makes an implicit `ACTION_VIEW` intent target this app's own [ImageViewerActivity] when an image
+ * is opened from inside the app without asking for a chooser.
+ *
+ * An implicit `ACTION_VIEW image` intent matches this app's image viewer and "Save as" activity,
+ * and the same activities of upstream Material Files when both are installed. The system then
+ * shows a chooser with several entries that are all labelled "MF Explorer". An explicit component
+ * skips that chooser. "Open with" (`withChooser = true`) keeps the implicit intent so the user can
+ * still pick another app.
+ */
+fun Intent.setOwnImageViewerComponent(mimeType: MimeType, withChooser: Boolean): Intent =
+    apply {
+        if (!withChooser && mimeType.isImage) {
+            component = ComponentName(
+                BuildConfig.APPLICATION_ID,
+                ImageViewerActivity::class.java.name
+            )
+        }
+    }
 
 @Suppress("DEPRECATION")
 fun Uri.createInstallPackageIntent(): Intent =
