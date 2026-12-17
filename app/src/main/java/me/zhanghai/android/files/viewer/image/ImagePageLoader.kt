@@ -87,7 +87,12 @@ internal class ImagePageLoader(
         binding.image.dispose()
         binding.largeImage.setOnImageEventListener(null)
         binding.largeImage.recycle()
-        binding.progress.show()
+        // An indicator that is on screen stays. show() would post its delay again, and hide() of
+        // a visible indicator does not cancel that: a load that fails sooner would end in the
+        // error page with the indicator drawn over it when the delay runs out.
+        if (binding.progress.visibility != View.VISIBLE) {
+            binding.progress.show()
+        }
         // No fade here: a ViewPropertyAnimator marks the view as having transient state, and a
         // view that is not attached (e.g. bound by RecyclerView's prefetch) may not run the
         // animation for a while. RecyclerView does not recycle a holder with transient state, so

@@ -215,6 +215,35 @@ class ImageViewerAdapterTest {
         assertFalse(holder.binding.progress.isVisible)
     }
 
+    /**
+     * The indicator shows after a delay. A rebind while it is on screen posts that delay again,
+     * and the error of the new page, which comes sooner, must cancel it: the indicator would
+     * otherwise appear over the error page when the delay runs out, and nothing hides it again.
+     */
+    @Test
+    fun aRebindWhileTheIndicatorShowsDoesNotBringItBackOverTheError() {
+        val gate = NeighborPreloadGate(first)
+        val adapter = ImageViewerAdapter(activity, {}, gate) { path ->
+            when (path) {
+                first -> CompletableDeferred<ImageInfo>().await()
+                else -> throw IOException("second failed")
+            }
+        }.apply { replace(listOf(first, second)) }
+        val holder = attachedHolderFor(adapter)
+
+        adapter.onBindViewHolder(holder, 0)
+        advance(showDelay * 2)
+        assertTrue(holder.binding.progress.isVisible)
+        gate.onPageSelected(second)
+        adapter.onBindViewHolder(holder, 1)
+        advance(showDelay / 3)
+        assertEquals(genericError, holder.binding.errorText.text)
+        advance(showDelay * 4)
+
+        assertTrue(holder.binding.errorText.isVisible)
+        assertFalse(holder.binding.progress.isVisible)
+    }
+
     @Test
     fun anErrorHidesTheIndicator() {
         val gate = NeighborPreloadGate(first)
