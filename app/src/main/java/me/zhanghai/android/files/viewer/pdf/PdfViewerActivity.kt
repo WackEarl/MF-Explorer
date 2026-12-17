@@ -5,18 +5,24 @@
 
 package me.zhanghai.android.files.viewer.pdf
 
+import android.content.ComponentName
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.Menu
+import android.view.MenuItem
 import androidx.fragment.app.commitNow
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.databinding.PdfViewerActivityBinding
+import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.showToast
+import me.zhanghai.android.files.util.startActivitySafe
 
 /**
  * Shows a PDF document with the AndroidX PDF viewer.
@@ -27,6 +33,10 @@ import me.zhanghai.android.files.util.showToast
  * isolated process, so no copy of the file is made here.
  */
 class PdfViewerActivity : AppActivity() {
+    private var documentUri: Uri? = null
+
+    private var isSearchAvailable = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -41,6 +51,8 @@ class PdfViewerActivity : AppActivity() {
             finish()
             return
         }
+
+        documentUri = uri
 
         val binding = PdfViewerActivityBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -59,6 +71,47 @@ class PdfViewerActivity : AppActivity() {
             fragment.documentUri = uri
         }
     }
+
+    /**
+     * Called by the fragment when the document has loaded, and again after a configuration change.
+     * The library offers no search entry of its own, so the search item of the menu appears only
+     * for a document that supports searching. Without SDK extension 13 the library renders the
+     * pages but cannot search them, select text or ask for a password.
+     */
+    internal fun onDocumentLoaded(isSearchAvailable: Boolean) {
+        if (this.isSearchAvailable != isSearchAvailable) {
+            this.isSearchAvailable = isSearchAvailable
+            invalidateOptionsMenu()
+        }
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.pdf_viewer, menu)
+        return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        menu.findItem(R.id.action_search).isVisible = isSearchAvailable
+        return super.onPrepareOptionsMenu(menu)
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean =
+        when (item.itemId) {
+            R.id.action_search -> {
+                (supportFragmentManager.findFragmentByTag(FRAGMENT_TAG) as? PdfDocumentFragment)
+                    ?.isTextSearchActive = true
+                true
+            }
+            R.id.action_open_with -> {
+                documentUri?.let {
+                    startActivitySafe(it.createOpenPdfWithIntent(ownViewerComponent()))
+                }
+                true
+            }
+            else -> super.onOptionsItemSelected(item)
+        }
+
+    private fun ownViewerComponent() = ComponentName(this, PdfViewerActivity::class.java)
 
     private fun queryDisplayName(uri: Uri): String? =
         try {
@@ -85,5 +138,14 @@ val Intent.pdfDocumentUri: Uri?
     get() = data?.takeIf {
         it.scheme == ContentResolver.SCHEME_CONTENT || it.scheme == ContentResolver.SCHEME_FILE
     }
+
+/**
+ * A chooser that offers every app that opens a PDF document except this viewer. It is the way out
+ * for what the AndroidX viewer cannot do on a device without SDK extension 13, such as opening an
+ * encrypted document, and for a document it fails to load.
+ */
+fun Uri.createOpenPdfWithIntent(ownViewer: ComponentName): Intent =
+    Intent.createChooser(createViewIntent(MimeType.PDF), null)
+        .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ownViewer))
 
 private const val FAILURE_LOG_TAG = "PdfViewerActivity"

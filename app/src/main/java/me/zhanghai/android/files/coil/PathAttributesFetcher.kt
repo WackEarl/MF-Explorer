@@ -282,6 +282,9 @@ class PathAttributesFetcher(
             mimeType.isPdf && (path.isLinuxPath || path.isDocumentPath) -> {
                 try {
                     return pdfPageFetcherFactory.create(path, options, imageLoader).fetch()
+                } catch (e: SecurityException) {
+                    // PdfRenderer throws this for a password-protected document. There is no page
+                    // to show without the password, so fall back to the icon without a warning.
                 } catch (e: Exception) {
                     e.rethrowIfCancelled()
                     e.logFailure(TAG, "Cannot render the PDF page of $path")

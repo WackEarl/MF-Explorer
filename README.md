@@ -21,7 +21,7 @@ Android 12 (API 31) or newer.
 - NFSv3, with pipelined reads
 - Folder tabs that survive a restart (can be turned off in the settings)
 - Running file jobs in the toolbar
-- PDF viewer (AndroidX PDF) for local and network files. With SDK extension 13 it also offers text search, text selection and password prompts. Devices without that extension, which not every Android 12 device has, only render the pages.
+- PDF viewer (AndroidX PDF) for local and network files. With SDK extension 13 it also offers text search (the magnifier in the toolbar), text selection and password prompts. Devices without that extension, which not every Android 12 device has, only render the pages; there the toolbar menu has "Open with" to hand an encrypted or otherwise unsupported document to another app.
 - Export and import of settings, servers, tabs and folder view. The file stores passwords, SFTP private keys and WebDAV tokens in plain text.
 
 ## Also included

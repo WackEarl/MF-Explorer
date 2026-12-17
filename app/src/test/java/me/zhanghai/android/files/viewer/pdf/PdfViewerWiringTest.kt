@@ -8,6 +8,9 @@ package me.zhanghai.android.files.viewer.pdf
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.view.MenuInflater
+import androidx.appcompat.view.menu.MenuBuilder
+import me.zhanghai.android.files.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -90,5 +93,42 @@ class PdfViewerWiringTest {
         )
 
         assertTrue(activity.exported)
+    }
+
+    @Test
+    fun searchIsHiddenUntilTheDocumentSupportsIt() {
+        val menu = MenuBuilder(context)
+        MenuInflater(context).inflate(R.menu.pdf_viewer, menu)
+
+        // The library has no search entry, and searching needs SDK extension 13, so the activity
+        // shows this item only after the loaded document reports that it can be searched.
+        assertFalse(menu.findItem(R.id.action_search).isVisible)
+        assertTrue(menu.findItem(R.id.action_open_with).isVisible)
+    }
+
+    @Test
+    fun openWithOffersEveryPdfAppExceptTheOwnViewer() {
+        val uri = Uri.parse(
+            "content://${context.packageName}.file_provider/storage/emulated/0/a.pdf"
+        )
+        val ownViewer = ComponentName(context.packageName, PdfViewerActivity::class.java.name)
+
+        val chooser = uri.createOpenPdfWithIntent(ownViewer)
+
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION")
+        val target = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals(Intent.ACTION_VIEW, target.action)
+        assertEquals(uri, target.data)
+        assertEquals("application/pdf", target.type)
+        assertEquals(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            target.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+        // The implicit target must stay implicit, or the chooser would not list other apps.
+        assertNull(target.component)
+        @Suppress("DEPRECATION")
+        val excluded = chooser.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS)!!
+        assertEquals(listOf<Any>(ownViewer), excluded.toList())
     }
 }
