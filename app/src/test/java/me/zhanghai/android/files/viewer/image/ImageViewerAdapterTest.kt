@@ -1316,8 +1316,11 @@ class ImageViewerAdapterTest {
         val gate = NeighborPreloadGate(current)
         val readPriority = ViewerReadPriority().apply { onPageSelected(current) }
         val timeout = 15_000L
+        // The neighbor's info read hangs and is not given up on before it is selected. Giving up
+        // is the preload info timeout (#291), which has tests of its own.
         val adapter = ImageViewerAdapter(
-            activity, {}, gate, readPriority = readPriority, loadTimeoutMillis = timeout
+            activity, {}, gate, readPriority = readPriority, loadTimeoutMillis = timeout,
+            preloadInfoTimeoutMillis = timeout * 10
         ) { path ->
             if (path == current) {
                 imageInfo().also { gate.onPageLoaded(current) }
