@@ -7,6 +7,7 @@ package me.zhanghai.android.files.settings
 
 import android.content.SharedPreferences
 import android.net.Uri
+import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.app.migratePathSettingsKeys
 import me.zhanghai.android.files.compat.PreferenceManagerCompat
@@ -49,7 +50,10 @@ object SettingsTransfer {
 
     fun importFrom(text: String) {
         val json = validate(text)
-        putAll(defaultPreferences(), decodePreferences(json.getJSONObject("preferences")))
+        putAll(
+            defaultPreferences(), decodePreferences(json.getJSONObject("preferences")),
+            keepIfMissing = keysKeptIfMissing()
+        )
         putAll(pathPreferences(), decodePreferences(json.getJSONObject("pathPreferences")))
         // A file exported from 2.1.7 still has plaintext path suffixes.
         migratePathSettingsKeys()
@@ -177,9 +181,39 @@ object SettingsTransfer {
             throw TransferException(TransferException.Kind.INVALID)
         }
 
-    private fun putAll(preferences: SharedPreferences, values: Map<String, Any>) {
+    /**
+     * Settings that an older export does not have: a file from 2.1.12 has no switch for restoring
+     * the open tabs. Importing it must not turn such a setting back to its default, so the
+     * current value stays unless the file has one.
+     */
+    private fun keysKeptIfMissing(): Set<String> =
+        setOf(application.getString(R.string.pref_key_file_list_restore_tabs))
+
+    /**
+     * Replaces all [preferences] with [values]. A key of [keepIfMissing] that [values] lacks keeps
+     * its current value.
+     */
+    internal fun putAll(
+        preferences: SharedPreferences,
+        values: Map<String, Any>,
+        keepIfMissing: Set<String> = emptySet()
+    ) {
+        val kept = LinkedHashMap<String, Any>()
+        for (key in keepIfMissing) {
+            if (key !in values) {
+                preferences.all[key]?.let { kept[key] = it }
+            }
+        }
         val editor = preferences.edit()
         editor.clear()
+        putValues(editor, kept)
+        putValues(editor, values)
+        if (!editor.commit()) {
+            throw IOException("Could not store settings")
+        }
+    }
+
+    private fun putValues(editor: SharedPreferences.Editor, values: Map<String, Any>) {
         for ((key, value) in values) {
             when (value) {
                 is String -> editor.putString(key, value)
@@ -193,9 +227,6 @@ object SettingsTransfer {
                 is Boolean -> editor.putBoolean(key, value)
                 else -> throw TransferException(TransferException.Kind.INVALID)
             }
-        }
-        if (!editor.commit()) {
-            throw IOException("Could not store settings")
         }
     }
 
