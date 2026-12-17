@@ -43,6 +43,7 @@ import java8.nio.file.Paths
 import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.ui.FailureArtifactsRule
 import me.zhanghai.android.files.ui.SystemDialogs
+import me.zhanghai.android.files.ui.loopMainThreadForAtLeast
 import me.zhanghai.android.files.ui.quietlyOnView
 import me.zhanghai.android.files.ui.resolveOpenWithIfPresent
 import me.zhanghai.android.files.ui.scrollUntilCompletelyDisplayed
@@ -663,9 +664,15 @@ class UiSmokeTest {
     }
 
     private fun assertBrokenImagePage(title: String, allowPartialImage: Boolean) {
-        waitUntilCondition("viewer settled on $title") {
-            isErrorTextDisplayed() || isVisibleImageDisplayed()
+        val settled = {
+            (isErrorTextDisplayed() || isVisibleImageDisplayed()) && !isProgressDisplayed()
         }
+        waitUntilCondition("viewer settled on $title", condition = settled)
+        // A neighbor that failed as a preload is loaded again when it is selected
+        // (reloadIfFailed): that hides its error page and shows the spinner for a moment, then
+        // the page fails again. Let that run out before looking at the page.
+        quietlyOnView(isRoot()).perform(loopMainThreadForAtLeast(RELOAD_SETTLE_MILLIS))
+        waitUntilCondition("viewer still settled on $title", condition = settled)
         onView(seenWithId(R.id.progress)).check(doesNotExist())
         assertEquals(title, visibleToolbarTitle())
         if (allowPartialImage && isVisibleImageDisplayed() && !isErrorTextDisplayed()) {
@@ -814,3 +821,6 @@ class UiSmokeTest {
         return resumed
     }
 }
+
+/** Longer than the progress indicator's show delay and a failing reload of a page. */
+private const val RELOAD_SETTLE_MILLIS = 600L
