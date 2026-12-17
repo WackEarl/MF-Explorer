@@ -53,7 +53,9 @@ import me.zhanghai.android.files.ui.waitUntilDisplayed
 import me.zhanghai.android.files.viewer.image.ImageViewerActivity
 import org.hamcrest.CoreMatchers.allOf
 import org.hamcrest.CoreMatchers.anyOf
+import org.hamcrest.Description
 import org.hamcrest.Matcher
+import org.hamcrest.TypeSafeMatcher
 import androidx.test.uiautomator.UiDevice
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -362,8 +364,8 @@ class UiSmokeTest {
         ImageViewerActivity.putExtras(intent, listOf(path), 0)
         ActivityScenario.launch<ImageViewerActivity>(intent).useCapturing {
             waitUntilDisplayed(visibleImage())
-            onView(allOf(withId(R.id.errorText), isDisplayed())).check(doesNotExist())
-            onView(allOf(withId(R.id.progress), isDisplayed())).check(doesNotExist())
+            onView(seenWithId(R.id.errorText)).check(doesNotExist())
+            onView(seenWithId(R.id.progress)).check(doesNotExist())
             onView(withText(UiSmokeFixture.IMAGE_NAME)).check(matches(isDisplayed()))
         }
     }
@@ -381,7 +383,7 @@ class UiSmokeTest {
             )
             waitUntilCondition("image viewer is resumed") { isImageViewerResumed() }
             waitUntilDisplayed(visibleImage())
-            onView(allOf(withId(R.id.errorText), isDisplayed())).check(doesNotExist())
+            onView(seenWithId(R.id.errorText)).check(doesNotExist())
             onView(withText(UiSmokeFixture.IMAGE_NAME)).check(matches(isDisplayed()))
 
             pressBack()
@@ -460,7 +462,7 @@ class UiSmokeTest {
                 "progress still visible after ${System.currentTimeMillis() - started} ms",
                 System.currentTimeMillis() - started <= 10_000L
             )
-            onView(allOf(withId(R.id.progress), isDisplayed())).check(doesNotExist())
+            onView(seenWithId(R.id.progress)).check(doesNotExist())
 
             val title = visibleToolbarTitle()
             val expected = UiSmokeFixture.SWIPE_IMAGES.find { it.first == title }
@@ -506,6 +508,25 @@ class UiSmokeTest {
             withText(name),
             isDescendantOfA(withId(R.id.breadcrumbLayout))
         )
+
+    /**
+     * The view with [id] that the user can see. The viewer's DepthPageTransformer keeps the next
+     * page centered on the screen with an alpha of 0, so Espresso's isDisplayed() also matches
+     * the views of that page, and a query for the error text or the progress indicator finds
+     * two views (AmbiguousViewMatcherException) as soon as the neighbor has failed or still loads.
+     */
+    private fun seenWithId(id: Int): Matcher<View> =
+        allOf(withId(id), isDisplayed(), isNotFadedOut())
+
+    private fun isNotFadedOut(): Matcher<View> =
+        object : TypeSafeMatcher<View>() {
+            override fun describeTo(description: Description) {
+                description.appendText("has no ancestor or own alpha of 0")
+            }
+
+            override fun matchesSafely(view: View): Boolean =
+                generateSequence(view) { it.parent as? View }.all { it.alpha > 0f }
+        }
 
     private fun visibleImage(): Matcher<View> =
         anyOf(
@@ -645,14 +666,14 @@ class UiSmokeTest {
         waitUntilCondition("viewer settled on $title") {
             isErrorTextDisplayed() || isVisibleImageDisplayed()
         }
-        onView(allOf(withId(R.id.progress), isDisplayed())).check(doesNotExist())
+        onView(seenWithId(R.id.progress)).check(doesNotExist())
         assertEquals(title, visibleToolbarTitle())
         if (allowPartialImage && isVisibleImageDisplayed() && !isErrorTextDisplayed()) {
             return
         }
-        onView(allOf(withId(R.id.errorText), isDisplayed()))
+        onView(seenWithId(R.id.errorText))
             .check(matches(withText(R.string.image_viewer_error)))
-        onView(allOf(withId(R.id.errorText), isDisplayed())).check { view, noView ->
+        onView(seenWithId(R.id.errorText)).check { view, noView ->
             if (noView != null) {
                 throw noView
             }
@@ -713,7 +734,7 @@ class UiSmokeTest {
 
     private fun isErrorTextDisplayed(): Boolean =
         try {
-            quietlyOnView(allOf(withId(R.id.errorText), isDisplayed())).check(matches(isDisplayed()))
+            quietlyOnView(seenWithId(R.id.errorText)).check(matches(isDisplayed()))
             true
         } catch (_: Throwable) {
             false
@@ -729,7 +750,7 @@ class UiSmokeTest {
 
     private fun isProgressDisplayed(): Boolean =
         try {
-            quietlyOnView(allOf(withId(R.id.progress), isDisplayed())).check(matches(isDisplayed()))
+            quietlyOnView(seenWithId(R.id.progress)).check(matches(isDisplayed()))
             true
         } catch (_: Throwable) {
             false
