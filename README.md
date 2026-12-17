@@ -17,6 +17,7 @@ This project keeps the original copyright notices and adds its own changes on to
 - NFSv3, with pipelined reads
 - Folder tabs that survive a restart (can be turned off in the settings)
 - Running file jobs in the toolbar
+- Video player (AndroidX Media3) for local and network files, with A-B repeat, repeat of the whole video, slow motion down to 0.25× and pinch zoom with pan. "Open with" still offers other video apps.
 - Export and import of settings, servers, tabs and folder view. The file stores passwords, SFTP private keys and WebDAV tokens in plain text.
 
 ## Also included

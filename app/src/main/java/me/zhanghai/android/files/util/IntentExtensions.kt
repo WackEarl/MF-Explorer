@@ -22,7 +22,9 @@ import me.zhanghai.android.files.compat.removeFlagsCompat
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.intentType
 import me.zhanghai.android.files.file.isImage
+import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.viewer.image.ImageViewerActivity
+import me.zhanghai.android.files.viewer.video.VideoPlayerActivity
 import kotlin.reflect.KClass
 
 fun <T : Context> KClass<T>.createIntent(): Intent = Intent(application, java)
@@ -186,6 +188,21 @@ fun Intent.setOwnImageViewerComponent(mimeType: MimeType, withChooser: Boolean):
             component = ComponentName(
                 BuildConfig.APPLICATION_ID,
                 ImageViewerActivity::class.java.name
+            )
+        }
+    }
+
+/**
+ * Makes an implicit `ACTION_VIEW` intent target this app's own [VideoPlayerActivity] when a video
+ * is opened from inside the app without asking for a chooser. "Open with" (`withChooser = true`)
+ * keeps the implicit intent so the user can still pick another video app.
+ */
+fun Intent.setOwnVideoPlayerComponent(mimeType: MimeType, withChooser: Boolean): Intent =
+    apply {
+        if (!withChooser && mimeType.isVideo) {
+            component = ComponentName(
+                BuildConfig.APPLICATION_ID,
+                VideoPlayerActivity::class.java.name
             )
         }
     }

@@ -9,6 +9,8 @@
 
     <color name="dark_30_percent">#4D000000</color>
     <color name="dark_50_percent">#80000000</color>
+    <!-- Highlights an active control of the video player on its black surface. -->
+    <color name="video_player_active">#FFD54F</color>
     <color name="dark_70_percent">#B3000000</color>
 
     <color name="system_window_scrim_light">#99FFFFFF</color>
