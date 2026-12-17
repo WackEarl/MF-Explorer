@@ -1,0 +1,94 @@
+/*
+ * Copyright (c) 2026 Hai Zhang <dreaming.in.code.zh@gmail.com>
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.viewer.pdf
+
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * The AndroidX PDF viewer accepts only `content:` and `file:` URIs and throws for any other
+ * scheme, so the activity must reject the rest before it hands the URI over.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class PdfViewerWiringTest {
+    private val context = RuntimeEnvironment.getApplication()
+
+    private fun viewIntent(uri: String?): Intent =
+        Intent(Intent.ACTION_VIEW).apply {
+            if (uri != null) {
+                setDataAndType(Uri.parse(uri), "application/pdf")
+            } else {
+                type = "application/pdf"
+            }
+        }
+
+    @Test
+    fun contentAndFileUrisAreDocuments() {
+        for (uri in listOf(
+            "content://${context.packageName}.file_provider/storage/emulated/0/a.pdf",
+            "content://com.example.provider/doc/1",
+            "file:///storage/emulated/0/a.pdf"
+        )) {
+            assertEquals(uri, Uri.parse(uri), viewIntent(uri).pdfDocumentUri)
+        }
+    }
+
+    @Test
+    fun otherSchemesAndNoDataAreNotDocuments() {
+        for (uri in listOf("https://example.com/a.pdf", "ftp://example.com/a.pdf", "/a.pdf")) {
+            assertNull(uri, viewIntent(uri).pdfDocumentUri)
+        }
+        assertNull(viewIntent(null).pdfDocumentUri)
+    }
+
+    @Test
+    fun manifestResolvesOpeningAPdfToThePdfViewer() {
+        val intent = viewIntent(
+            "content://${context.packageName}.file_provider/storage/emulated/0/a.pdf"
+        ).setPackage(context.packageName)
+
+        val names = context.packageManager.queryIntentActivities(intent, 0)
+            .map { it.activityInfo.name }
+
+        // "Save as" matches every type as well.
+        assertTrue(names.toString(), PdfViewerActivity::class.java.name in names)
+    }
+
+    /**
+     * The viewer reads the document in a service of the library, which the manifest merger must
+     * bring in. Without it the viewer would load forever.
+     */
+    @Test
+    fun libraryDocumentServiceIsMergedIntoTheManifest() {
+        val service = context.packageManager.getServiceInfo(
+            ComponentName(context.packageName, "androidx.pdf.service.PdfDocumentServiceImpl"), 0
+        )
+
+        assertNotNull(service)
+        assertFalse(service.exported)
+    }
+
+    @Test
+    fun pdfViewerActivityIsExportedForOtherApps() {
+        val activity = context.packageManager.getActivityInfo(
+            ComponentName(context.packageName, PdfViewerActivity::class.java.name), 0
+        )
+
+        assertTrue(activity.exported)
+    }
+}

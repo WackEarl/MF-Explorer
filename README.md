@@ -12,11 +12,16 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 
 This project keeps the original copyright notices and adds its own changes on top. Modifications in this repository are dated 2026.
 
+## Requirements
+
+Android 12 (API 31) or newer.
+
 ## Added in this fork
 
 - NFSv3, with pipelined reads
 - Folder tabs that survive a restart (can be turned off in the settings)
 - Running file jobs in the toolbar
+- PDF viewer (AndroidX PDF) for local and network files. With SDK extension 13 it also offers text search, text selection and password prompts. Devices without that extension, which not every Android 12 device has, only render the pages.
 - Export and import of settings, servers, tabs and folder view. The file stores passwords, SFTP private keys and WebDAV tokens in plain text.
 
 ## Also included

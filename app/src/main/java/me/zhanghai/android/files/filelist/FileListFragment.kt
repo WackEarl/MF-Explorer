@@ -128,6 +128,7 @@ import me.zhanghai.android.files.util.isOrientationLandscape
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOnEditorConfirmActionListener
 import me.zhanghai.android.files.util.setOwnImageViewerComponent
+import me.zhanghai.android.files.util.setOwnPdfViewerComponent
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.supportsExternalStorageManager
@@ -1680,6 +1681,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     maybeAddImageViewerActivityExtras(this, path, mimeType)
                 }
                 .setOwnImageViewerComponent(mimeType, withChooser)
+                .setOwnPdfViewerComponent(mimeType, withChooser)
                 .let {
                     if (withChooser) {
                         it.withChooser(

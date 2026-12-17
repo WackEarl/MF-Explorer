@@ -16,7 +16,7 @@ android {
     ndkVersion '30.0.16248370'
     defaultConfig {
         applicationId 'com.wackearl.mfexplorer'
-        minSdk 26
+        minSdk 31
         // Not supporting the ACCESS_LOCAL_NETWORK runtime permission yet.
         //noinspection OldTargetApi
         targetSdk 36
@@ -139,6 +139,9 @@ dependencies {
     implementation "androidx.lifecycle:lifecycle-process:$androidx_lifecycle_version"
     implementation "androidx.lifecycle:lifecycle-runtime-ktx:$androidx_lifecycle_version"
     implementation "androidx.lifecycle:lifecycle-viewmodel-ktx:$androidx_lifecycle_version"
+    // AndroidX PDF viewer (its own minSdk is 28, ours is 31). Without SDK extension 13 it falls back to
+    // the platform PdfRenderer: pages render, but there is no text search, selection or password.
+    implementation 'androidx.pdf:pdf-viewer-fragment:1.0.0-beta01'
     implementation 'androidx.preference:preference-ktx:1.2.1'
     implementation 'androidx.recyclerview:recyclerview:1.4.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.2.0'

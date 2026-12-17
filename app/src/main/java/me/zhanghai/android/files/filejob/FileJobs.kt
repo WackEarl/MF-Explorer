@@ -94,6 +94,7 @@ import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOwnImageViewerComponent
+import me.zhanghai.android.files.util.setOwnPdfViewerComponent
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.toEnumSet
 import me.zhanghai.android.files.util.toUserMessage
@@ -1493,6 +1494,7 @@ class OpenFileJob(
                 .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 .apply { extraPath = file }
                 .setOwnImageViewerComponent(mimeType, withChooser)
+                .setOwnPdfViewerComponent(mimeType, withChooser)
                 .let {
                     if (withChooser) {
                         it.withChooser(
