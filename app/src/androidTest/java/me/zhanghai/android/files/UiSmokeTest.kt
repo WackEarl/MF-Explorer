@@ -671,8 +671,11 @@ class UiSmokeTest {
         if (allowPartialImage && isVisibleImageDisplayed() && !isErrorTextDisplayed()) {
             return
         }
-        onView(seenWithId(R.id.errorText))
-            .check(matches(withText(R.string.image_viewer_error)))
+        // The page says what failed, then that a tap tries again (image_viewer_error_retry).
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val expectedText = context.getString(R.string.image_viewer_error) + "\n" +
+            context.getString(R.string.image_viewer_error_retry)
+        onView(seenWithId(R.id.errorText)).check(matches(withText(expectedText)))
         onView(seenWithId(R.id.errorText)).check { view, noView ->
             if (noView != null) {
                 throw noView
