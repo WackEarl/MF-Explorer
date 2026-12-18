@@ -738,7 +738,7 @@
     <string name="settings_restore_tabs_summary">Aus speichert keine Tabs und löscht die gespeicherten</string>
     <string name="settings_transfer_title">Einstellungsdatei</string>
     <string name="settings_debug_log_title">Debug-Protokoll</string>
-    <string name="settings_debug_log_summary">Schreibt für jeden Bildladevorgang im Viewer eine Zeile in eine Protokolldatei im App-Speicher: Ladezeiten, Quellentyp und Fehler. Keine Pfade, Hosts oder Freigabenamen.</string>
+    <string name="settings_debug_log_summary">Schreibt Bildladevorgänge im Viewer und Ereignisse des Videoplayers (erstes Bild, Puffern, Decoder, Fehler, Sprünge) in eine Protokolldatei im App-Speicher: Ladezeiten, Quellentyp und Fehler. Keine Pfade, Hosts oder Freigabenamen.</string>
     <string name="settings_debug_log_share_title">Protokoll teilen</string>
     <string name="settings_debug_log_clear_title">Protokoll löschen</string>
     <string name="settings_debug_log_empty">Das Debug-Protokoll ist leer</string>

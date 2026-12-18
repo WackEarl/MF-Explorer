@@ -1,40 +1,134 @@
-# MF Explorer
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="art/readme/banner-dark.svg">
+    <img src="art/readme/banner-light.svg" alt="MF Explorer" width="800">
+  </picture>
+</p>
 
-A modified fork of [Material Files](https://github.com/zhanghai/MaterialFiles) by [Hai Zhang](https://github.com/zhanghai). The application id is `com.wackearl.mfexplorer`, and this fork is signed with its own key, so it installs as a separate app next to Material Files. The `namespace` and the Java/Kotlin packages are still `me.zhanghai.android.files`.
+<h3 align="center">File manager for network storage</h3>
 
-## Based on Material Files by Hai Zhang
+<p align="center">
+  An open source Android file manager for local files and network shares over SFTP, SMB, FTP, FTPS, WebDAV and NFSv3,<br>
+  with built-in viewers for images, videos and PDFs.
+</p>
 
-MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/MaterialFiles), an open source Material Design file manager created by [Hai Zhang](https://github.com/zhanghai).
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#build">Build</a> ·
+  <a href="#contributing">Contributing</a> ·
+  <a href="#license">License</a>
+</p>
 
-- Upstream repository: https://github.com/zhanghai/MaterialFiles
-- License: [GNU General Public License v3.0](LICENSE)
-- Author: [Hai Zhang](https://github.com/zhanghai) ([website](https://resume.zhanghai.me/))
+<p align="center">
+  <a href="https://github.com/WackEarl/MF-Explorer/actions/workflows/android.yml"><img src="https://github.com/WackEarl/MF-Explorer/actions/workflows/android.yml/badge.svg?branch=master" alt="Android CI status"></a>
+  <a href="https://github.com/WackEarl/MF-Explorer/actions/workflows/android-emulator.yml"><img src="https://github.com/WackEarl/MF-Explorer/actions/workflows/android-emulator.yml/badge.svg?branch=master" alt="Emulator test status"></a>
+  <a href="https://github.com/WackEarl/MF-Explorer/releases"><img src="https://img.shields.io/github/v/release/WackEarl/MF-Explorer?include_prereleases" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/WackEarl/MF-Explorer" alt="License: GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/Android-12%2B%20(API%2031)-3DDC84?logo=android&logoColor=white" alt="Android 12 or newer">
+</p>
 
-This project keeps the original copyright notices and adds its own changes on top. Modifications in this repository are dated 2026.
+MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/MaterialFiles) by [Hai Zhang](https://github.com/zhanghai). It keeps the Material Design file manager at its core and focuses on working with files on servers and network storage.
 
-## Requirements
+## Features
 
-Android 12 (API 31) or newer.
+<table>
+<tr>
+<td width="50%" valign="top">
 
-## Added in this fork
-
+**🌐 Network storage**
+- SFTP, with password or private key
+- SMB, with discovery of SMB servers on the local network
+- FTP and FTPS
+- WebDAV
 - NFSv3, with pipelined reads
-- Folder tabs that survive a restart (can be turned off in the settings)
-- Running file jobs in the toolbar
-- Video player (AndroidX Media3) for local and network files, with A-B repeat, repeat of the whole video, slow motion down to 0.25× and pinch zoom with pan. "Open with" still offers other video apps.
-- PDF viewer (AndroidX PDF) for local and network files. With SDK extension 13 it also offers text search (the magnifier in the toolbar), text selection and password prompts. Devices without that extension, which not every Android 12 device has, only render the pages; there the toolbar menu has "Open with" to hand an encrypted or otherwise unsupported document to another app.
-- Export and import of settings, servers, tabs and folder view. The file stores passwords, SFTP private keys and WebDAV tokens in plain text.
+- Timeouts for FTP and SFTP, so a silent server does not block the others
+- Cached connections are dropped when the network or a storage changes
+- Stored credentials are encrypted with the Android Keystore
 
-## Also included
+</td>
+<td width="50%" valign="top">
 
-- Breadcrumb navigation
-- Root access
+**🎬 Viewers**
+- Video player (AndroidX Media3) for local and network files, with A-B repeat, repeat of the whole video, slow motion down to 0.25× and pinch zoom with pan
+- PDF viewer (AndroidX PDF) for local and network files; with SDK extension 13 also text search, text selection and password prompts, otherwise page rendering with "Open with" as a fallback
+- Image viewer and text editor
+- "Open with" still offers other apps
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**🗂️ File operations**
+- Trash: deleted files move to a trash folder on the same storage, can be restored, and the trash can be emptied automatically after a number of days
+- Batch rename of selected files, with a pattern (`{name}`, `{ext}`, `{n}`, `{n:3}`, `{date}`) or search and replace with optional regular expressions, and a preview
 - View, extract and create common archives
-- FTP, FTPS, SFTP, SMB and WebDAV
-- Custom colors, and a night mode with optional true black
+- Running file jobs in the toolbar
 - Symbolic links, file permissions and SELinux context
+- Root access
+
+</td>
+<td valign="top">
+
+**⚙️ App**
+- Folder tabs that survive a restart (can be turned off)
+- Breadcrumb navigation
+- Built-in FTP server to share files from the device
+- Export and import of settings, servers, tabs and folder view
+- Opt-in debug log for image loading and video playback (first frame, buffering, decoders, errors, seeks), without paths, hosts or file names, shareable from the settings
+- Custom colors, and a night mode with optional true black
+
+</td>
+</tr>
+</table>
+
+> [!WARNING]
+> The settings export file contains server passwords, the FTP server password, SFTP private keys with their passphrases and WebDAV access tokens in plain text. Keep it somewhere safe.
+
+## Install
+
+MF Explorer needs **Android 12 (API 31)** or newer.
+
+Download the signed APK (`MF-Explorer-<version>.apk`) from the [releases page](https://github.com/WackEarl/MF-Explorer/releases) and install it. The application id is `com.wackearl.mfexplorer` and the APK is signed with its own key, so it installs as a separate app next to Material Files.
+
+## Build
+
+Requirements: JDK 21, the Android SDK and the Android NDK (the NFS client is built from the `libnfs` submodule).
+
+```sh
+git clone --recurse-submodules https://github.com/WackEarl/MF-Explorer.git
+cd MF-Explorer
+./gradlew assembleDebug
+```
+
+If you cloned without submodules, run `git submodule update --init` first.
+
+Checks that CI runs on every push and pull request:
+
+```sh
+./gradlew :app:detekt
+./gradlew testDebugUnitTest :app:jacocoTestReport
+./gradlew assembleDebug lintDebug lintVitalRelease
+```
+
+Instrumented tests run on an Android emulator in CI. For a signed release build, copy [`signing.properties.example`](signing.properties.example) to `signing.properties` and fill in your keystore.
+
+The `namespace` and the Java/Kotlin packages are still `me.zhanghai.android.files`.
+
+## Contributing
+
+Bug reports and pull requests are welcome in the [issue tracker](https://github.com/WackEarl/MF-Explorer/issues). Please make sure the CI checks above pass locally, and add tests for fixes and new features.
+
+Security issues: see [SECURITY.md](SECURITY.md). Privacy: see [PRIVACY.md](PRIVACY.md).
+
+## Credits
+
+MF Explorer is based on [Material Files](https://github.com/zhanghai/MaterialFiles), an open source Material Design file manager created by [Hai Zhang](https://github.com/zhanghai) ([website](https://resume.zhanghai.me/)). This project keeps the original copyright notices and adds its own changes on top. Modifications in this repository are dated 2026.
 
 ## License
+
+MF Explorer is licensed under the [GNU General Public License v3.0](LICENSE).
 
     Copyright (C) 2018 Hai Zhang
 

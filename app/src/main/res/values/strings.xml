@@ -872,7 +872,7 @@
     <string name="settings_restore_tabs_summary">Off saves no tabs and deletes the saved ones</string>
     <string name="settings_transfer_title">Settings file</string>
     <string name="settings_debug_log_title">Debug log</string>
-    <string name="settings_debug_log_summary">Writes one line per image load in the viewer to a log file in the app storage: timing, source type and errors. No paths, hosts or share names.</string>
+    <string name="settings_debug_log_summary">Writes image viewer loads and video player events (first frame, buffering, decoders, errors, seeks) to a log file in the app storage: timing, source type and errors. No paths, hosts or share names.</string>
     <string name="settings_debug_log_share_title">Share log</string>
     <string name="settings_debug_log_clear_title">Clear log</string>
     <string name="settings_debug_log_empty">The debug log is empty</string>
