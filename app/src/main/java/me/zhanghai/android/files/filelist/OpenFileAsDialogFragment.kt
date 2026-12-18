@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.filelist
 
 import android.app.Dialog
+import android.content.ComponentName
 import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
@@ -14,13 +15,17 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java8.nio.file.Path
 import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
+import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableParceler
 import me.zhanghai.android.files.util.args
+import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnVideoPlayer
 import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.finish
@@ -40,10 +45,22 @@ class OpenFileAsDialogFragment : AppCompatDialogFragment() {
             .create()
 
     private fun openAs(mimeType: MimeType) {
-        val intent = args.path.fileProviderUri.createViewIntent(mimeType)
+        val viewIntent = args.path.fileProviderUri.createViewIntent(mimeType)
             .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             .apply { extraPath = args.path }
-            .withChooser()
+        // "Video" and "Any file" list the exported alias of the video player, and a start
+        // through the alias counts as a call from another app, which may not play a URI of this app's file
+        // provider. Use the same chooser as "Open with": the alias is left out, and this app's
+        // entry is an explicit intent to the player itself.
+        val intent = if (mimeType.isVideo || mimeType == MimeType.ANY) {
+            viewIntent.chooserWithOwnVideoPlayer(
+                Intent(viewIntent).setComponent(
+                    ComponentName(BuildConfig.APPLICATION_ID, INTERNAL_VIDEO_PLAYER_CLASS_NAME)
+                )
+            )
+        } else {
+            viewIntent.withChooser()
+        }
         startActivitySafe(intent)
         finish()
     }

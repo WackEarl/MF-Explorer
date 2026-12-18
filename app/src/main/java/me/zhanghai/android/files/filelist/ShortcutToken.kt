@@ -74,15 +74,64 @@ object ShortcutToken {
 
     @Synchronized
     private fun key(): SecretKey {
-        wrappingKey()?.let { wrapping ->
-            return try {
-                keyWrappedBy(wrapping)
-            } catch (e: Exception) {
-                // Fall back to a key in app-private preferences.
-                keyInPreferences()
+        cachedKey?.let { return it }
+        val preferences = preferences()
+        // Once a key is stored, only that key is used, so that tokens never change. A key wrapped
+        // by the Keystore wins over a plain key, which an earlier version may have stored next to
+        // it when the Keystore was temporarily unavailable.
+        val key = if (preferences.contains(PREF_WRAPPED_KEY)) {
+            unwrapKey(preferences)
+        } else {
+            val plain = plainKey(preferences)
+            if (plain != null) {
+                // Keep the plain key, and protect it with the Keystore when that works.
+                wrapPlainKey(preferences, plain) ?: plain
+            } else {
+                createKey(preferences)
             }
         }
-        return keyInPreferences()
+        return SecretKeySpec(key, "HmacSHA256").also { cachedKey = it }
+    }
+
+    private fun unwrapKey(preferences: SharedPreferences): ByteArray {
+        val wrapping = wrappingKey() ?: throw IllegalStateException("Keystore unavailable")
+        val wrapped = preferences.getString(PREF_WRAPPED_KEY, null)
+        val iv = preferences.getString(PREF_WRAPPED_KEY_IV, null)
+            ?: throw IllegalStateException("Wrapped key without IV")
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.DECRYPT_MODE, wrapping,
+            GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP))
+        )
+        return cipher.doFinal(Base64.decode(wrapped, Base64.NO_WRAP))
+    }
+
+    private fun plainKey(preferences: SharedPreferences): ByteArray? =
+        preferences.getString(PREF_KEY, null)?.let { Base64.decode(it, Base64.NO_WRAP) }
+
+    /** Stores [bytes] wrapped by the Keystore and returns them, or null if that is not possible. */
+    private fun wrapPlainKey(preferences: SharedPreferences, bytes: ByteArray): ByteArray? =
+        try {
+            val wrapping = wrappingKey() ?: return null
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, wrapping)
+            val wrapped = cipher.doFinal(bytes)
+            val committed = preferences.edit()
+                .putString(PREF_WRAPPED_KEY, Base64.encodeToString(wrapped, Base64.NO_WRAP))
+                .putString(PREF_WRAPPED_KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .remove(PREF_KEY)
+                .commit()
+            if (committed) bytes else null
+        } catch (e: Exception) {
+            null
+        }
+
+    private fun createKey(preferences: SharedPreferences): ByteArray {
+        val bytes = newKeyBytes()
+        wrapPlainKey(preferences, bytes)?.let { return it }
+        preferences.edit().putString(PREF_KEY, Base64.encodeToString(bytes, Base64.NO_WRAP))
+            .commit()
+        return bytes
     }
 
     private fun wrappingKey(): SecretKey? =
@@ -105,43 +154,6 @@ object ShortcutToken {
             null
         }
 
-    private fun keyWrappedBy(wrapping: SecretKey): SecretKey {
-        val preferences = preferences()
-        val wrapped = preferences.getString(PREF_WRAPPED_KEY, null)
-        val iv = preferences.getString(PREF_WRAPPED_KEY_IV, null)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        val bytes = if (wrapped != null && iv != null) {
-            cipher.init(
-                Cipher.DECRYPT_MODE, wrapping,
-                GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP))
-            )
-            cipher.doFinal(Base64.decode(wrapped, Base64.NO_WRAP))
-        } else {
-            val bytes = newKeyBytes()
-            cipher.init(Cipher.ENCRYPT_MODE, wrapping)
-            preferences.edit()
-                .putString(PREF_WRAPPED_KEY, Base64.encodeToString(cipher.doFinal(bytes), Base64.NO_WRAP))
-                .putString(PREF_WRAPPED_KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-                .commit()
-            bytes
-        }
-        return SecretKeySpec(bytes, "HmacSHA256")
-    }
-
-    private fun keyInPreferences(): SecretKey {
-        val preferences = preferences()
-        val stored = preferences.getString(PREF_KEY, null)
-        val bytes = if (stored != null) {
-            Base64.decode(stored, Base64.NO_WRAP)
-        } else {
-            newKeyBytes().also {
-                preferences.edit().putString(PREF_KEY, Base64.encodeToString(it, Base64.NO_WRAP))
-                    .commit()
-            }
-        }
-        return SecretKeySpec(bytes, "HmacSHA256")
-    }
-
     private fun newKeyBytes() = ByteArray(32).also { SecureRandom().nextBytes(it) }
 
     private fun preferences(): SharedPreferences =
@@ -150,4 +162,7 @@ object ShortcutToken {
     private const val PREF_WRAPPED_KEY = "wrapped_key"
     private const val PREF_WRAPPED_KEY_IV = "wrapped_key_iv"
     private const val PREF_KEY = "key"
+
+    @Volatile
+    private var cachedKey: SecretKey? = null
 }

@@ -28,7 +28,13 @@ class OpenFileActivity : AppActivity() {
         super.onCreate(savedInstanceState)
 
         val intent = intent
-        val path = intent.extraPath
+        // Another app can send the path extra with a wrong type, which must not crash this
+        // exported activity.
+        val path = try {
+            intent.extraPath
+        } catch (e: RuntimeException) {
+            null
+        }
         val mimeType = intent.type?.asMimeTypeOrNull()
         // A pinned shortcut is started by the launcher, another app. It is accepted only with the
         // token that this app put into the shortcut, so another app cannot have an arbitrary path
