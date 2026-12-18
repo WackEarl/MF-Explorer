@@ -12,21 +12,24 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * The executor for background work that is started from the main thread, such as loading a file
- * list. It replaces AsyncTask.THREAD_POOL_EXECUTOR, which is deprecated, and has the same
- * sizing: between 2 and 4 core threads depending on the number of processors, a queue of 128,
- * and up to processors * 2 + 1 threads while the queue is full.
+ * The executor for background I/O work started from the main thread, such as loading a file list,
+ * observing paths, or reading file metadata. It replaces the deprecated
+ * AsyncTask.THREAD_POOL_EXECUTOR.
+ *
+ * Uses up to 64 on-demand daemon threads with core thread timeout so blocked I/O calls cannot
+ * starve unrelated background tasks, while idle threads shut down after 30 seconds.
  */
 object BackgroundExecutor {
+    private const val MAX_POOL_SIZE = 64
+
     val service: ExecutorService by lazy {
-        val cpuCount = Runtime.getRuntime().availableProcessors()
-        val corePoolSize = (cpuCount + 1).coerceIn(2, 4)
-        val maximumPoolSize = cpuCount * 2 + 1
         val threadNumber = AtomicInteger(1)
         ThreadPoolExecutor(
-            corePoolSize, maximumPoolSize, 30, TimeUnit.SECONDS, LinkedBlockingQueue(128)
+            MAX_POOL_SIZE, MAX_POOL_SIZE, 30, TimeUnit.SECONDS, LinkedBlockingQueue()
         ) { runnable ->
-            Thread(runnable, "BackgroundExecutor-" + threadNumber.getAndIncrement())
+            Thread(runnable, "BackgroundExecutor-" + threadNumber.getAndIncrement()).apply {
+                isDaemon = true
+            }
         }.apply {
             allowCoreThreadTimeOut(true)
         }

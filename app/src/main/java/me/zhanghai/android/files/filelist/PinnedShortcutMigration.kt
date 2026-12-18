@@ -8,10 +8,10 @@ package me.zhanghai.android.files.filelist
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.os.AsyncTask
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import java8.nio.file.Paths
+import me.zhanghai.android.files.util.BackgroundExecutor
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.logFailure
 import java.util.concurrent.Executor
@@ -72,7 +72,7 @@ object PinnedShortcutMigration {
             .build()
     }
 
-    internal var backgroundExecutor: Executor = AsyncTask.THREAD_POOL_EXECUTOR
+    internal var backgroundExecutor: Executor = BackgroundExecutor.service
 
     private const val TAG = "PinnedShortcutMigration"
 }

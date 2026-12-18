@@ -22,6 +22,7 @@ import java8.nio.file.attribute.FileAttributeView
 import java8.nio.file.attribute.UserPrincipalLookupService
 import java8.nio.file.spi.FileSystemProvider
 import me.zhanghai.android.files.filelist.FileListLiveData
+import me.zhanghai.android.files.filelist.PinnedShortcutMigration
 import me.zhanghai.android.files.storage.LanSmbServerListLiveData
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -176,5 +177,21 @@ class BackgroundExecutorTest {
         } finally {
             liveData.close()
         }
+    }
+    @Test
+    fun pinnedShortcutMigrationUsesBackgroundExecutorNotAsyncTask() {
+        val done = CountDownLatch(1)
+        val threadName = AtomicReference("")
+        PinnedShortcutMigration.backgroundExecutor.execute {
+            threadName.set(Thread.currentThread().name)
+            done.countDown()
+        }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        val name = threadName.get()
+        assertFalse("ran on deprecated AsyncTask thread: $name", name.startsWith("AsyncTask"))
+        assertTrue(
+            "expected BackgroundExecutor-* thread, got: $name",
+            name.startsWith("BackgroundExecutor-")
+        )
     }
 }
