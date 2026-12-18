@@ -147,13 +147,57 @@ class VideoPlayerWiringTest {
     }
 
     @Test
-    fun aUriOfTheFileProviderThatHasNoPathIsRefusedInsteadOfCrashing() {
+    fun aUriOfTheFileProviderThatHasNoPathFailsWhenOpenedInsteadOfCrashing() {
+        // The path is resolved when the video is opened, on the loading thread, not before.
         for (failure in listOf(
             IllegalArgumentException("no scheme"),
             java8.nio.file.FileSystemNotFoundException("no provider")
         )) {
-            assertNull(VideoSource.fromIntent(viewIntent("video/mp4")) { throw failure })
+            val source = VideoSource.fromIntent(viewIntent("video/mp4")) { throw failure }!!
+            val dataSource = source.dataSourceFactory(context).createDataSource()
+            try {
+                dataSource.open(androidx.media3.datasource.DataSpec(videoUri))
+                org.junit.Assert.fail("Expected the failure of the path")
+            } catch (e: androidx.media3.datasource.DataSourceException) {
+                assertEquals(failure.javaClass.name, failure.javaClass, e.cause!!.javaClass)
+            }
         }
+    }
+
+    @Test
+    fun thePathOfAUriOfThisAppsFileProviderIsNotResolvedBeforeTheVideoIsOpened() {
+        var resolved = 0
+        val source = VideoSource.fromIntent(viewIntent("video/mp4")) {
+            resolved++
+            somePath
+        }!!
+
+        assertEquals(0, resolved)
+        source.title(context)
+        assertEquals("starting the player resolves no path", 0, resolved)
+        try {
+            source.dataSourceFactory(context).createDataSource()
+                .open(androidx.media3.datasource.DataSpec(videoUri))
+        } catch (e: Exception) {
+            // The proxy path cannot open a channel.
+        }
+        assertEquals(1, resolved)
+    }
+
+    @Test
+    fun aUriOfThisAppsFileProviderIsReadThroughTheResolverWhenTheDirectPathIsNotAllowed() {
+        val source = VideoSource.fromIntent(
+            viewIntent("video/mp4"), allowDirectPath = false
+        ) { throw AssertionError("must not resolve the path") }!!
+
+        assertFalse(source.dataSourceFactory(context) is PathDataSource.Factory)
+    }
+
+    @Test
+    fun anotherAppCannotOpenAFileUri() {
+        assertFalse(isVideoUriAllowed(Uri.parse("file:///storage/emulated/0/a.mp4"), false))
+        assertTrue(isVideoUriAllowed(Uri.parse("file:///storage/emulated/0/a.mp4"), true))
+        assertTrue(isVideoUriAllowed(Uri.parse("content://com.example.provider/video/1"), false))
     }
 
     @Test

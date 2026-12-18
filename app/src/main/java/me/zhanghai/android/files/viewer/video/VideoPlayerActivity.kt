@@ -10,6 +10,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.AudioManager
 import android.net.Uri
@@ -45,7 +46,10 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.databinding.VideoPlayerActivityBinding
 import me.zhanghai.android.files.file.fileProviderPath
+import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.file.isFileProviderUri
+import me.zhanghai.android.files.util.isLaunchedByThisApp
+import me.zhanghai.android.files.util.launchedFromUidCompat
 import me.zhanghai.android.files.provider.nfs.client.ClientException
 import me.zhanghai.android.files.util.findCauseByClass
 import me.zhanghai.android.files.util.getColorByAttr
@@ -131,7 +135,12 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         // This will set up window flags.
         systemUiHelper.show()
 
-        val source = VideoSource.fromIntent(intent)
+        val directPathAllowed = isVideoDirectPathAllowed()
+        val source = VideoSource.fromIntent(intent, allowDirectPath = directPathAllowed)
+            ?.takeIf {
+                isVideoUriAllowed(it.uri, isLaunchedByThisApp()) &&
+                    (directPathAllowed || !it.uri.isFileProviderUri)
+            }
         if (source == null) {
             showToast(R.string.video_player_cannot_open)
             finish()
@@ -218,8 +227,29 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         outState.putBoolean(STATE_PLAY_WHEN_READY, resumePlayWhenReady)
         outState.putFloat(STATE_SPEED, speed)
         outState.putBoolean(STATE_LOOP, loop)
+        outState.putBoolean(STATE_FULLSCREEN, isFullscreen)
         abRepeat.a?.let { outState.putLong(STATE_AB_A, it) }
         abRepeat.b?.let { outState.putLong(STATE_AB_B, it) }
+    }
+
+    /**
+     * Whether the player may read a URI of this app's own file provider straight from its path.
+     * Another app may start this exported activity with such a URI, and reading the path directly
+     * skips every access check, so it would play a file that the other app cannot read itself,
+     * using this app's access to all files. Only a call from this app does that, or a call from
+     * another app that was granted read access to the URI. Another app without that grant cannot
+     * play such a URI at all: this app reads its own provider without a grant check, so reading
+     * through the content resolver would not check it either.
+     */
+    private fun isVideoDirectPathAllowed(): Boolean =
+        isLaunchedByThisApp() || (intent.data?.isFileProviderUri == true && callerHasReadGrant())
+
+    private fun callerHasReadGrant(): Boolean {
+        val callerUid = launchedFromUidCompat()
+        val uri = intent.data ?: return false
+        return callerUid >= 0 && checkUriPermission(
+            uri, -1, callerUid, Intent.FLAG_GRANT_READ_URI_PERMISSION
+        ) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun restoreState(state: Bundle) {
@@ -227,6 +257,9 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         resumePlayWhenReady = state.getBoolean(STATE_PLAY_WHEN_READY, true)
         speed = PlaybackSpeeds.nearest(state.getFloat(STATE_SPEED, PlaybackSpeeds.NORMAL))
         loop = state.getBoolean(STATE_LOOP, false)
+        if (state.getBoolean(STATE_FULLSCREEN, false)) {
+            setFullscreen(true)
+        }
         abRepeat.restore(
             if (state.containsKey(STATE_AB_A)) state.getLong(STATE_AB_A) else null,
             if (state.containsKey(STATE_AB_B)) state.getLong(STATE_AB_B) else null
@@ -300,6 +333,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         binding.playerView.player = null
         this.player = null
         player.release()
+        binding.playerView.keepScreenOn = false
         updateControls()
     }
 
@@ -329,6 +363,8 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            // The screen stays on while the video plays, and may turn off when it pauses or ends.
+            binding.playerView.keepScreenOn = isPlaying
             handler.removeCallbacks(ticker)
             if (isPlaying) {
                 handler.post(ticker)
@@ -461,10 +497,26 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
             .setDuration(duration)
             .setInterpolator(FastOutSlowInInterpolator())
             .start()
-        // Hidden controls must not take touches that are meant for the video.
-        binding.controlsLayout.isEnabled = visible
+        // Hidden controls must not take touches that are meant for the video, and must not be
+        // reachable for accessibility services while they are invisible.
+        setControlsInteractive(binding.controlsLayout, visible)
+        setControlsInteractive(binding.appBarLayout, visible)
         if (visible) {
             scheduleHideControls()
+        }
+    }
+
+    private fun setControlsInteractive(group: View, interactive: Boolean) {
+        group.isEnabled = interactive
+        group.importantForAccessibility = if (interactive) {
+            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        } else {
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        if (group is android.view.ViewGroup) {
+            for (index in 0 until group.childCount) {
+                setControlsInteractive(group.getChildAt(index), interactive)
+            }
         }
     }
 
@@ -702,6 +754,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         private const val STATE_PLAY_WHEN_READY = "play_when_ready"
         private const val STATE_SPEED = "speed"
         private const val STATE_LOOP = "loop"
+        private const val STATE_FULLSCREEN = "fullscreen"
         private const val STATE_AB_A = "ab_a"
         private const val STATE_AB_B = "ab_b"
 
@@ -720,10 +773,15 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
  */
 @OptIn(UnstableApi::class)
 class VideoSource private constructor(
-    private val uri: Uri,
+    internal val uri: Uri,
     private val mimeType: String?,
-    /** The path of the video if it is on a storage of this app, which is read without the provider. */
-    private val path: Path?
+    /**
+     * Tells the path of the video if it is on a storage of this app, which is read without the
+     * provider, or null if the video is read through the content resolver. It is called when
+     * the video is opened, on the loading thread, because resolving a path of a network storage
+     * can connect to the server.
+     */
+    private val resolvePath: (() -> Path)?
 ) {
     fun mediaItem(): MediaItem =
         MediaItem.Builder()
@@ -735,10 +793,11 @@ class VideoSource private constructor(
             .build()
 
     fun dataSourceFactory(context: Context): DataSource.Factory =
-        path?.let { PathDataSource.Factory(it) } ?: DefaultDataSource.Factory(context)
+        resolvePath?.let { resolve -> PathDataSource.Factory { resolve().newByteChannel() } }
+            ?: DefaultDataSource.Factory(context)
 
     fun title(context: Context): String? =
-        path?.fileName?.toString() ?: queryDisplayName(context)
+        resolvePath?.let { fileProviderDisplayName(uri) } ?: queryDisplayName(context)
 
     fun viewIntent(): Intent =
         Intent(Intent.ACTION_VIEW)
@@ -767,25 +826,29 @@ class VideoSource private constructor(
          */
         fun fromIntent(
             intent: Intent,
+            allowDirectPath: Boolean = true,
             resolvePath: (Uri) -> Path = { it.fileProviderPath }
         ): VideoSource? {
             val uri = intent.data?.takeIf {
                 it.scheme == ContentResolver.SCHEME_CONTENT || it.scheme == ContentResolver.SCHEME_FILE
             } ?: return null
-            val path = if (uri.isFileProviderUri) {
-                try {
-                    resolvePath(uri)
-                } catch (e: IOException) {
-                    e.logFailure(FAILURE_LOG_TAG, "Failure in fromIntent")
-                    return null
-                } catch (e: RuntimeException) {
-                    e.logFailure(FAILURE_LOG_TAG, "Failure in fromIntent")
-                    return null
-                }
-            } else {
-                null
-            }
-            return VideoSource(uri, intent.type, path)
+            val direct = uri.isFileProviderUri && allowDirectPath
+            return VideoSource(uri, intent.type, if (direct) ({ resolvePath(uri) }) else null)
         }
     }
+}
+
+/** Whether the player may open [uri] for a call from this app or from another app. */
+internal fun isVideoUriAllowed(uri: Uri, launchedByThisApp: Boolean): Boolean =
+    launchedByThisApp || uri.scheme != ContentResolver.SCHEME_FILE
+
+/**
+ * The file name in a URI of this app's file provider, read from the URI itself without resolving
+ * the path, which can touch the file system.
+ */
+private fun fileProviderDisplayName(uri: Uri): String? {
+    val path = uri.path ?: return null
+    val decoded = Uri.decode(path).removePrefix("/")
+    val name = decoded.substringAfterLast('/')
+    return name.takeIf { it.isNotEmpty() }
 }

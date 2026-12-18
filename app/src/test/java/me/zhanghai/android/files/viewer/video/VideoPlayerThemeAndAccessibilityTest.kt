@@ -47,7 +47,7 @@ class VideoPlayerThemeAndAccessibilityTest {
     private fun start() = Robolectric.buildActivity(
         VideoPlayerActivity::class.java,
         Intent(context, VideoPlayerActivity::class.java).setAction(Intent.ACTION_VIEW)
-            .setDataAndType(Uri.parse("file:///nonexistent/clip.mp4"), "video/mp4")
+            .setDataAndType(Uri.parse("content://com.example.documents/nonexistent/clip.mp4"), "video/mp4")
     ).create().start().resume().visible()
 
     private fun checkHighlightFollowsTheTheme() {

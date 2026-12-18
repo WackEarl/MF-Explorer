@@ -13,6 +13,7 @@ import android.widget.TextView
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.provider.FileSystemProviders
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -55,7 +56,7 @@ class VideoPlayerActivityTest {
             }
         }
 
-    private fun start(uri: String? = "file:///nonexistent/clip.mp4") =
+    private fun start(uri: String? = "content://com.example.documents/nonexistent/clip.mp4") =
         Robolectric.buildActivity(VideoPlayerActivity::class.java, viewIntent(uri))
             .create().start().resume().visible()
 
@@ -74,7 +75,7 @@ class VideoPlayerActivityTest {
 
     @Test
     fun aVideoThatDoesNotExistShowsAnErrorTextWithoutThePathAndTheWayOut() {
-        val controller = start("file:///nonexistent/secret-name.mp4")
+        val controller = start("content://com.example.documents/nonexistent/secret-name.mp4")
         val activity = controller.get()
 
         val error = activity.findViewById<View>(R.id.errorLayout)
@@ -172,4 +173,97 @@ class VideoPlayerActivityTest {
         assertEquals(1f, loopButton.alpha, 0f)
         recreated.pause().stop().destroy()
     }
+
+    @Test
+    fun aFileUriFromOutsideTheAppFinishesThePlayer() {
+        val controller = Robolectric.buildActivity(
+            VideoPlayerActivity::class.java, viewIntent("file:///nonexistent/clip.mp4")
+        ).create().start().resume()
+
+        // Robolectric does not start the activity as this app, like a call from another app.
+        assertTrue(controller.get().isFinishing)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun fullscreenSurvivesARecreation() {
+        val controller = start()
+        val activity = controller.get()
+        activity.findViewById<ImageButton>(R.id.fullscreenButton).performClick()
+
+        val recreated = controller.recreate().get()
+
+        assertEquals(
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            recreated.requestedOrientation
+        )
+        assertEquals(
+            activity.getString(R.string.video_player_exit_fullscreen),
+            recreated.findViewById<ImageButton>(R.id.fullscreenButton).contentDescription
+        )
+        // Back leaves fullscreen instead of the player.
+        recreated.onBackPressedDispatcher.onBackPressed()
+        assertEquals(
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            recreated.requestedOrientation
+        )
+        assertTrue(!recreated.isFinishing)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun theScreenIsNotKeptOnWhileNothingPlays() {
+        val controller = start()
+        val playerView = controller.get().findViewById<View>(R.id.playerView)
+
+        assertFalse(playerView.keepScreenOn)
+        controller.pause().stop().destroy()
+    }
+
+    private fun keepScreenOnWhilePlaying(isPlaying: Boolean): Boolean {
+        val controller = start()
+        val activity = controller.get()
+        val listenerClass = Class.forName(
+            "me.zhanghai.android.files.viewer.video.VideoPlayerActivity\$PlayerListener"
+        )
+        val constructor = listenerClass.getDeclaredConstructor(VideoPlayerActivity::class.java)
+        constructor.isAccessible = true
+        val listener = constructor.newInstance(activity) as androidx.media3.common.Player.Listener
+        listener.onIsPlayingChanged(isPlaying)
+        val kept = activity.findViewById<View>(R.id.playerView).keepScreenOn
+        controller.pause().stop().destroy()
+        return kept
+    }
+
+    @Test
+    fun theScreenStaysOnWhileTheVideoPlays() {
+        assertTrue(keepScreenOnWhilePlaying(true))
+    }
+
+    @Test
+    fun theScreenMayTurnOffWhenTheVideoPauses() {
+        assertFalse(keepScreenOnWhilePlaying(false))
+    }
+
+    @Test
+    fun hiddenControlsAreDisabledAndHiddenFromAccessibilityServices() {
+        val controller = start()
+        val activity = controller.get()
+        val controls = activity.findViewById<View>(R.id.controlsLayout)
+        val play = activity.findViewById<View>(R.id.playPauseButton)
+
+        val visibilityChanged = VideoPlayerActivity::class.java.getDeclaredMethod(
+            "onSystemUiVisibilityChanged", Boolean::class.javaPrimitiveType
+        ).apply { isAccessible = true }
+        visibilityChanged.invoke(activity, false)
+
+        assertFalse("controls hidden", controls.isEnabled)
+        assertFalse("buttons hidden", play.isEnabled)
+        assertEquals(
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+            controls.importantForAccessibility
+        )
+        controller.pause().stop().destroy()
+    }
+
 }

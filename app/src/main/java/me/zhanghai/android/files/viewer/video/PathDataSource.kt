@@ -156,8 +156,10 @@ class PathDataSource(
         private const val READ_AHEAD_SIZE = 128 * 1024
     }
 
-    /** Hands out a source for the one [path]. */
-    class Factory(private val path: Path) : DataSource.Factory {
-        override fun createDataSource(): DataSource = PathDataSource { path.newByteChannel() }
+    /** Hands out a source that opens its channel with [openChannel]. */
+    class Factory(private val openChannel: () -> SeekableByteChannel) : DataSource.Factory {
+        constructor(path: Path) : this({ path.newByteChannel() })
+
+        override fun createDataSource(): DataSource = PathDataSource(openChannel)
     }
 }
