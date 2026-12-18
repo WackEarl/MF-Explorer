@@ -42,8 +42,8 @@ import java.util.concurrent.TimeUnit
  * through the app's own image loader and components.
  */
 @RunWith(RobolectricTestRunner::class)
-// From API 28 the stored WebP thumbnail goes to ImageDecoder, which Robolectric cannot run.
-@Config(sdk = [27], qualifiers = "w411dp-h915dp-420dpi")
+// The app needs API 31, so Robolectric cannot run these below it.
+@Config(sdk = [35], qualifiers = "w411dp-h915dp-420dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FullImageRequestTest {
     private val context: Context = RuntimeEnvironment.getApplication()

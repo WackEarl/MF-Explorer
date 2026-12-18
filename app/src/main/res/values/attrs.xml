@@ -9,6 +9,9 @@
 
     <attr name="colorAppBarSurface" format="color" />
 
+    <!-- Highlight of an active control of the video player, which sits on the black video. -->
+    <attr name="colorVideoPlayerActive" format="color" />
+
     <declare-styleable name="AspectRatioFrameLayout">
         <attr name="aspectRatio" format="float" />
     </declare-styleable>
