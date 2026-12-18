@@ -8,6 +8,7 @@ package me.zhanghai.android.files.util
 import android.annotation.SuppressLint
 import android.view.Gravity
 import android.view.View
+import android.view.View.OnAttachStateChangeListener
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.inputmethod.InputMethodManager
@@ -15,9 +16,11 @@ import androidx.core.view.children
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.inputMethodManager
@@ -187,7 +190,7 @@ private fun View.launchFade(block: suspend () -> Unit) {
     animate().cancel()
     setTag(
         R.id.fade_job,
-        GlobalScope.launch(Dispatchers.Main.immediate) { block() }
+        animationScope().launch { block() }
     )
 }
 
@@ -211,7 +214,7 @@ suspend fun View.slideIn(gravity: Int, force: Boolean = false) {
 }
 
 suspend fun View.slideInUnsafe(gravity: Int, force: Boolean = false) {
-    GlobalScope.launch(Dispatchers.Main.immediate) { slideIn(gravity, force) }
+    animationScope().launch { slideIn(gravity, force) }
 }
 
 @SuppressLint("RtlHardcoded")
@@ -240,7 +243,7 @@ suspend fun View.slideOut(gravity: Int, force: Boolean = false, gone: Boolean = 
 }
 
 fun View.slideOutUnsafe(gravity: Int, force: Boolean = false, gone: Boolean = false) {
-    GlobalScope.launch(Dispatchers.Main.immediate) { slideOut(gravity, force, gone) }
+    animationScope().launch { slideOut(gravity, force, gone) }
 }
 
 suspend fun View.slideToVisibility(
@@ -262,9 +265,32 @@ fun View.slideToVisibilityUnsafe(
     force: Boolean = false,
     gone: Boolean = false
 ) {
-    GlobalScope.launch(Dispatchers.Main.immediate) {
+    animationScope().launch {
         slideToVisibility(gravity, visible, force, gone)
     }
+}
+
+/**
+ * A scope on the main thread that belongs to this view and is cancelled when the view is
+ * detached from the window, so an animation started with one of the *Unsafe functions does not
+ * outlive its view. A view that is attached again gets a new scope.
+ */
+private fun View.animationScope(): CoroutineScope {
+    (getTag(R.id.view_animation_scope) as? CoroutineScope)?.let { return it }
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    setTag(R.id.view_animation_scope, scope)
+    addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) {}
+
+        override fun onViewDetachedFromWindow(view: View) {
+            scope.cancel()
+            if (view.getTag(R.id.view_animation_scope) === scope) {
+                view.setTag(R.id.view_animation_scope, null)
+            }
+            view.removeOnAttachStateChangeListener(this)
+        }
+    })
+    return scope
 }
 
 fun View.showSoftInput() {
