@@ -120,6 +120,8 @@ class NetworkInvalidationRegressionTest {
         try {
             Settings.STORAGES.putValue(listOf(FileSystemRoot("First", true)))
             shadowOf(Looper.getMainLooper()).idle()
+            // Let any async invalidation triggered by the baseline storage write finish before seeding.
+            Thread.sleep(200)
 
             seedCachedWebDavClient("127.0.0.2")
 
