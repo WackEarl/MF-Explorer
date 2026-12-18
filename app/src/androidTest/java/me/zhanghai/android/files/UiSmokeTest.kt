@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Rect
 import android.view.View
+import android.widget.AdapterView
 import android.widget.TextView
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.drawToBitmap
@@ -605,10 +606,9 @@ class UiSmokeTest {
     }
 
     /**
-     * Chooses an entry of the item menu by calling the click listener of its row instead of
-     * injecting a touch, for the same reason as [performViewClick]. An injected touch on an entry
-     * is held between down and up while the main thread is busy, and a menu row that is laid out
-     * again meanwhile can cancel it, so the entry was not chosen and its dialog never opened.
+     * Chooses an entry of the item menu through the item click of its list instead of injecting a
+     * touch. An injected touch is held between down and up while the main thread is busy, and a
+     * touch that is cancelled meanwhile does not choose the entry, so its dialog never opened.
      */
     private fun chooseItemMenuEntry(title: Int) {
         onView(allOf(withText(title), isDisplayed())).perform(object : ViewAction {
@@ -617,16 +617,18 @@ class UiSmokeTest {
             override fun getDescription(): String = "choose the item menu entry"
 
             override fun perform(uiController: UiController, view: View) {
-                var row: View = view
-                while (!row.isClickable) {
-                    row = row.parent as? View
+                var child: View = view
+                while (child.parent !is AdapterView<*>) {
+                    child = child.parent as? View
                         ?: throw PerformException.Builder()
                             .withActionDescription(description)
                             .withViewDescription(view.toString())
-                            .withCause(IllegalStateException("the menu entry has no clickable row"))
+                            .withCause(IllegalStateException("the menu entry is not in a list"))
                             .build()
                 }
-                row.performClick()
+                val list = child.parent as AdapterView<*>
+                val position = list.getPositionForView(child)
+                list.performItemClick(child, position, list.getItemIdAtPosition(position))
                 uiController.loopMainThreadUntilIdle()
             }
         })
