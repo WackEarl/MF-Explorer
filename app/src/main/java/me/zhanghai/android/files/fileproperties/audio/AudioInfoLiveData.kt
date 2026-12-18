@@ -6,13 +6,13 @@
 package me.zhanghai.android.files.fileproperties.audio
 
 import android.media.MediaMetadataRetriever
-import android.os.AsyncTask
 import android.os.Build
 import java.time.Duration
 import java8.nio.file.Path
 import me.zhanghai.android.files.compat.METADATA_KEY_SAMPLERATE
 import me.zhanghai.android.files.fileproperties.PathObserverLiveData
 import me.zhanghai.android.files.fileproperties.extractMetadataNotBlank
+import me.zhanghai.android.files.util.BackgroundExecutor
 import me.zhanghai.android.files.util.Failure
 import me.zhanghai.android.files.util.Loading
 import me.zhanghai.android.files.util.Stateful
@@ -29,7 +29,7 @@ class AudioInfoLiveData(path: Path) : PathObserverLiveData<Stateful<AudioInfo>>(
 
     override fun loadValue() {
         value = Loading(value?.value)
-        AsyncTask.THREAD_POOL_EXECUTOR.execute {
+        BackgroundExecutor.service.execute {
             val value = try {
                 val audioInfo = withMediaMetadataRetrieverBlocking { retriever ->
                     retriever.setDataSource(path)

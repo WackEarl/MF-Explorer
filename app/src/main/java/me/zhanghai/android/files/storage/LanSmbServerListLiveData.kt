@@ -5,23 +5,21 @@
 
 package me.zhanghai.android.files.storage
 
-import android.os.AsyncTask
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.UnknownHostException
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import jcifs.context.SingletonContext
 import jcifs.smb.SmbException
 import jcifs.smb.SmbFile
-import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.zhanghai.android.files.util.BackgroundExecutor
 import me.zhanghai.android.files.util.CloseableLiveData
 import me.zhanghai.android.files.util.Failure
 import me.zhanghai.android.files.util.Loading
@@ -41,21 +39,21 @@ class LanSmbServerListLiveData : CloseableLiveData<Stateful<List<LanSmbServer>>>
         cancelLoadingValue()
         val oldServers = value?.value
         value = Loading(oldServers)
-        loadFuture = (AsyncTask.THREAD_POOL_EXECUTOR as ExecutorService).submit {
+        loadFuture = BackgroundExecutor.service.submit {
             // toMutableSet() preserves insertion order and thus UI stability.
             val servers = oldServers?.toMutableSet() ?: mutableSetOf()
             try {
                 val newServers = mutableSetOf<LanSmbServer>()
-                Executors.newFixedThreadPool(60).asCoroutineDispatcher().use { dispatcher ->
-                    runBlocking {
-                        merge(getServersByComputerBrowserService(), getServersByScanningSubnet())
-                            .flowOn(dispatcher)
-                            .collect {
-                                servers += it
-                                postValue(Loading(servers.toList()))
-                                newServers += it
-                            }
-                    }
+                // One shared dispatcher instead of a new 60-thread pool per scan. Dispatcher.IO has 64
+                // threads, enough for the concurrent subnet probes.
+                runBlocking {
+                    merge(getServersByComputerBrowserService(), getServersByScanningSubnet())
+                        .flowOn(Dispatchers.IO)
+                        .collect {
+                            servers += it
+                            postValue(Loading(servers.toList()))
+                            newServers += it
+                        }
                 }
                 // Remove old servers that aren't found anymore.
                 servers.retainAll(newServers)

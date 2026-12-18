@@ -6,11 +6,11 @@
 package me.zhanghai.android.files.fileproperties.apk
 
 import android.content.pm.PackageManager
-import android.os.AsyncTask
 import android.os.Build
 import java8.nio.file.Path
 import me.zhanghai.android.files.app.packageManager
 import me.zhanghai.android.files.fileproperties.PathObserverLiveData
+import me.zhanghai.android.files.util.BackgroundExecutor
 import me.zhanghai.android.files.util.Failure
 import me.zhanghai.android.files.util.Loading
 import me.zhanghai.android.files.util.Stateful
@@ -29,7 +29,7 @@ class ApkInfoLiveData(path: Path) : PathObserverLiveData<Stateful<ApkInfo>>(path
 
     override fun loadValue() {
         value = Loading(value?.value)
-        AsyncTask.THREAD_POOL_EXECUTOR.execute {
+        BackgroundExecutor.service.execute {
             val value = try {
                 // We must always pass in PackageManager.GET_SIGNATURES for
                 // PackageManager.getPackageArchiveInfo() to call
