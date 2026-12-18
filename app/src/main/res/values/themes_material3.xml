@@ -190,6 +190,7 @@
         <item name="minTouchTargetSize">0dp</item>
 
         <item name="colorAppBarSurface">@color/dark_50_percent</item>
+        <item name="colorVideoPlayerActive">@color/brand_primary_fixed_dim</item>
     </style>
     <style name="Theme.MaterialFiles.Material3.Immersive" parent="Base.Theme.MaterialFiles.Material3.Immersive" />
 

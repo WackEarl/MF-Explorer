@@ -94,7 +94,7 @@
                             android:textAppearance="@style/TextAppearance.AppCompat.Body1"
                             android:textColor="?android:textColorSecondary" />
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:paddingStart="?android:listPreferredItemPaddingStart"
@@ -140,9 +140,9 @@
                                     android:text="@string/app_version"
                                     android:textAppearance="@style/TextAppearance.AppCompat.Caption" />
                             </LinearLayout>
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/gitHubLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -168,9 +168,9 @@
                                 android:maxLines="1"
                                 android:text="@string/about_github_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/licensesLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -196,9 +196,9 @@
                                 android:maxLines="1"
                                 android:text="@string/about_licenses_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/privacyPolicyLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -225,7 +225,7 @@
                                 android:maxLines="1"
                                 android:text="@string/about_privacy_policy_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -259,7 +259,7 @@
                                 android:textColor="?android:textColorSecondary" />
                         </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/authorNameLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -287,9 +287,9 @@
                                 android:maxLines="1"
                                 android:text="@string/about_author_name_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/authorUpstreamLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -317,9 +317,9 @@
                                 android:maxLines="1"
                                 android:text="@string/about_upstream_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/authorGitHubLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -345,9 +345,9 @@
                                 android:maxLines="1"
                                 android:text="@string/about_author_github_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/authorTwitterLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -373,7 +373,7 @@
                                 android:maxLines="1"
                                 android:text="@string/about_author_twitter_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>

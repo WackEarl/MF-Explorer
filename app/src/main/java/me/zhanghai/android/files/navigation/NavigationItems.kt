@@ -29,6 +29,8 @@ import me.zhanghai.android.files.settings.StandardDirectoryListActivity
 import me.zhanghai.android.files.storage.AddStorageDialogActivity
 import me.zhanghai.android.files.storage.FileSystemRoot
 import me.zhanghai.android.files.storage.Storage
+import me.zhanghai.android.files.trash.TrashActivity
+import me.zhanghai.android.files.trash.TrashFragment
 import me.zhanghai.android.files.storage.StorageVolumeListLiveData
 import me.zhanghai.android.files.util.createIntent
 import me.zhanghai.android.files.util.isMounted
@@ -354,11 +356,16 @@ private class BookmarkDirectoryItem(
 }
 
 private val menuItems: List<NavigationItem>
-    @Size(3)
+    @Size(4)
     get() = listOf(
         IntentMenuItem(
             R.drawable.shared_directory_icon_white_24dp, R.string.navigation_ftp_server,
             FtpServerActivity::class.createIntent()
+        ),
+        IntentMenuItem(
+            R.drawable.trash_icon_white_24dp, R.string.navigation_trash,
+            TrashActivity::class.createIntent()
+                .putArgs(TrashFragment.Args(null, null))
         ),
         IntentMenuItem(
             R.drawable.settings_icon_white_24dp, R.string.navigation_settings,

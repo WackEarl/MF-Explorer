@@ -79,7 +79,7 @@ class ApplicationIdTest {
 
     @Test
     fun fileProviderUrisUseTheApplicationId() {
-        assertEquals("$OWN_APPLICATION_ID.file_provider", BuildConfig.FILE_PROVIDIER_AUTHORITY)
+        assertEquals("$OWN_APPLICATION_ID.file_provider", BuildConfig.FILE_PROVIDER_AUTHORITY)
     }
 
     @Test

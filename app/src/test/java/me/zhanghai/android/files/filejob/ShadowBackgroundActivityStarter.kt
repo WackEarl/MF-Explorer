@@ -1,0 +1,36 @@
+/*
+ * Copyright (c) 2026 Hai Zhang <dreaming.in.code.zh@gmail.com>
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.filejob
+
+import android.content.Context
+import android.content.Intent
+import me.zhanghai.android.files.app.BackgroundActivityStarter
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+
+/**
+ * Stands in for a dialog that cannot be shown: the job asks for a conflict or error dialog, and
+ * instead of waiting for an answer that never comes, the request fails right away.
+ */
+@Implements(BackgroundActivityStarter::class)
+class ShadowBackgroundActivityStarter {
+    @Implementation
+    fun startActivity(intent: Intent, title: CharSequence, text: CharSequence?, context: Context) {
+        beforeFailure?.invoke()
+        throw IllegalStateException(FAILURE_MESSAGE)
+    }
+
+    companion object {
+        const val FAILURE_MESSAGE = "dialog unavailable"
+
+        /** Runs before the request fails, e.g. to make the folder read-only. */
+        var beforeFailure: (() -> Unit)? = null
+
+        fun reset() {
+            beforeFailure = null
+        }
+    }
+}
