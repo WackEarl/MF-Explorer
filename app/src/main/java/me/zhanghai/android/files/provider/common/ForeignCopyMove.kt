@@ -25,9 +25,7 @@ internal object ForeignCopyMove {
     @Throws(IOException::class)
     fun copy(source: Path, target: Path, vararg options: CopyOption) {
         val copyOptions = options.toCopyOptions()
-        if (copyOptions.atomicMove) {
-            throw UnsupportedOperationException(StandardCopyOption.ATOMIC_MOVE.toString())
-        }
+        requireNotAtomicMove(copyOptions)
         val linkOptions = if (copyOptions.noFollowLinks) {
             arrayOf(LinkOption.NOFOLLOW_LINKS)
         } else {

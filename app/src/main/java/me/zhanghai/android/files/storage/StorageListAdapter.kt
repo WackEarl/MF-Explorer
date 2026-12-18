@@ -25,6 +25,8 @@ class StorageListAdapter(
 
     override fun getItemId(position: Int): Long = getItem(position).id
 
+    override fun getItemId(item: Storage): Long = item.id
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
         ViewHolder(
             StorageItemBinding.inflate(parent.context.layoutInflater, parent, false)

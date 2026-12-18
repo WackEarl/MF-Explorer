@@ -6,7 +6,6 @@
 package me.zhanghai.android.files.coil
 
 import android.content.Context
-import android.os.AsyncTask
 import android.os.Build
 import coil.Coil
 import coil.ImageLoader
@@ -15,6 +14,7 @@ import coil.decode.ImageDecoderDecoder
 import coil.decode.SvgDecoder
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.settings.Settings
+import me.zhanghai.android.files.util.BackgroundExecutor
 import me.zhanghai.android.files.viewer.image.ViewerLargeFileCache
 import me.zhanghai.android.files.util.valueCompat
 
@@ -63,7 +63,7 @@ fun observeRemoteImageDiskCache() {
     var caching = Settings.CACHE_REMOTE_FILES_ON_DISK.valueCompat
     Settings.CACHE_REMOTE_FILES_ON_DISK.observeForever { enabled ->
         if (caching && !enabled) {
-            AsyncTask.THREAD_POOL_EXECUTOR.execute {
+            BackgroundExecutor.service.execute {
                 Coil.imageLoader(application).diskCache?.clear()
                 ViewerLargeFileCache.shared.clear()
             }

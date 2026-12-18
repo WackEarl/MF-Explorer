@@ -19,6 +19,8 @@ class LanSmbServerListAdapter(
 
     override fun getItemId(position: Int): Long = getItem(position).hashCode().toLong()
 
+    override fun getItemId(item: LanSmbServer): Long = item.hashCode().toLong()
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
         ViewHolder(LanSmbServerItemBinding.inflate(parent.context.layoutInflater, parent, false))
 

@@ -12,8 +12,8 @@ import com.hierynomus.protocol.commons.EnumWithValue
 import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.FileSystemException
 import java8.nio.file.NoSuchFileException
-import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.common.CopyOptions
+import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
 import me.zhanghai.android.files.provider.common.checkExistingTarget
 import me.zhanghai.android.files.provider.common.moveByRenameOrCopy
@@ -30,9 +30,7 @@ import me.zhanghai.android.files.util.logFailure
 internal object SmbCopyMove {
     @Throws(IOException::class)
     fun copy(source: SmbPath, target: SmbPath, copyOptions: CopyOptions) {
-        if (copyOptions.atomicMove) {
-            throw UnsupportedOperationException(StandardCopyOption.ATOMIC_MOVE.toString())
-        }
+        requireNotAtomicMove(copyOptions)
         val sourceInformation = try {
             Client.getPathInformation(source, copyOptions.noFollowLinks)
         } catch (e: ClientException) {

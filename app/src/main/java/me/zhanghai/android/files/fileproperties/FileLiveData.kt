@@ -5,10 +5,10 @@
 
 package me.zhanghai.android.files.fileproperties
 
-import android.os.AsyncTask
 import java8.nio.file.Path
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.loadFileItem
+import me.zhanghai.android.files.util.BackgroundExecutor
 import me.zhanghai.android.files.util.Failure
 import me.zhanghai.android.files.util.Loading
 import me.zhanghai.android.files.util.Stateful
@@ -34,7 +34,7 @@ class FileLiveData private constructor(
 
     override fun loadValue() {
         value = Loading(value?.value)
-        AsyncTask.THREAD_POOL_EXECUTOR.execute {
+        BackgroundExecutor.service.execute {
             val value = try {
                 val file = path.loadFileItem()
                 Success(file)
