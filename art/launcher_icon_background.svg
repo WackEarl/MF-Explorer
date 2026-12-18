@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108" fill="none">
-  <!-- Two plates background. Hintergrund #1B1740, Ordner-Rücken #E8C56A, Ordner-Front #FFF8E8, Schrift #1B1740, Server #4D5A80, LED #3EE0C2 -->
-  <rect x="0" y="0" width="108" height="108" fill="#1B1740"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <defs><linearGradient id="b-bg" x1="0" y1="0" x2="0" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3B3486"/><stop offset="1" stop-color="#1B1740"/></linearGradient></defs>
+  <rect width="108" height="108" fill="url(#b-bg)"/>
 </svg>
