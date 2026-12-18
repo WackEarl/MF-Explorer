@@ -54,6 +54,7 @@ val appInitializers = listOf(
     ::initializeCustomTheme,
     ::initializeNightMode,
     ::createNotificationChannels,
+    ::updatePinnedShortcuts,
     ::autoEmptyTrash
 )
 
@@ -140,4 +141,8 @@ private fun autoEmptyTrash() {
             }
         }
     }
+}
+
+private fun updatePinnedShortcuts() {
+    me.zhanghai.android.files.filelist.PinnedShortcutMigration.updatePinnedShortcuts(application)
 }
