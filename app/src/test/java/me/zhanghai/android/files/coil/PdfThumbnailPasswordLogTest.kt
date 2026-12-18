@@ -87,6 +87,20 @@ class PdfThumbnailPasswordLogTest {
         assertFalse(log.msg, "/tmp" in log.msg)
     }
 
+
+    @Test
+    fun aSecurityExceptionThatIsNotAboutAPasswordIsNotLoggedAsOne() {
+        val result = fetchPdfThumbnailThrowing(SecurityException("Permission denied"))
+
+        assertNull("the icon is shown instead", result)
+        val logs = ShadowLog.getLogsForTag("PathAttributesFetcher")
+        assertEquals(logs.toString(), 1, logs.size)
+        val log = logs.single()
+        assertEquals(Log.INFO, log.type)
+        assertFalse(log.msg, "password" in log.msg)
+        assertFalse(log.msg, "secret-report" in log.msg)
+    }
+
     private fun attributes(): BasicFileAttributes =
         Proxy.newProxyInstance(
             BasicFileAttributes::class.java.classLoader,
