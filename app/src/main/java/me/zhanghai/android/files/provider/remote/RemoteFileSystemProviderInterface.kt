@@ -11,12 +11,16 @@ import me.zhanghai.android.files.provider.common.PathObservableProvider
 import me.zhanghai.android.files.provider.common.Searchable
 import me.zhanghai.android.files.util.RemoteCallback
 import me.zhanghai.android.files.util.toBundle
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 class RemoteFileSystemProviderInterface(
     private val provider: FileSystemProvider
 ) : IRemoteFileSystemProvider.Stub() {
-    private val executorService = Executors.newCachedThreadPool()
+    // Copies, moves and searches run on a background thread. The interface is created again for
+    // every call to getRemoteFileSystemProviderInterface(), so the threads are shared instead of
+    // starting a new pool each time.
+    private val executorService: ExecutorService = sharedExecutorService
 
     override fun newInputStream(
         file: ParcelableObject,
@@ -176,5 +180,9 @@ class RemoteFileSystemProviderInterface(
             callback.sendResult(RemoteFileSystemProvider.CallbackArgs(exception).toBundle())
         }
         return RemoteCallback { future.cancel(true) }
+    }
+
+    companion object {
+        private val sharedExecutorService: ExecutorService = Executors.newCachedThreadPool()
     }
 }
