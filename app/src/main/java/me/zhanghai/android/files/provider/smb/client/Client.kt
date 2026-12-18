@@ -37,6 +37,8 @@ import com.rapid7.client.dcerpc.transport.SMBTransportFactories
 import java8.nio.channels.SeekableByteChannel
 import jcifs.context.SingletonContext
 import me.zhanghai.android.files.provider.common.CloseableIterator
+import me.zhanghai.android.files.provider.common.ManagedConnectionCache
+import me.zhanghai.android.files.provider.common.ReleasingSeekableByteChannel
 import me.zhanghai.android.files.provider.common.copyTo
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.newOutputStream
@@ -70,7 +72,13 @@ object Client {
         SmbConfig.builder().withDialects(SMB2Dialect.SMB_2_1, SMB2Dialect.SMB_2_0_2).build()
     )
 
-    private val sessions = mutableMapOf<Authority, Session>()
+    private val sessions = ManagedConnectionCache<Authority, Session>(
+        isOpen = { it.connection.isConnected },
+        close = { session ->
+            session.closeSafe()
+            session.connection.closeSafe()
+        }
+    )
 
     private val directoryFileInformationCache =
         Collections.synchronizedMap(WeakHashMap<Path, FileInformation>())
@@ -86,62 +94,74 @@ object Client {
         isAppend: Boolean
     ): SeekableByteChannel {
         val sharePath = path.sharePath ?: throw ClientException("$path does not have a share path")
-        val session = getSession(path.authority)
-        val share = getDiskShare(session, sharePath.name)
+        val lease = acquireSession(path.authority)
         val file = try {
-            share.openFile(
-                sharePath.path, desiredAccess, fileAttributes, shareAccess, createDisposition,
-                createOptions
-            )
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
+            val share = getDiskShare(lease.value, sharePath.name)
+            try {
+                share.openFile(
+                    sharePath.path, desiredAccess, fileAttributes, shareAccess, createDisposition,
+                    createOptions
+                )
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+        } catch (e: Throwable) {
+            lease.close()
+            throw e
         }
-        return FileByteChannel(file, isAppend)
+        return ReleasingSeekableByteChannel(FileByteChannel(file, isAppend), lease::close)
     }
 
     @Throws(ClientException::class)
     fun openDirectoryIterator(path: Path): CloseableIterator<Path> {
-        val session = getSession(path.authority)
         val sharePath = path.sharePath
         if (sharePath == null) {
-            val transport = try {
-                SMBTransportFactories.SRVSVC.getTransport(session)
-            } catch (e: IOException) {
-                throw ClientException(e)
-            } catch (e: SMBRuntimeException) {
-                throw ClientException(e)
-            }
-            val serverService = ServerService(transport)
-            val netShareInfos = try {
-                serverService.shares1
-            } catch (e: IOException) {
-                throw ClientException(e)
-            } catch (e: SMBRuntimeException) {
-                throw ClientException(e)
-            }
-            val sharePaths = netShareInfos.mapNotNull {
-                if (!(it.type.hasBits(ShareTypes.STYPE_PRINTQ.value)
-                        || it.type.hasBits(ShareTypes.STYPE_DEVICE.value)
-                        || it.type.hasBits(ShareTypes.STYPE_IPC.value))) {
-                    path.resolve(it.netName)
-                } else {
-                    null
+            val sharePaths = withSession(path.authority) { session ->
+                val transport = try {
+                    SMBTransportFactories.SRVSVC.getTransport(session)
+                } catch (e: IOException) {
+                    throw ClientException(e)
+                } catch (e: SMBRuntimeException) {
+                    throw ClientException(e)
+                }
+                val serverService = ServerService(transport)
+                val netShareInfos = try {
+                    serverService.shares1
+                } catch (e: IOException) {
+                    throw ClientException(e)
+                } catch (e: SMBRuntimeException) {
+                    throw ClientException(e)
+                }
+                netShareInfos.mapNotNull {
+                    if (!(it.type.hasBits(ShareTypes.STYPE_PRINTQ.value)
+                            || it.type.hasBits(ShareTypes.STYPE_DEVICE.value)
+                            || it.type.hasBits(ShareTypes.STYPE_IPC.value))) {
+                        path.resolve(it.netName)
+                    } else {
+                        null
+                    }
                 }
             }
             return object : CloseableIterator<Path>, Iterator<Path> by sharePaths.iterator() {
                 override fun close() {}
             }
         } else {
-            val share = getDiskShare(session, sharePath.name)
+            val lease = acquireSession(path.authority)
             val directory = try {
-                share.openDirectory(
-                    sharePath.path, enumSetOf(
-                        AccessMask.FILE_LIST_DIRECTORY, AccessMask.FILE_READ_ATTRIBUTES,
-                        AccessMask.FILE_READ_EA
-                    ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null
-                )
-            } catch (e: SMBRuntimeException) {
-                throw ClientException(e)
+                val share = getDiskShare(lease.value, sharePath.name)
+                try {
+                    share.openDirectory(
+                        sharePath.path, enumSetOf(
+                            AccessMask.FILE_LIST_DIRECTORY, AccessMask.FILE_READ_ATTRIBUTES,
+                            AccessMask.FILE_READ_EA
+                        ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null
+                    )
+                } catch (e: SMBRuntimeException) {
+                    throw ClientException(e)
+                }
+            } catch (e: Throwable) {
+                lease.close()
+                throw e
             }
             val directoryIterator = directory.iterator(FileIdFullDirectoryInformation::class.java)
                 .asSequence()
@@ -154,8 +174,15 @@ object Client {
                     }
                 }
                 .iterator()
-            return object : CloseableIterator<Path>, Iterator<Path> by directoryIterator,
-                Closeable by directory {}
+            return object : CloseableIterator<Path>, Iterator<Path> by directoryIterator {
+                override fun close() {
+                    try {
+                        directory.close()
+                    } finally {
+                        lease.close()
+                    }
+                }
+            }
         }
     }
 
@@ -164,24 +191,25 @@ object Client {
     @Throws(ClientException::class)
     fun createDirectory(path: Path, fileAttributes: Set<FileAttributes>? = null) {
         val sharePath = path.sharePath ?: throw ClientException("$path does not have a share path")
-        val session = getSession(path.authority)
-        val share = getDiskShare(session, sharePath.name)
-        val directory = try {
-            share.openDirectory(
-                sharePath.path,
-                enumSetOf(AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_READ_EA),
-                enumSetOf(FileAttributes.FILE_ATTRIBUTE_DIRECTORY)
-                    .apply { fileAttributes?.let { addAll(it) } }, SMB2ShareAccess.ALL,
-                SMB2CreateDisposition.FILE_CREATE,
-                enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
-            )
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
-        }
-        try {
-            directory.close()
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
+        withSession(path.authority) { session ->
+            val share = getDiskShare(session, sharePath.name)
+            val directory = try {
+                share.openDirectory(
+                    sharePath.path,
+                    enumSetOf(AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_READ_EA),
+                    enumSetOf(FileAttributes.FILE_ATTRIBUTE_DIRECTORY)
+                        .apply { fileAttributes?.let { addAll(it) } }, SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_CREATE,
+                    enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+                )
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+            try {
+                directory.close()
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
         }
     }
 
@@ -194,46 +222,47 @@ object Client {
         fileAttributes: Set<FileAttributes>? = null
     ) {
         val sharePath = path.sharePath ?: throw ClientException("$path does not have a share path")
-        val session = getSession(path.authority)
-        val share = getDiskShare(session, sharePath.name)
-        val diskEntry = try {
-            share.open(
-                sharePath.path, enumSetOf(
-                    AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_WRITE_ATTRIBUTES,
-                    AccessMask.FILE_READ_EA, AccessMask.FILE_WRITE_EA, AccessMask.DELETE,
-                    AccessMask.SYNCHRONIZE
-                ), enumSetOf<FileAttributes>().apply {
-                    fileAttributes?.let { addAll(it) }
-                    this -= FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT
-                    if (isEmpty()) {
-                        this += FileAttributes.FILE_ATTRIBUTE_NORMAL
-                    }
-                }, null, SMB2CreateDisposition.FILE_CREATE, enumSetOf(
-                    SMB2CreateOptions.FILE_NON_DIRECTORY_FILE,
-                    SMB2CreateOptions.FILE_OPEN_REPARSE_POINT
+        withSession(path.authority) { session ->
+            val share = getDiskShare(session, sharePath.name)
+            val diskEntry = try {
+                share.open(
+                    sharePath.path, enumSetOf(
+                        AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_WRITE_ATTRIBUTES,
+                        AccessMask.FILE_READ_EA, AccessMask.FILE_WRITE_EA, AccessMask.DELETE,
+                        AccessMask.SYNCHRONIZE
+                    ), enumSetOf<FileAttributes>().apply {
+                        fileAttributes?.let { addAll(it) }
+                        this -= FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT
+                        if (isEmpty()) {
+                            this += FileAttributes.FILE_ATTRIBUTE_NORMAL
+                        }
+                    }, null, SMB2CreateDisposition.FILE_CREATE, enumSetOf(
+                        SMB2CreateOptions.FILE_NON_DIRECTORY_FILE,
+                        SMB2CreateOptions.FILE_OPEN_REPARSE_POINT
+                    )
                 )
-            )
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
-        }
-        try {
-            diskEntry.use {
-                var successful = false
-                try {
-                    it.setSymbolicLinkReparseData(reparseData)
-                    successful = true
-                } finally {
-                    if (!successful) {
-                        try {
-                            it.deleteOnClose()
-                        } catch (e: SMBRuntimeException) {
-                            e.logFailure(FAILURE_LOG_TAG, "Failure in createSymbolicLink")
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+            try {
+                diskEntry.use {
+                    var successful = false
+                    try {
+                        it.setSymbolicLinkReparseData(reparseData)
+                        successful = true
+                    } finally {
+                        if (!successful) {
+                            try {
+                                it.deleteOnClose()
+                            } catch (e: SMBRuntimeException) {
+                                e.logFailure(FAILURE_LOG_TAG, "Failure in createSymbolicLink")
+                            }
                         }
                     }
                 }
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
             }
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
         }
     }
 
@@ -252,55 +281,57 @@ object Client {
                 )
             )
         }
-        val session = getSession(path.authority)
-        val share = getDiskShare(session, sharePath.name)
-        val diskEntry = try {
-            share.open(
-                sharePath.path,
-                enumSetOf(AccessMask.FILE_WRITE_ATTRIBUTES, AccessMask.FILE_WRITE_EA),
-                null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
-                // CreateHardLink doesn't work for directories.
-                enumSetOf(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE).apply {
-                    if (openReparsePoint) {
-                        this += SMB2CreateOptions.FILE_OPEN_REPARSE_POINT
+        withSession(path.authority) { session ->
+            val share = getDiskShare(session, sharePath.name)
+            val diskEntry = try {
+                share.open(
+                    sharePath.path,
+                    enumSetOf(AccessMask.FILE_WRITE_ATTRIBUTES, AccessMask.FILE_WRITE_EA),
+                    null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
+                    // CreateHardLink doesn't work for directories.
+                    enumSetOf(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE).apply {
+                        if (openReparsePoint) {
+                            this += SMB2CreateOptions.FILE_OPEN_REPARSE_POINT
+                        }
                     }
-                }
-            )
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
-        }
-        try {
-            diskEntry.use { it.createHardlink(linkSharePath.path, false) }
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
+                )
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+            try {
+                diskEntry.use { it.createHardlink(linkSharePath.path, false) }
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
         }
     }
 
     @Throws(ClientException::class)
     fun delete(path: Path) {
         val sharePath = path.sharePath ?: throw ClientException("$path does not have a share path")
-        val session = getSession(path.authority)
-        val share = getDiskShare(session, sharePath.name)
-        val diskEntry = try {
-            share.open(
-                sharePath.path, enumSetOf(AccessMask.DELETE), null, SMB2ShareAccess.ALL,
-                SMB2CreateDisposition.FILE_OPEN, enumSetOf(
-                    SMB2CreateOptions.FILE_DELETE_ON_CLOSE,
-                    SMB2CreateOptions.FILE_OPEN_REPARSE_POINT
+        withSession(path.authority) { session ->
+            val share = getDiskShare(session, sharePath.name)
+            val diskEntry = try {
+                share.open(
+                    sharePath.path, enumSetOf(AccessMask.DELETE), null, SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_OPEN, enumSetOf(
+                        SMB2CreateOptions.FILE_DELETE_ON_CLOSE,
+                        SMB2CreateOptions.FILE_OPEN_REPARSE_POINT
+                    )
                 )
-            )
-        } catch (e: SMBRuntimeException) {
-            if (e is SMBApiException && e.status == NtStatus.STATUS_DELETE_PENDING) {
-                return
+            } catch (e: SMBRuntimeException) {
+                if (e is SMBApiException && e.status == NtStatus.STATUS_DELETE_PENDING) {
+                    return
+                }
+                throw ClientException(e)
             }
-            throw ClientException(e)
+            try {
+                diskEntry.close()
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+            directoryFileInformationCache -= path
         }
-        try {
-            diskEntry.close()
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
-        }
-        directoryFileInformationCache -= path
     }
 
     // @see https://gitlab.com/samba-team/devel/samba/-/blob/master/source3/libsmb/clisymlink.c
@@ -308,22 +339,23 @@ object Client {
     @Throws(ClientException::class)
     fun readSymbolicLink(path: Path): SymbolicLinkReparseData {
         val sharePath = path.sharePath ?: throw ClientException("$path does not have a share path")
-        val session = getSession(path.authority)
-        val share = getDiskShare(session, sharePath.name)
-        val diskEntry = try {
-            share.open(
-                sharePath.path,
-                enumSetOf(AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_READ_EA), null,
-                SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
-                enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
-            )
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
-        }
-        return try {
-            diskEntry.use { it.getSymbolicLinkReparseData() }
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
+        return withSession(path.authority) { session ->
+            val share = getDiskShare(session, sharePath.name)
+            val diskEntry = try {
+                share.open(
+                    sharePath.path,
+                    enumSetOf(AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_READ_EA), null,
+                    SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
+                    enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+                )
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+            return@withSession try {
+                diskEntry.use { it.getSymbolicLinkReparseData() }
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
         }
     }
 
@@ -341,91 +373,93 @@ object Client {
             ?: throw ClientException("$source does not have a share path")
         val targetSharePath = target.sharePath
             ?: throw ClientException("$target does not have a share path")
-        val sourceSession = getSession(source.authority)
-        val sourceShare = getDiskShare(sourceSession, sourceSharePath.name)
-        val targetSession = getSession(target.authority)
-        val targetShare = getDiskShare(targetSession, targetSharePath.name)
-        val sourceFile = try {
-            sourceShare.openFile(
-                sourceSharePath.path, enumSetOf(
-                    AccessMask.FILE_READ_DATA, AccessMask.FILE_READ_ATTRIBUTES,
-                    AccessMask.FILE_READ_EA
-                ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
-                if (openReparsePoint) {
-                    enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
-                } else {
-                    null
-                }
-            )
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
-        }
-        try {
-            sourceFile.use {
-                val attributesToCopy = if (copyAttributes) {
-                    val sourceAttributes = try {
-                        sourceFile.getFileInformation(FileBasicInformation::class.java)
-                    } catch (e: SMBRuntimeException) {
-                        throw ClientException(e)
-                    }.fileAttributes
-                    EnumWithValue.EnumUtils.toEnumSet(sourceAttributes, FileAttributes::class.java)
-                } else {
-                    enumSetOf(FileAttributes.FILE_ATTRIBUTE_NORMAL)
-                }
-                val targetFile = try {
-                    targetShare.openFile(
-                        targetSharePath.path, enumSetOf(
-                        AccessMask.FILE_WRITE_DATA, AccessMask.FILE_WRITE_ATTRIBUTES,
-                        AccessMask.FILE_WRITE_EA, AccessMask.DELETE
-                    ), attributesToCopy, SMB2ShareAccess.ALL,
-                        SMB2CreateDisposition.FILE_CREATE,
-                        enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+        withSession(source.authority) { sourceSession ->
+            val sourceShare = getDiskShare(sourceSession, sourceSharePath.name)
+            withSession(target.authority) { targetSession ->
+                val targetShare = getDiskShare(targetSession, targetSharePath.name)
+                val sourceFile = try {
+                    sourceShare.openFile(
+                        sourceSharePath.path, enumSetOf(
+                            AccessMask.FILE_READ_DATA, AccessMask.FILE_READ_ATTRIBUTES,
+                            AccessMask.FILE_READ_EA
+                        ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
+                        if (openReparsePoint) {
+                            enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+                        } else {
+                            null
+                        }
                     )
                 } catch (e: SMBRuntimeException) {
                     throw ClientException(e)
                 }
-                targetFile.use {
-                    var successful = false
-                    try {
-                        if (sourceSession == targetSession) {
-                            val length = try {
-                                sourceFile.getFileInformation(FileStandardInformation::class.java)
+                try {
+                    sourceFile.use {
+                        val attributesToCopy = if (copyAttributes) {
+                            val sourceAttributes = try {
+                                sourceFile.getFileInformation(FileBasicInformation::class.java)
                             } catch (e: SMBRuntimeException) {
                                 throw ClientException(e)
-                            }.endOfFile
-                            val progressListener = listener?.let {
-                                var lastCopiedSize = 0L
-                                ProgressListener { copiedSize, _ ->
-                                    it(copiedSize - lastCopiedSize)
-                                    lastCopiedSize = copiedSize
-                                }
-                            }
-                            try {
-                                sourceFile.serverCopy(0, targetFile, 0, length, progressListener)
-                            } catch (e: SMBRuntimeException) {
-                                throw ClientException(e)
-                            }
+                            }.fileAttributes
+                            EnumWithValue.EnumUtils.toEnumSet(sourceAttributes, FileAttributes::class.java)
                         } else {
-                            val sourceInputStream = FileByteChannel(sourceFile, false)
-                                .newInputStream()
-                            val targetOutputStream = FileByteChannel(targetFile, false)
-                                .newOutputStream()
-                            sourceInputStream.copyTo(targetOutputStream, intervalMillis, listener)
+                            enumSetOf(FileAttributes.FILE_ATTRIBUTE_NORMAL)
                         }
-                        successful = true
-                    } finally {
-                        if (!successful) {
+                        val targetFile = try {
+                            targetShare.openFile(
+                                targetSharePath.path, enumSetOf(
+                                AccessMask.FILE_WRITE_DATA, AccessMask.FILE_WRITE_ATTRIBUTES,
+                                AccessMask.FILE_WRITE_EA, AccessMask.DELETE
+                            ), attributesToCopy, SMB2ShareAccess.ALL,
+                                SMB2CreateDisposition.FILE_CREATE,
+                                enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+                            )
+                        } catch (e: SMBRuntimeException) {
+                            throw ClientException(e)
+                        }
+                        targetFile.use {
+                            var successful = false
                             try {
-                                targetFile.deleteOnClose()
-                            } catch (e: SMBRuntimeException) {
-                                e.logFailure(FAILURE_LOG_TAG, "Failure in copyFile")
+                                if (sourceSession == targetSession) {
+                                    val length = try {
+                                        sourceFile.getFileInformation(FileStandardInformation::class.java)
+                                    } catch (e: SMBRuntimeException) {
+                                        throw ClientException(e)
+                                    }.endOfFile
+                                    val progressListener = listener?.let {
+                                        var lastCopiedSize = 0L
+                                        ProgressListener { copiedSize, _ ->
+                                            it(copiedSize - lastCopiedSize)
+                                            lastCopiedSize = copiedSize
+                                        }
+                                    }
+                                    try {
+                                        sourceFile.serverCopy(0, targetFile, 0, length, progressListener)
+                                    } catch (e: SMBRuntimeException) {
+                                        throw ClientException(e)
+                                    }
+                                } else {
+                                    val sourceInputStream = FileByteChannel(sourceFile, false)
+                                        .newInputStream()
+                                    val targetOutputStream = FileByteChannel(targetFile, false)
+                                        .newOutputStream()
+                                    sourceInputStream.copyTo(targetOutputStream, intervalMillis, listener)
+                                }
+                                successful = true
+                            } finally {
+                                if (!successful) {
+                                    try {
+                                        targetFile.deleteOnClose()
+                                    } catch (e: SMBRuntimeException) {
+                                        e.logFailure(FAILURE_LOG_TAG, "Failure in copyFile")
+                                    }
+                                }
                             }
                         }
                     }
+                } catch (e: SMBRuntimeException) {
+                    throw ClientException(e)
                 }
             }
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
         }
     }
 
@@ -444,80 +478,82 @@ object Client {
                 )
             )
         }
-        val session = getSession(path.authority)
-        val share = getDiskShare(session, sharePath.name)
-        val diskEntry = try {
-            share.open(
-                sharePath.path, enumSetOf(AccessMask.DELETE), null, SMB2ShareAccess.ALL,
-                SMB2CreateDisposition.FILE_OPEN,
-                enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
-            )
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
+        withSession(path.authority) { session ->
+            val share = getDiskShare(session, sharePath.name)
+            val diskEntry = try {
+                share.open(
+                    sharePath.path, enumSetOf(AccessMask.DELETE), null, SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_OPEN,
+                    enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+                )
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+            try {
+                diskEntry.use { it.rename(newSharePath.path, true) }
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+            directoryFileInformationCache -= path
+            directoryFileInformationCache -= newPath
         }
-        try {
-            diskEntry.use { it.rename(newSharePath.path, true) }
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
-        }
-        directoryFileInformationCache -= path
-        directoryFileInformationCache -= newPath
     }
 
     @Throws(ClientException::class)
     fun getPathInformation(path: Path, openReparsePoint: Boolean): PathInformation {
         val sharePath = path.sharePath ?: throw ClientException("$path does not have a share path")
-        val session = getSession(path.authority)
-        if (sharePath.path.isEmpty()) {
-            return when (val share = getShare(session, sharePath.name)) {
-                is DiskShare -> {
-                    val shareInfo = try {
-                        share.shareInformation
-                    } catch (e: SMBRuntimeException) {
-                        e.logFailure(FAILURE_LOG_TAG, "Failure in getPathInformation")
-                        null
+        withSession(path.authority) { session ->
+            if (sharePath.path.isEmpty()) {
+                return when (val share = getShare(session, sharePath.name)) {
+                    is DiskShare -> {
+                        val shareInfo = try {
+                            share.shareInformation
+                        } catch (e: SMBRuntimeException) {
+                            e.logFailure(FAILURE_LOG_TAG, "Failure in getPathInformation")
+                            null
+                        }
+                        ShareInformation(ShareType.DISK, shareInfo)
+                        // Don't close the disk share, because it might still be in use, or might become
+                        // in use shortly. All shares are automatically closed when the session is
+                        // closed anyway.
                     }
-                    ShareInformation(ShareType.DISK, shareInfo)
-                    // Don't close the disk share, because it might still be in use, or might become
-                    // in use shortly. All shares are automatically closed when the session is
-                    // closed anyway.
+                    is PipeShare -> ShareInformation(ShareType.PIPE, null).also { share.closeSafe() }
+                    is PrinterShare -> ShareInformation(ShareType.PRINTER, null)
+                        .also { share.closeSafe() }
+                    else -> throw AssertionError(share)
                 }
-                is PipeShare -> ShareInformation(ShareType.PIPE, null).also { share.closeSafe() }
-                is PrinterShare -> ShareInformation(ShareType.PRINTER, null)
-                    .also { share.closeSafe() }
-                else -> throw AssertionError(share)
-            }
-        } else {
-            synchronized(directoryFileInformationCache) {
-                directoryFileInformationCache[path]?.let {
-                    if (openReparsePoint || !it.fileAttributes.hasBits(
-                            FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value
-                        )) {
-                        return it.also { directoryFileInformationCache -= path }
+            } else {
+                synchronized(directoryFileInformationCache) {
+                    directoryFileInformationCache[path]?.let {
+                        if (openReparsePoint || !it.fileAttributes.hasBits(
+                                FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value
+                            )) {
+                            return it.also { directoryFileInformationCache -= path }
+                        }
                     }
                 }
+                val share = getDiskShare(session, sharePath.name)
+                val diskEntry = try {
+                    share.open(
+                        sharePath.path,
+                        enumSetOf(AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_READ_EA),
+                        null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
+                        if (openReparsePoint) {
+                            enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+                        } else {
+                            null
+                        }
+                    )
+                } catch (e: SMBRuntimeException) {
+                    throw ClientException(e)
+                }
+                val fileAllInformation = try {
+                    diskEntry.use { it.fileInformation }
+                } catch (e: SMBRuntimeException) {
+                    throw ClientException(e)
+                }
+                return fileAllInformation.toFileInformation()
             }
-            val share = getDiskShare(session, sharePath.name)
-            val diskEntry = try {
-                share.open(
-                    sharePath.path,
-                    enumSetOf(AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_READ_EA),
-                    null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
-                    if (openReparsePoint) {
-                        enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
-                    } else {
-                        null
-                    }
-                )
-            } catch (e: SMBRuntimeException) {
-                throw ClientException(e)
-            }
-            val fileAllInformation = try {
-                diskEntry.use { it.fileInformation }
-            } catch (e: SMBRuntimeException) {
-                throw ClientException(e)
-            }
-            return fileAllInformation.toFileInformation()
         }
     }
 
@@ -528,51 +564,53 @@ object Client {
         fileInformation: FileSettableInformation
     ) {
         val sharePath = path.sharePath ?: throw ClientException("$path does not have a share path")
-        val session = getSession(path.authority)
-        val share = getDiskShare(session, sharePath.name)
-        val diskEntry = try {
-            share.open(
-                sharePath.path,
-                enumSetOf(AccessMask.FILE_WRITE_ATTRIBUTES, AccessMask.FILE_WRITE_EA),
-                null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
-                if (openReparsePoint) {
-                    enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
-                } else {
-                    null
-                }
-            )
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
+        withSession(path.authority) { session ->
+            val share = getDiskShare(session, sharePath.name)
+            val diskEntry = try {
+                share.open(
+                    sharePath.path,
+                    enumSetOf(AccessMask.FILE_WRITE_ATTRIBUTES, AccessMask.FILE_WRITE_EA),
+                    null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN,
+                    if (openReparsePoint) {
+                        enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+                    } else {
+                        null
+                    }
+                )
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+            try {
+                diskEntry.use { it.setFileInformation(fileInformation) }
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+            directoryFileInformationCache -= path
         }
-        try {
-            diskEntry.use { it.setFileInformation(fileInformation) }
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
-        }
-        directoryFileInformationCache -= path
     }
 
     @Throws(ClientException::class)
     fun checkAccess(path: Path, desiredAccess: Set<AccessMask>, openReparsePoint: Boolean) {
         val sharePath = path.sharePath ?: throw ClientException("$path does not have a share path")
-        val session = getSession(path.authority)
-        val share = getDiskShare(session, sharePath.name)
-        val diskEntry = try {
-            share.open(
-                sharePath.path, desiredAccess, null, SMB2ShareAccess.ALL,
-                SMB2CreateDisposition.FILE_OPEN, if (openReparsePoint) {
-                    enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
-                } else {
-                    null
-                }
-            )
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
-        }
-        try {
-            diskEntry.close()
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
+        withSession(path.authority) { session ->
+            val share = getDiskShare(session, sharePath.name)
+            val diskEntry = try {
+                share.open(
+                    sharePath.path, desiredAccess, null, SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_OPEN, if (openReparsePoint) {
+                        enumSetOf(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+                    } else {
+                        null
+                    }
+                )
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+            try {
+                diskEntry.close()
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
         }
     }
 
@@ -580,15 +618,16 @@ object Client {
     @Throws(ClientException::class)
     fun openDirectoryForChangeNotification(path: Path): Directory {
         val sharePath = path.sharePath ?: throw ClientException("$path does not have a share path")
-        val session = getSession(path.authority)
-        val share = getDiskShare(session, sharePath.name)
-        return try {
-            share.openDirectory(
-                sharePath.path, enumSetOf(AccessMask.FILE_LIST_DIRECTORY), null,
-                SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null
-            )
-        } catch (e: SMBRuntimeException) {
-            throw ClientException(e)
+        return withSession(path.authority) { session ->
+            val share = getDiskShare(session, sharePath.name)
+            return@withSession try {
+                share.openDirectory(
+                    sharePath.path, enumSetOf(AccessMask.FILE_LIST_DIRECTORY), null,
+                    SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null
+                )
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
         }
     }
 
@@ -605,56 +644,48 @@ object Client {
     }
 
 
-    /** Closes and forgets the cached sessions, see RemoteConnectionInvalidator. */
+    /**
+     * Forgets the cached sessions, closing idle ones immediately and closing in-use ones when
+     * their active operations finish, see RemoteConnectionInvalidator.
+     */
     fun dropCachedSessions() {
-        val dropped = synchronized(sessions) {
-            sessions.values.toList().also { sessions.clear() }
-        }
-        for (session in dropped) {
-            session.closeSafe()
-            session.connection.closeSafe()
-        }
+        sessions.dropAll()
     }
 
     @Throws(ClientException::class)
-    private fun getSession(authority: Authority): Session {
-        synchronized(sessions) {
-            val existing = sessions[authority]
-            if (existing != null) {
-                if (existing.connection.isConnected) {
-                    return existing
-                }
-                existing.closeSafe()
-                existing.connection.closeSafe()
-                sessions -= authority
+    private fun acquireSession(authority: Authority): ManagedConnectionCache<Authority, Session>.Lease =
+        sessions.acquire(authority) { createSession(authority) }
+
+    @Throws(ClientException::class)
+    private inline fun <R> withSession(authority: Authority, block: (Session) -> R): R =
+        acquireSession(authority).use { block(it.value) }
+
+    @Throws(ClientException::class)
+    private fun createSession(authority: Authority): Session {
+        val password = authenticator.getPassword(authority)
+            ?: throw ClientException("No password found for $authority")
+        val hostAddress = resolveHostName(authority.host)
+        val isAnonymous = authority.username.isEmpty() && password.isEmpty()
+        return if (isAnonymous) {
+            try {
+                authenticate(anonymousClient, authority, hostAddress, password)
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
             }
-            val password = authenticator.getPassword(authority)
-                ?: throw ClientException("No password found for $authority")
-            val hostAddress = resolveHostName(authority.host)
-            val isAnonymous = authority.username.isEmpty() && password.isEmpty()
-            val session = if (isAnonymous) {
-                try {
-                    authenticate(anonymousClient, authority, hostAddress, password)
-                } catch (e: SMBRuntimeException) {
+        } else {
+            try {
+                authenticate(client, authority, hostAddress, password)
+            } catch (e: SMBRuntimeException) {
+                if (e.isCredentialFailure()) {
                     throw ClientException(e)
                 }
-            } else {
+                // Not a rejected account: the server may require an encrypted session.
                 try {
-                    authenticate(client, authority, hostAddress, password)
-                } catch (e: SMBRuntimeException) {
-                    if (e.isCredentialFailure()) {
-                        throw ClientException(e)
-                    }
-                    // Not a rejected account: the server may require an encrypted session.
-                    try {
-                        authenticate(encryptedClient, authority, hostAddress, password)
-                    } catch (e2: SMBRuntimeException) {
-                        throw ClientException(e2).apply { addSuppressed(e) }
-                    }
+                    authenticate(encryptedClient, authority, hostAddress, password)
+                } catch (e2: SMBRuntimeException) {
+                    throw ClientException(e2).apply { addSuppressed(e) }
                 }
             }
-            sessions[authority] = session
-            return session
         }
     }
 
