@@ -78,6 +78,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
     private lateinit var systemUiHelper: ImmersiveSystemUi
 
     private var player: ExoPlayer? = null
+    private var debugLog: VideoPlayerDebugLog? = null
     private val handler = Handler(Looper.getMainLooper())
 
     private val abRepeat = AbRepeat()
@@ -288,6 +289,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         }
         this.player = player
         player.addListener(PlayerListener())
+        debugLog = VideoPlayerDebugLog().also { player.addAnalyticsListener(it) }
         player.setSeekParameters(SeekParameters.EXACT)
         player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         player.setPlaybackSpeed(speed)
@@ -311,6 +313,8 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         resumePositionMs = player.currentPosition
         resumePlayWhenReady = false
         handler.removeCallbacks(ticker)
+        debugLog?.onReleased()
+        debugLog = null
         binding.playerView.player = null
         this.player = null
         player.release()
