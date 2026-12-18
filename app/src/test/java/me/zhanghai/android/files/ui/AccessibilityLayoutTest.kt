@@ -85,8 +85,9 @@ class AccessibilityLayoutTest {
             }
         }
         // The zoomable image of the image viewer is the content itself. The end icons of text
-        // fields and the collapsing icon of the properties header are added by the libraries.
-        val libraryViews = setOf("text_input_end_icon", "CircleImageView")
+        // fields and the collapsing icon of the properties header are added by the libraries, and
+        // so are the shutter and artwork image views that the Media3 PlayerView inflates.
+        val libraryViews = setOf("text_input_end_icon", "CircleImageView", "exo_image", "exo_artwork")
         val unexpected = undescribed.filterNot {
             it.startsWith("image_viewer_item/") || it.substringAfter('/') in libraryViews
         }
