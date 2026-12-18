@@ -95,8 +95,12 @@ import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOwnImageViewerComponent
-import me.zhanghai.android.files.util.setOwnPdfViewerComponent
+import me.zhanghai.android.files.util.setOwnVideoPlayerComponent
 import me.zhanghai.android.files.BuildConfig
+import me.zhanghai.android.files.file.isVideo
+import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnVideoPlayer
+import me.zhanghai.android.files.util.setOwnPdfViewerComponent
 import me.zhanghai.android.files.file.isPdf
 import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
 import me.zhanghai.android.files.util.chooserWithOwnPdfViewer
@@ -1499,12 +1503,22 @@ class OpenFileJob(
                 .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 .apply { extraPath = file }
                 .setOwnImageViewerComponent(mimeType, withChooser)
+                .setOwnVideoPlayerComponent(mimeType, withChooser)
                 .setOwnPdfViewerComponent(mimeType, withChooser)
                 .let {
                     if (withChooser) {
                         val openAs = OpenFileAsDialogActivity::class.createIntent()
                             .putArgs(OpenFileAsDialogFragment.Args(file))
-                        if (mimeType.isPdf) {
+                        if (mimeType.isVideo) {
+                            it.chooserWithOwnVideoPlayer(
+                                Intent(it).setComponent(
+                                    ComponentName(
+                                        BuildConfig.APPLICATION_ID, INTERNAL_VIDEO_PLAYER_CLASS_NAME
+                                    )
+                                ),
+                                openAs
+                            )
+                        } else if (mimeType.isPdf) {
                             it.chooserWithOwnPdfViewer(
                                 Intent(it).setComponent(
                                     ComponentName(

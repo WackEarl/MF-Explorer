@@ -19,6 +19,7 @@ import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.setOwnImageViewerComponent
+import me.zhanghai.android.files.util.setOwnVideoPlayerComponent
 import me.zhanghai.android.files.util.setOwnPdfViewerComponent
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.showToast
@@ -63,6 +64,7 @@ class OpenFileActivity : AppActivity() {
                 .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 .apply { extraPath = path }
                 .setOwnImageViewerComponent(mimeType, withChooser = false)
+                .setOwnVideoPlayerComponent(mimeType, withChooser = false)
                 .setOwnPdfViewerComponent(mimeType, withChooser = false)
             startActivitySafe(intent)
         }
