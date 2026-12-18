@@ -12,6 +12,7 @@ import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import me.zhanghai.android.files.debuglog.DebugLog
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.provider.nfs.client.Authority
 import me.zhanghai.android.files.provider.nfs.createNfsRootPath
@@ -22,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
@@ -196,6 +198,37 @@ class ViewerPreloadInfoTimeoutTest {
         assertEquals(listOf(pages[1]), reads.toList())
         assertFalse(neighbor.read!!.isCancelled)
         release.getValue(pages[1]).complete(Unit)
+    }
+
+    /** The debug log says why the neighbor stopped: it ran out of time reading its info. */
+    @Test(timeout = 20_000)
+    fun theDebugLogNamesTheInfoTimeoutAsTheReasonTheNeighborStopped() {
+        val originalEnabledSource = DebugLog.enabledSource
+        Class.forName("me.zhanghai.android.files.app.AppProviderKt")
+            .getDeclaredField("application")
+            .apply { isAccessible = true }
+            .set(null, RuntimeEnvironment.getApplication())
+        DebugLog.enabledSource = { true }
+        val log = DebugLog.logFile().also { it.clear() }
+        try {
+            val setup = setup(selected = 0)
+            val gate = NeighborPreloadGate(pages[0]).apply { onPageLoaded(pages[0]) }
+            val reads = CopyOnWriteArrayList<Path>()
+            val release = pages.associateWith { CompletableDeferred<Unit>() }
+            val adapter = adapter(setup, gate, reads, release)
+            val neighbor = holderFor(adapter)
+            adapter.onBindViewHolder(neighbor, 1)
+            idleFor(TIMEOUT + 100)
+            assertTrue(neighbor.read!!.isCancelled)
+
+            DebugLog.flush()
+            val lines = log.files().joinToString("") { it.readText() }.lines()
+                .filter { " result=cancelled " in it }
+            assertEquals(lines.toString(), 1, lines.size)
+            assertTrue(lines.single(), " cancel=info_timeout" in lines.single())
+        } finally {
+            DebugLog.enabledSource = originalEnabledSource
+        }
     }
 
     private companion object {
