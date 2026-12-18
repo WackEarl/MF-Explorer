@@ -13,8 +13,11 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import java8.nio.file.Paths
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.provider.FileSystemProviders
+import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.util.EXTERNAL_PDF_VIEWER_CLASS_NAME
 import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
 import me.zhanghai.android.files.util.putArgs
@@ -34,7 +37,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
-/** Review findings N-4 to N-7 of the shortcut token and the internal PDF viewer. */
+/** Review findings N-4 to N-9 of the shortcut token and the internal video player and PDF viewer. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ShortcutReviewFindingsTest {
@@ -78,6 +81,21 @@ class ShortcutReviewFindingsTest {
             ?.map { it as ComponentName }.orEmpty()
 
     @Test
+    fun openAsAnyFileOffersTheInternalVideoPlayerAndPdfViewerInsteadOfTheirAliases() {
+        val chooser = chooserOfOpenAs(ANY_FILE)
+
+        val own = initialIntents(chooser).map { it.component?.className }
+        assertEquals(
+            "own entries: $own",
+            listOf(INTERNAL_VIDEO_PLAYER_CLASS_NAME, INTERNAL_PDF_VIEWER_CLASS_NAME),
+            own
+        )
+        val excluded = excludedComponents(chooser).map { it.className }
+        assertTrue("video alias not excluded: $excluded", EXTERNAL_VIDEO_PLAYER_CLASS_NAME in excluded)
+        assertTrue("PDF alias not excluded: $excluded", EXTERNAL_PDF_VIEWER_CLASS_NAME in excluded)
+    }
+
+    @Test
     fun openAsAnyFileOffersTheInternalPdfViewerInsteadOfItsAlias() {
         val chooser = chooserOfOpenAs(ANY_FILE)
 
@@ -85,6 +103,16 @@ class ShortcutReviewFindingsTest {
         assertTrue("own viewer missing: $own", INTERNAL_PDF_VIEWER_CLASS_NAME in own)
         val excluded = excludedComponents(chooser).map { it.className }
         assertTrue("alias not excluded: $excluded", EXTERNAL_PDF_VIEWER_CLASS_NAME in excluded)
+    }
+
+    @Test
+    fun openAsVideoOffersTheInternalVideoPlayerInsteadOfItsAlias() {
+        val chooser = chooserOfOpenAs(VIDEO)
+
+        val own = initialIntents(chooser).map { it.component?.className }
+        assertTrue("own player missing: $own", INTERNAL_VIDEO_PLAYER_CLASS_NAME in own)
+        val excluded = excludedComponents(chooser).map { it.className }
+        assertTrue("alias not excluded: $excluded", EXTERNAL_VIDEO_PLAYER_CLASS_NAME in excluded)
     }
 
     @Test
@@ -99,6 +127,27 @@ class ShortcutReviewFindingsTest {
 
     @Test
     fun theMigrationKeepsTheShortcutIcon() {
+        val icon = IconCompat.createWithResource(context, R.mipmap.file_shortcut_icon)
+        val old = ShortcutInfoCompat.Builder(context, path.toString())
+            .setShortLabel("a.pdf")
+            .setLongLabel("Document a.pdf")
+            .setIcon(icon)
+            .setIntent(OpenFileActivity.createIntent(path, "video/mp4".asMimeType()))
+            .build()
+
+        val updated = PinnedShortcutMigration.updated(context, old)
+
+        assertNotNull(updated)
+        assertTrue(ShortcutToken.verify(updated!!.intent, path))
+        assertNotNull("icon lost", updated.icon)
+        assertEquals(icon.resId, updated.icon!!.resId)
+        assertEquals("a.pdf", updated.shortLabel)
+        assertEquals("Document a.pdf", updated.longLabel)
+        assertEquals(old.id, updated.id)
+    }
+
+    @Test
+    fun theMigrationKeepsTheShortcutIconOfAPdfShortcut() {
         val icon = IconCompat.createWithResource(context, R.mipmap.file_shortcut_icon)
         val old = ShortcutInfoCompat.Builder(context, path.toString())
             .setShortLabel("a.pdf")
@@ -237,6 +286,18 @@ class ShortcutReviewFindingsTest {
 
     @Test
     fun aPathExtraThatCannotBeReadDoesNotCrashTheShortcutActivity() {
+        val intent = IntentThrowingOnPathExtra().setType("video/mp4".asMimeType().value)
+        // The simulation itself must fail the way the old platform did.
+        assertTrue(runCatching { intent.extraPath }.exceptionOrNull() is ClassCastException)
+
+        val activity = Robolectric.buildActivity(OpenFileActivity::class.java, intent).create().get()
+
+        assertTrue(activity.isFinishing)
+        assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    @Test
+    fun aPathExtraThatCannotBeReadDoesNotCrashTheShortcutActivityOfAPdfShortcut() {
         val intent = IntentThrowingOnPathExtra().setType(MimeType.PDF.value)
         // The simulation itself must fail the way the old platform did.
         assertTrue(runCatching { intent.extraPath }.exceptionOrNull() is ClassCastException)
@@ -250,6 +311,18 @@ class ShortcutReviewFindingsTest {
     @Test
     fun aPathExtraOfAnotherTypeDoesNotCrashTheShortcutActivity() {
         val intent = Intent(OpenFileActivity.ACTION_OPEN_FILE)
+            .setType("video/mp4".asMimeType().value)
+            .putExtra("${context.packageName}.extra.PATH_URI", 42)
+
+        val activity = Robolectric.buildActivity(OpenFileActivity::class.java, intent).create().get()
+
+        assertTrue(activity.isFinishing)
+        assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    @Test
+    fun aPathExtraOfAnotherTypeDoesNotCrashTheShortcutActivityOfAPdfShortcut() {
+        val intent = Intent(OpenFileActivity.ACTION_OPEN_FILE)
             .setType(MimeType.PDF.value)
             .putExtra("${context.packageName}.extra.PATH_URI", 42)
 
@@ -259,8 +332,37 @@ class ShortcutReviewFindingsTest {
         assertNull(shadowOf(activity).nextStartedActivity)
     }
 
+    // N-8
+
+    @Test
+    fun anOldShortcutWithoutATokenAsksToTapItAgainAfterTheUpdate() {
+        val intent = Intent(OpenFileActivity.ACTION_OPEN_FILE)
+            .setType("video/mp4".asMimeType().value)
+            .putExtra("${context.packageName}.extra.PATH_URI", path.toUri().toString())
+        assertFalse(ShortcutToken.hasToken(intent))
+
+        val activity = Robolectric.buildActivity(OpenFileActivity::class.java, intent).create().get()
+
+        assertTrue(activity.isFinishing)
+        assertNull(shadowOf(activity).nextStartedActivity)
+        assertEquals(
+            "Shortcut updated, please tap it again",
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        )
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de")
+    fun theGermanTextOfAnOldShortcutAsksToTapItAgain() {
+        assertEquals(
+            "Verknüpfung aktualisiert, bitte nochmal antippen",
+            context.getString(R.string.shortcut_outdated)
+        )
+    }
+
     companion object {
         private const val TEXT = 0
+        private const val VIDEO = 3
         private const val ANY_FILE = 5
     }
 }

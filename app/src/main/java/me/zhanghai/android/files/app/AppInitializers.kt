@@ -5,6 +5,17 @@
 
 package me.zhanghai.android.files.app
 
+import java8.nio.file.Path
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import me.zhanghai.android.files.trash.TrashLocations
+import me.zhanghai.android.files.trash.TrashRoots
+import me.zhanghai.android.files.trash.TrashStore
+import me.zhanghai.android.files.util.logFailure
+import me.zhanghai.android.files.util.valueCompat
+
 import android.os.AsyncTask
 import android.os.Build
 import android.webkit.WebView
@@ -43,7 +54,8 @@ val appInitializers = listOf(
     ::initializeCustomTheme,
     ::initializeNightMode,
     ::createNotificationChannels,
-    ::updatePinnedShortcuts
+    ::updatePinnedShortcuts,
+    ::autoEmptyTrash
 )
 
 private fun disableHiddenApiChecks() {
@@ -102,6 +114,32 @@ private fun createNotificationChannels() {
                 ftpServerServiceNotificationTemplate.channelTemplate
             ).map { it.create(application) }
         )
+    }
+}
+
+/**
+ * Deletes items that stayed in the trash longer than the configured number of days. It compares
+ * the stored deletion times with the current time, so it also catches up after the app has not
+ * run for a long time. No background service is kept for this.
+ */
+private fun autoEmptyTrash() {
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        val days = Settings.TRASH_AUTO_EMPTY_DAYS.valueCompat
+        if (days <= 0) {
+            return@launch
+        }
+        // The storages of the settings and the drawer, plus every storage root on which
+        // something was moved to the trash, for example a share opened only by its path.
+        val roots = LinkedHashSet<Path>()
+        TrashLocations.trashStorages(application).mapTo(roots) { it.root }
+        roots.addAll(TrashRoots.remembered())
+        for (root in roots) {
+            try {
+                TrashStore(root).autoEmpty(days)
+            } catch (e: Exception) {
+                e.logFailure("Trash", "Cannot auto-empty the trash")
+            }
+        }
     }
 }
 

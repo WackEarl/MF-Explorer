@@ -7,6 +7,7 @@ package me.zhanghai.android.files.storage
 
 import android.content.Context
 import android.content.Intent
+import android.os.Environment
 import android.os.storage.StorageVolume
 import androidx.annotation.DrawableRes
 import java8.nio.file.Path
@@ -79,11 +80,13 @@ data class PrimaryStorageVolume(
         get() = R.drawable.sd_card_icon_white_24dp
 
     override fun getDefaultName(context: Context): String =
-        storageVolume.getDescriptionCompat(context)
+        storageVolume?.getDescriptionCompat(context) ?: linuxPath
 
     override val linuxPath: String
-        get() = storageVolume.pathCompat
+        get() = storageVolume?.pathCompat ?: Environment.getExternalStorageDirectory().path
 
-    private val storageVolume: StorageVolume
-        get() = StorageVolumeListLiveData.valueCompat.find { it.isPrimaryCompat }!!
+    // The system may not list a primary storage volume, e.g. while storage is being mounted.
+    // Fall back to the external storage directory instead of crashing.
+    private val storageVolume: StorageVolume?
+        get() = StorageVolumeListLiveData.valueCompat.find { it.isPrimaryCompat }
 }

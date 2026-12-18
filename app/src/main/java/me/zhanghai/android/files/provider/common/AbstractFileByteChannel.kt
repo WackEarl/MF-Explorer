@@ -6,10 +6,11 @@
 package me.zhanghai.android.files.provider.common
 
 import java8.nio.channels.SeekableByteChannel
-import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
 import me.zhanghai.android.files.util.closeSafe
@@ -40,6 +41,9 @@ abstract class AbstractFileByteChannel(
     private var isOpen = true
     private val closeLock = Any()
 
+    // The asynchronous reads of this channel. They are cancelled when the channel is closed.
+    private val readScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     @Throws(IOException::class)
     final override fun read(destination: ByteBuffer): Int {
         ensureOpen()
@@ -64,8 +68,7 @@ abstract class AbstractFileByteChannel(
         size: Int,
         timeoutMillis: Long
     ): Future<ByteBuffer> =
-        @OptIn(DelicateCoroutinesApi::class)
-        GlobalScope.async(Dispatchers.IO) {
+        readScope.async {
             withTimeout(timeoutMillis) {
                 runInterruptible {
                     onRead(position, size)
@@ -205,6 +208,7 @@ abstract class AbstractFileByteChannel(
             } finally {
                 if (markClosed) {
                     isOpen = false
+                    readScope.cancel()
                 }
             }
         }
@@ -221,6 +225,7 @@ abstract class AbstractFileByteChannel(
         synchronized(closeLock) {
             isOpen = false
         }
+        readScope.cancel()
     }
 
     @Throws(IOException::class)
