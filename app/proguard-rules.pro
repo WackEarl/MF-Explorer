@@ -46,8 +46,33 @@
 }
 
 # Bouncy Castle
--keep class org.bouncycastle.jcajce.provider.** { *; }
--keep class org.bouncycastle.jce.provider.** { *; }
+# BouncyCastleProvider registers JCA services via reflection (<pkg><Alg>$Mappings and SPI classes).
+# Keep only the algorithms used by SSHJ (SFTP); SMBJ uses direct lightweight org.bouncycastle.crypto
+# references that R8 traces without keep rules.
+-keep class org.bouncycastle.jcajce.provider.asymmetric.DH** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.dh.** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.DSA** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.dsa.** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.EC** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.ec.** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.EdEC** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.edec.** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.RSA** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.rsa.** { *; }
+-keep class org.bouncycastle.jcajce.provider.digest.MD5** { *; }
+-keep class org.bouncycastle.jcajce.provider.digest.SHA1** { *; }
+-keep class org.bouncycastle.jcajce.provider.digest.SHA256** { *; }
+-keep class org.bouncycastle.jcajce.provider.digest.SHA384** { *; }
+-keep class org.bouncycastle.jcajce.provider.digest.SHA512** { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.AES** { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.ChaCha** { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.Poly1305** { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.DESede** { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.DES** { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.Blowfish** { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.PBEPBKDF2** { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.OpenSSLPBKDF** { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.SCRYPT** { *; }
 
 # SMBJ
 -dontwarn javax.el.**
