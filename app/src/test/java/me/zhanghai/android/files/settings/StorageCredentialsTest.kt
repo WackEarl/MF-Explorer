@@ -5,12 +5,18 @@
 
 package me.zhanghai.android.files.settings
 
+import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Environment
 import android.net.Uri
 import android.os.Parcel
+import java8.nio.file.Paths
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.compat.isPrimaryCompat
+import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.compat.PreferenceManagerCompat
+import me.zhanghai.android.files.navigation.navigationItems
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.storage.FileSystemRoot
 import me.zhanghai.android.files.storage.FtpServer
@@ -19,6 +25,7 @@ import me.zhanghai.android.files.storage.PrimaryStorageVolume
 import me.zhanghai.android.files.storage.SftpServer
 import me.zhanghai.android.files.storage.SmbServer
 import me.zhanghai.android.files.storage.Storage
+import me.zhanghai.android.files.storage.StorageVolumeListLiveData
 import me.zhanghai.android.files.storage.StorageListJson
 import me.zhanghai.android.files.storage.WebDavServer
 import me.zhanghai.android.files.storage.isSecretMissing
@@ -34,6 +41,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -214,6 +222,46 @@ class StorageCredentialsTest {
 
         assertEquals(describe(storages), describe(loaded))
         assertEquals(legacy, defaultSharedPreferences.getString(storagesKey, null))
+    }
+
+    /**
+     * PrimaryStorageVolume.path threw a NullPointerException when the system listed no primary
+     * storage volume. The navigation drawer listens to the storages for as long as the file list
+     * is started, so saving the storages (which include the primary storage) crashed inside that
+     * listener. This failed whenever a test that left a file list started ran before this class.
+     */
+    @Test
+    fun savingStoragesWorksWhileTheNavigationDrawerObservesThemWithoutAPrimaryVolume() {
+        Settings.STORAGES.putValue(listOf(FileSystemRoot(null, true)))
+        val fileList = Robolectric.buildActivity(
+            FileListActivity::class.java,
+            Intent(RuntimeEnvironment.getApplication(), FileListActivity::class.java)
+        ).create().start().postCreate(null)
+        try {
+            assertTrue(
+                "Robolectric is expected to list no primary storage volume",
+                StorageVolumeListLiveData.valueCompat.none { it.isPrimaryCompat }
+            )
+
+            newStoragesSetting().putValue(storages)
+            // A second change must still reach the navigation drawer.
+            Settings.STORAGES.putValue(storages)
+
+            assertEquals(describe(storages), describe(newStoragesSetting().valueCompat))
+            val primary = PrimaryStorageVolume(null, true)
+            assertEquals(
+                Paths.get(Environment.getExternalStorageDirectory().path), primary.path
+            )
+            // The drawer shows the name of every storage item.
+            val items = navigationItems.filterNotNull()
+            val titles = items.map { it.getTitle(application) }
+            assertTrue(
+                "primary storage missing in navigation drawer: $titles",
+                primary.getName(application) in titles
+            )
+        } finally {
+            fileList.pause().stop().destroy()
+        }
     }
 
     @Test
