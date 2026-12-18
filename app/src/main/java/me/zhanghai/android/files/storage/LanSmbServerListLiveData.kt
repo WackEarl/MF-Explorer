@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import jcifs.context.SingletonContext
+import me.zhanghai.android.files.provider.smb.client.JcifsInitializer
 import jcifs.smb.SmbException
 import jcifs.smb.SmbFile
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -83,6 +84,7 @@ class LanSmbServerListLiveData : CloseableLiveData<Stateful<List<LanSmbServer>>>
                     e.logFailure(FAILURE_LOG_TAG, "Failure in getServersByComputerBrowserService")
                     return@launch
                 }
+                JcifsInitializer.ensureInitialized()
                 val nameServiceClient = SingletonContext.getInstance().nameServiceClient
                 for (domain in domains) {
                     launch {
@@ -117,6 +119,7 @@ class LanSmbServerListLiveData : CloseableLiveData<Stateful<List<LanSmbServer>>>
                 if (localAddress !is Inet4Address || !localAddress.isSiteLocalAddress) {
                     return@launch
                 }
+                JcifsInitializer.ensureInitialized()
                 val nameServiceClient = SingletonContext.getInstance().nameServiceClient
                 for (address in localAddress.getSubnetAddresses()) {
                     launch {
