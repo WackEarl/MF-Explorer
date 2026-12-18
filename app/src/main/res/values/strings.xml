@@ -52,6 +52,8 @@
     <string name="copied_to_clipboard_format" translatable="false">@string/preference_copied</string>
     <string name="open_settings">Open settings</string>
     <string name="shortcut_created">Shortcut created</string>
+    <string name="shortcut_outdated">This shortcut is outdated, please recreate it</string>
+    <string name="shortcut_invalid">This shortcut cannot be opened</string>
 
     <plurals name="size_in_bytes_format">
         <item quantity="one">%1$,d byte</item>
@@ -743,6 +745,8 @@
     <string name="image_viewer_subtitle_format">%1$,d/%2$,d</string>
     <string name="image_viewer_error">Cannot show this image</string>
     <string name="image_viewer_error_retry">Tap to try again</string>
+    <string name="pdf_viewer_title">PDF viewer</string>
+    <string name="pdf_viewer_cannot_open">Cannot open this PDF document</string>
     <string name="image_viewer_delete_message_format" translatable="false">@string/file_delete_message_file_format</string>
     <string name="save_as_title">Save as</string>
     <string name="save_as_error">Error while saving file</string>
