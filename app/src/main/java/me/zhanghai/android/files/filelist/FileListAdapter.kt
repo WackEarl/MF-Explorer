@@ -59,15 +59,21 @@ class FileListAdapter(
             }
         }
 
+    private val sorter = FileListSorter()
+
+    private var unsortedList: List<FileItem> = emptyList()
+
     private lateinit var _sortOptions: FileSortOptions
     var sortOptions: FileSortOptions
         get() = _sortOptions
         set(value) {
             _sortOptions = value
             if (!isSearching) {
-                val sortedList = list.sortedWith(value.createComparator())
-                super.replace(sortedList, true)
-                rebuildFilePositionMap()
+                val source = unsortedList.ifEmpty { list }
+                sorter.sort(source, value.createComparator()) { sortedList ->
+                    super.replace(sortedList, true)
+                    rebuildFilePositionMap()
+                }
             }
         }
 
@@ -186,6 +192,8 @@ class FileListAdapter(
     }
 
     override fun clear() {
+        sorter.cancel()
+        unsortedList = emptyList()
         super.clear()
 
         rebuildFilePositionMap()
@@ -204,9 +212,22 @@ class FileListAdapter(
         val clear = this.isSearching != isSearching
         this.isSearching = isSearching
         this.searchDirectory = if (isSearching) searchDirectory else null
-        val sortedList = if (!isSearching) list.sortedWith(sortOptions.createComparator()) else list
-        super.replace(sortedList, clear)
-        rebuildFilePositionMap()
+        unsortedList = list
+        if (!isSearching) {
+            sorter.sort(list, sortOptions.createComparator()) { sortedList ->
+                super.replace(sortedList, clear)
+                rebuildFilePositionMap()
+            }
+        } else {
+            sorter.cancel()
+            super.replace(list, clear)
+            rebuildFilePositionMap()
+        }
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        sorter.cancel()
+        super.onDetachedFromRecyclerView(recyclerView)
     }
 
     private fun relativeParentPath(path: Path): String? {
