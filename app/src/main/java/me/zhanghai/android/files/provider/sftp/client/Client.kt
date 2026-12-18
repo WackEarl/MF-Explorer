@@ -6,9 +6,10 @@
 package me.zhanghai.android.files.provider.sftp.client
 
 import java8.nio.channels.SeekableByteChannel
-import me.zhanghai.android.files.provider.common.AuthorityLocks
 import me.zhanghai.android.files.provider.common.LocalWatchService
+import me.zhanghai.android.files.provider.common.ManagedConnectionCache
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedSeekableByteChannel
+import me.zhanghai.android.files.provider.common.ReleasingSeekableByteChannel
 import me.zhanghai.android.files.util.closeSafe
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.sftp.FileAttributes
@@ -23,7 +24,6 @@ import net.schmizz.sshj.transport.TransportException
 import net.schmizz.sshj.userauth.UserAuthException
 import java.io.IOException
 import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
 import java.util.WeakHashMap
 import java8.nio.file.Path as Java8Path
 
@@ -34,54 +34,61 @@ object Client {
     private const val CONNECT_TIMEOUT_MILLIS = 15_000
     private const val SOCKET_TIMEOUT_MILLIS = 30_000
 
-    private val clients = ConcurrentHashMap<Authority, SFTPClient>()
-
-    // Connecting and authenticating happen under the lock of that server only, so that a server
-    // that does not answer does not block the others.
-    private val clientLocks = AuthorityLocks<Authority>()
+    private val clients = ManagedConnectionCache<Authority, SFTPClient>(
+        isOpen = { it.sftpEngine.subsystem.isOpen },
+        close = { it.closeSafe() }
+    )
 
     private val directoryFileAttributesCache =
         Collections.synchronizedMap(WeakHashMap<Path, FileAttributes>())
 
     @Throws(ClientException::class)
     fun access(path: Path, flags: Set<OpenMode>) {
-        val file = open(path, flags, FileAttributes.EMPTY)
-        try {
-            file.close()
-        } catch (e: IOException) {
-            throw ClientException(e)
+        withClient(path.authority) { client ->
+            val file = open(client, path, flags, FileAttributes.EMPTY)
+            try {
+                file.close()
+            } catch (e: IOException) {
+                throw ClientException(e)
+            }
         }
     }
 
     @Throws(ClientException::class)
     fun lstat(path: Path): FileAttributes {
-        val client = getClient(path.authority)
-        synchronized(directoryFileAttributesCache) {
-            directoryFileAttributesCache[path]?.let {
-                return it.also { directoryFileAttributesCache -= path }
+        return withClient(path.authority) { client ->
+            synchronized(directoryFileAttributesCache) {
+                directoryFileAttributesCache[path]?.let {
+                    return@withClient it.also { directoryFileAttributesCache -= path }
+                }
             }
-        }
-        return try {
-            client.lstat(path.remotePath)
-        } catch (e: IOException) {
-            throw ClientException(e)
+            try {
+                client.lstat(path.remotePath)
+            } catch (e: IOException) {
+                throw ClientException(e)
+            }
         }
     }
 
     @Throws(ClientException::class)
     fun mkdir(path: Path, attributes: FileAttributes) {
-        val client = getClient(path.authority)
-        try {
-            client.sftpEngine.makeDir(path.remotePath, attributes)
-        } catch (e: IOException) {
-            throw ClientException(e)
+        withClient(path.authority) { client ->
+            try {
+                client.sftpEngine.makeDir(path.remotePath, attributes)
+            } catch (e: IOException) {
+                throw ClientException(e)
+            }
         }
         LocalWatchService.onEntryCreated(path as Java8Path)
     }
 
     @Throws(ClientException::class)
-    private fun open(path: Path, flags: Set<OpenMode>, attributes: FileAttributes): RemoteFile {
-        val client = getClient(path.authority)
+    private fun open(
+        client: SFTPClient,
+        path: Path,
+        flags: Set<OpenMode>,
+        attributes: FileAttributes
+    ): RemoteFile {
         return try {
             client.open(path.remotePath, flags, attributes)
         } catch (e: IOException) {
@@ -95,29 +102,40 @@ object Client {
         flags: Set<OpenMode>,
         attributes: FileAttributes
     ): SeekableByteChannel {
-        val file = open(path, flags, attributes)
-        return NotifyEntryModifiedSeekableByteChannel(
-            FileByteChannel(file, flags.contains(OpenMode.APPEND)), path as Java8Path
+        val lease = acquireClient(path.authority)
+        val file = try {
+            open(lease.value, path, flags, attributes)
+        } catch (e: Throwable) {
+            lease.close()
+            throw e
+        }
+        return ReleasingSeekableByteChannel(
+            NotifyEntryModifiedSeekableByteChannel(
+                FileByteChannel(file, flags.contains(OpenMode.APPEND)), path as Java8Path
+            ),
+            lease::close
         )
     }
 
     @Throws(ClientException::class)
     fun readlink(path: Path): String {
-        val client = getClient(path.authority)
-        return try {
-            client.readlink(path.remotePath)
-        } catch (e: IOException) {
-            throw ClientException(e)
+        return withClient(path.authority) { client ->
+            try {
+                client.readlink(path.remotePath)
+            } catch (e: IOException) {
+                throw ClientException(e)
+            }
         }
     }
 
     @Throws(ClientException::class)
     fun realpath(path: Path): Path {
-        val client = getClient(path.authority)
-        val realPath = try {
-            client.canonicalize(path.remotePath)
-        } catch (e: IOException) {
-            throw ClientException(e)
+        val realPath = withClient(path.authority) { client ->
+            try {
+                client.canonicalize(path.remotePath)
+            } catch (e: IOException) {
+                throw ClientException(e)
+            }
         }
         return path.resolve(realPath)
     }
@@ -139,17 +157,18 @@ object Client {
                 SFTPException(Response.StatusCode.FAILURE, "Paths aren't on the same authority")
             )
         }
-        val client = getClient(path.authority)
-        try {
-            if (overwrite) {
-                client.rename(
-                    path.remotePath, newPath.remotePath, setOf(RenameFlags.OVERWRITE)
-                )
-            } else {
-                client.rename(path.remotePath, newPath.remotePath)
+        withClient(path.authority) { client ->
+            try {
+                if (overwrite) {
+                    client.rename(
+                        path.remotePath, newPath.remotePath, setOf(RenameFlags.OVERWRITE)
+                    )
+                } else {
+                    client.rename(path.remotePath, newPath.remotePath)
+                }
+            } catch (e: IOException) {
+                throw ClientException(e)
             }
-        } catch (e: IOException) {
-            throw ClientException(e)
         }
         directoryFileAttributesCache -= path
         directoryFileAttributesCache -= newPath
@@ -159,11 +178,12 @@ object Client {
 
     @Throws(ClientException::class)
     fun rmdir(path: Path) {
-        val client = getClient(path.authority)
-        try {
-            client.rmdir(path.remotePath)
-        } catch (e: IOException) {
-            throw ClientException(e)
+        withClient(path.authority) { client ->
+            try {
+                client.rmdir(path.remotePath)
+            } catch (e: IOException) {
+                throw ClientException(e)
+            }
         }
         directoryFileAttributesCache -= path
         LocalWatchService.onEntryDeleted(path as Java8Path)
@@ -171,11 +191,12 @@ object Client {
 
     @Throws(ClientException::class)
     fun scandir(path: Path): List<Path> {
-        val client = getClient(path.authority)
-        val files = try {
-            client.ls(path.remotePath)
-        } catch (e: IOException) {
-            throw ClientException(e)
+        val files = withClient(path.authority) { client ->
+            try {
+                client.ls(path.remotePath)
+            } catch (e: IOException) {
+                throw ClientException(e)
+            }
         }
         return files.map { file ->
             // The attributes here are from lstat().
@@ -186,11 +207,12 @@ object Client {
 
     @Throws(ClientException::class)
     fun setstat(path: Path, attributes: FileAttributes) {
-        val client = getClient(path.authority)
-        try {
-            client.setattr(path.remotePath, attributes)
-        } catch (e: IOException) {
-            throw ClientException(e)
+        withClient(path.authority) { client ->
+            try {
+                client.setattr(path.remotePath, attributes)
+            } catch (e: IOException) {
+                throw ClientException(e)
+            }
         }
         directoryFileAttributesCache -= path
         LocalWatchService.onEntryModified(path as Java8Path)
@@ -198,55 +220,65 @@ object Client {
 
     @Throws(ClientException::class)
     fun stat(path: Path): FileAttributes {
-        val client = getClient(path.authority)
-        synchronized(directoryFileAttributesCache) {
-            directoryFileAttributesCache[path]?.let {
-                if (it.type != FileMode.Type.SYMLINK) {
-                    return it.also { directoryFileAttributesCache -= path }
+        return withClient(path.authority) { client ->
+            synchronized(directoryFileAttributesCache) {
+                directoryFileAttributesCache[path]?.let {
+                    if (it.type != FileMode.Type.SYMLINK) {
+                        return@withClient it.also { directoryFileAttributesCache -= path }
+                    }
                 }
             }
-        }
-        return try {
-            client.stat(path.remotePath)
-        } catch (e: IOException) {
-            throw ClientException(e)
+            try {
+                client.stat(path.remotePath)
+            } catch (e: IOException) {
+                throw ClientException(e)
+            }
         }
     }
 
     @Throws(ClientException::class)
     fun symlink(link: Path, target: String) {
-        val client = getClient(link.authority)
-        try {
-            client.symlink(link.remotePath, target)
-        } catch (e: IOException) {
-            throw ClientException(e)
+        withClient(link.authority) { client ->
+            try {
+                client.symlink(link.remotePath, target)
+            } catch (e: IOException) {
+                throw ClientException(e)
+            }
         }
         LocalWatchService.onEntryCreated(link as Java8Path)
     }
 
     @Throws(ClientException::class)
     fun unlink(path: Path) {
-        val client = getClient(path.authority)
-        try {
-            client.rm(path.remotePath)
-        } catch (e: IOException) {
-            throw ClientException(e)
+        withClient(path.authority) { client ->
+            try {
+                client.rm(path.remotePath)
+            } catch (e: IOException) {
+                throw ClientException(e)
+            }
         }
         directoryFileAttributesCache -= path
         LocalWatchService.onEntryDeleted(path as Java8Path)
     }
 
+    /**
+     * Forgets the cached clients, closing idle ones immediately and closing in-use ones when their
+     * active operations finish, see RemoteConnectionInvalidator.
+     */
+    fun dropCachedClients() {
+        clients.dropAll()
+    }
+
     @Throws(ClientException::class)
-    private fun getClient(authority: Authority): SFTPClient = clientLocks.withLock(authority) {
-        var client = clients[authority]
-        if (client != null) {
-            if (client.sftpEngine.subsystem.isOpen) {
-                return client
-            } else {
-                client.closeSafe()
-                clients -= authority
-            }
-        }
+    private fun acquireClient(authority: Authority): ManagedConnectionCache<Authority, SFTPClient>.Lease =
+        clients.acquire(authority) { createClient(authority) }
+
+    @Throws(ClientException::class)
+    private inline fun <R> withClient(authority: Authority, block: (SFTPClient) -> R): R =
+        acquireClient(authority).use { block(it.value) }
+
+    @Throws(ClientException::class)
+    private fun createClient(authority: Authority): SFTPClient {
         val authentication = authenticator.getAuthentication(authority)
             ?: throw ClientException("No authentication found for $authority")
         val sshClient = SSHClient().apply {
@@ -269,9 +301,7 @@ object Client {
             sshClient.closeSafe()
             throw ClientException(e)
         }
-        client = sshClient.newSFTPClient()
-        clients[authority] = client
-        client
+        return sshClient.newSFTPClient()
     }
 
     interface Path {

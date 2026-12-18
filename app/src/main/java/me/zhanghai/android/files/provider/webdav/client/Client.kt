@@ -58,6 +58,18 @@ object Client {
 
     private val collectionMemberCache = Collections.synchronizedMap(WeakHashMap<Path, Response>())
 
+    /** Forgets the cached clients and their cookies, see RemoteConnectionInvalidator. */
+    fun dropCachedClients() {
+        val dropped = synchronized(clients) {
+            clients.values.toList().also { clients.clear() }
+        }
+        for (client in dropped) {
+            client.connectionPool.evictAll()
+        }
+        collectionMemberCache.clear()
+    }
+
+
     @Throws(IOException::class)
     private fun getClient(authority: Authority): OkHttpClient {
         synchronized(clients) {

@@ -29,6 +29,7 @@ import me.zhanghai.android.files.filelist.observeOpenTabsPersistence
 import me.zhanghai.android.files.ftpserver.ftpServerServiceNotificationTemplate
 import me.zhanghai.android.files.hiddenapi.HiddenApi
 import me.zhanghai.android.files.provider.FileSystemProviders
+import me.zhanghai.android.files.provider.common.RemoteConnectionInvalidator
 import me.zhanghai.android.files.provider.nfs.client.NfsNetworkMonitor
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.storage.FtpServerAuthenticator
@@ -85,6 +86,7 @@ private fun initializeFileSystemProviders() {
     SmbClient.authenticator = SmbServerAuthenticator
     WebDavClient.authenticator = WebDavServerAuthenticator
     NfsNetworkMonitor.register(application)
+    RemoteConnectionInvalidator.register(application)
 }
 
 private fun initializeLiveDataObjects() {
