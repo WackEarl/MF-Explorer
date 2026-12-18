@@ -137,6 +137,9 @@ dependencies {
     implementation "androidx.lifecycle:lifecycle-process:$androidx_lifecycle_version"
     implementation "androidx.lifecycle:lifecycle-runtime-ktx:$androidx_lifecycle_version"
     implementation "androidx.lifecycle:lifecycle-viewmodel-ktx:$androidx_lifecycle_version"
+    // Video player. The player view is only the video surface, the controls are our own.
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-ui:1.11.1'
     // AndroidX PDF viewer (its own minSdk is 28, ours is 31). Without SDK extension 13 it falls back to
     // the platform PdfRenderer: pages render, but there is no text search, selection or password.
     implementation 'androidx.pdf:pdf-viewer-fragment:1.0.0-beta01'

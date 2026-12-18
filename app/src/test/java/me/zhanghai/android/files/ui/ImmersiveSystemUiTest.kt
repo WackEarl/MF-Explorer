@@ -99,4 +99,35 @@ class ImmersiveSystemUiTest {
         ViewCompat.dispatchApplyWindowInsets(appBar, barInsets(0, 0, 0, 0))
         assertEquals(0, appBar.paddingTop)
     }
+
+    @Test
+    fun controlsPaddingAddsTheSystemBarInsetsOnLeftRightAndBottom() {
+        val controls = FrameLayout(activity).apply { setPadding(1, 2, 3, 4) }
+        activity.setContentView(controls)
+        ImmersiveSystemUi.applyBottomSystemBarInsetsToPadding(controls)
+        val insets = barInsets(10, 20, 30, 40)
+        ViewCompat.dispatchApplyWindowInsets(controls, insets)
+        assertEquals(
+            listOf(11, 2, 33, 44),
+            listOf(
+                controls.paddingLeft, controls.paddingTop, controls.paddingRight,
+                controls.paddingBottom
+            )
+        )
+
+        // Applying again does not add the insets twice, as insetter kept the initial padding.
+        ViewCompat.dispatchApplyWindowInsets(controls, insets)
+        assertEquals(44, controls.paddingBottom)
+    }
+
+    @Test
+    fun controlsPaddingFollowsAChangedInset() {
+        val controls: View = FrameLayout(activity)
+        activity.setContentView(controls)
+        ImmersiveSystemUi.applyBottomSystemBarInsetsToPadding(controls)
+        ViewCompat.dispatchApplyWindowInsets(controls, barInsets(0, 0, 0, 48))
+        assertEquals(48, controls.paddingBottom)
+        ViewCompat.dispatchApplyWindowInsets(controls, barInsets(0, 0, 0, 0))
+        assertEquals(0, controls.paddingBottom)
+    }
 }

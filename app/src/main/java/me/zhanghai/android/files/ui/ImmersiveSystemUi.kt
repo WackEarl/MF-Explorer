@@ -78,5 +78,25 @@ class ImmersiveSystemUi(
             }
             ViewCompat.requestApplyInsets(view)
         }
+
+        /** Applies the system bar insets as padding on the left, right and bottom of [view]. */
+        fun applyBottomSystemBarInsetsToPadding(view: View) {
+            val initialLeft = view.paddingLeft
+            val initialTop = view.paddingTop
+            val initialRight = view.paddingRight
+            val initialBottom = view.paddingBottom
+            ViewCompat.setOnApplyWindowInsetsListener(view) { target, insets ->
+                val bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or
+                        WindowInsetsCompat.Type.displayCutout()
+                )
+                target.setPadding(
+                    initialLeft + bars.left, initialTop, initialRight + bars.right,
+                    initialBottom + bars.bottom
+                )
+                insets
+            }
+            ViewCompat.requestApplyInsets(view)
+        }
     }
 }
