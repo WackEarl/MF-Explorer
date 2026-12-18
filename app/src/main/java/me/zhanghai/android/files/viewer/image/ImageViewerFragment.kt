@@ -20,7 +20,6 @@ import androidx.fragment.app.Fragment
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.widget.ViewPager2
-import dev.chrisbanes.insetter.applySystemWindowInsetsToPadding
 import java8.nio.file.Path
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
@@ -43,7 +42,7 @@ import me.zhanghai.android.files.util.putState
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.withChooser
-import me.zhanghai.android.systemuihelper.SystemUiHelper
+import me.zhanghai.android.files.ui.ImmersiveSystemUi
 
 class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
     private val args by args<Args>()
@@ -53,7 +52,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
     private lateinit var binding: ImageViewerFragmentBinding
 
-    private lateinit var systemUiHelper: SystemUiHelper
+    private lateinit var systemUiHelper: ImmersiveSystemUi
 
     private lateinit var adapter: ImageViewerAdapter
 
@@ -92,10 +91,8 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         activity.supportActionBar!!.setDisplayHomeAsUpEnabled(true)
         // Our app bar will draw the status bar background.
         activity.window.statusBarColor = Color.TRANSPARENT
-        binding.appBarLayout.applySystemWindowInsetsToPadding(left = true, top = true, right = true)
-        systemUiHelper = SystemUiHelper(
-            activity, SystemUiHelper.LEVEL_IMMERSIVE, SystemUiHelper.FLAG_IMMERSIVE_STICKY
-        ) { visible: Boolean ->
+        ImmersiveSystemUi.applySystemBarInsetsToPadding(binding.appBarLayout)
+        systemUiHelper = ImmersiveSystemUi(activity) { visible: Boolean ->
             binding.appBarLayout.animate()
                 .alpha(if (visible) 1f else 0f)
                 .translationY(if (visible) 0f else -binding.appBarLayout.bottom.toFloat())

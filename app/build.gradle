@@ -176,8 +176,6 @@ dependencies {
     // setting colors.
     //noinspection NewerVersionAvailable
     implementation 'de.psdev.licensesdialog:licensesdialog:2.2.0'
-    // dev.chrisbanesinsetter:insetter:0.6.0 makes inset unstable when entering immersive.
-    implementation 'dev.chrisbanes:insetter-ktx:0.3.1'
     implementation 'dev.rikka.rikkax.preference:simplemenu-preference:1.0.3'
     def shizuku_version = '13.1.5'
     implementation "dev.rikka.shizuku:api:$shizuku_version"
@@ -194,7 +192,6 @@ dependencies {
     implementation 'me.zhanghai.android.libarchive:library:1.1.7'
     implementation 'me.zhanghai.android.libselinux:library:2.1.1'
     implementation 'me.zhanghai.android.retrofile:library:1.2.0'
-    implementation 'me.zhanghai.android.systemuihelper:library:1.0.0'
     implementation 'org.apache.ftpserver:ftpserver-core:1.2.1'
     // ftpserver-core 1.2.1 declares mina-core 2.2.4; use the latest patched 2.2.x.
     // Requires API 24+ (StandardSocketOptions / NetworkChannel.supportedOptions()).
