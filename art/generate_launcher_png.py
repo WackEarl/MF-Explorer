@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Render launcher-icon PNGs from the SVG sources in this directory.
 
-Requires rsvg-convert and Pillow. The “MF” lettering in the SVGs is Outfit
-SemiBold converted to paths (SIL Open Font License v1.1,
-https://github.com/Outfitio/Outfit-Fonts).
+Requires rsvg-convert and Pillow. The "MF" monogram in the SVGs is drawn
+geometrically as paths.
 """
 from __future__ import annotations
 

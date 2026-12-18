@@ -1,8 +1,7 @@
 #!/bin/bash
 # Render art PNGs from the SVG sources in this directory.
 #
-# The launcher icon’s “MF” lettering is Outfit SemiBold converted to paths
-# (SIL Open Font License v1.1, https://github.com/Outfitio/Outfit-Fonts).
+# The launcher icon’s "MF" monogram is drawn geometrically as paths.
 # Regenerating the launcher PNGs requires rsvg-convert and Python 3 with
 # Pillow. Shortcut and banner PNGs still use Inkscape when it is available.
 set -e
