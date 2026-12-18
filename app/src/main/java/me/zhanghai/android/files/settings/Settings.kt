@@ -28,7 +28,7 @@ import java.io.File
 
 object Settings {
     val STORAGES: SettingLiveData<List<Storage>> =
-        ParcelValueSettingLiveData(
+        StoragesSettingLiveData(
             R.string.pref_key_storages,
             listOf(FileSystemRoot(null, true), PrimaryStorageVolume(null, true))
         )
@@ -88,7 +88,7 @@ object Settings {
         )
 
     val FTP_SERVER_PASSWORD: SettingLiveData<String> =
-        StringSettingLiveData(
+        EncryptedStringSettingLiveData(
             R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty
         )
 

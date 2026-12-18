@@ -31,11 +31,9 @@ class SettingsTransferTest {
     private lateinit var restoreTabsKey: String
 
     // Not defaultSharedPreferences: that is a lazy that keeps the first test's application.
+    // The instance the settings transfer uses.
     private val defaultSharedPreferences: SharedPreferences
-        get() = application.getSharedPreferences(
-            PreferenceManagerCompat.getDefaultSharedPreferencesName(application),
-            PreferenceManagerCompat.defaultSharedPreferencesMode
-        )
+        get() = me.zhanghai.android.files.app.defaultSharedPreferences
 
     @Before
     fun setUp() {
