@@ -48,6 +48,7 @@ import androidx.fragment.app.commit
 import androidx.lifecycle.LifecycleOwner
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.tabs.TabLayout
 import com.leinardi.android.speeddial.SpeedDialView
@@ -295,6 +296,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.recyclerView.layoutManager = layoutManager
         adapter = FileListAdapter(this)
         binding.recyclerView.adapter = adapter
+        // A change animation swaps the row for a new view, which cancels a touch on the old one.
+        // Rows are rebound when their content changes, so they keep their view instead.
+        (binding.recyclerView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         // Thumbnails that failed while the share was unreachable load again once it may be back.
         viewLifecycleOwner.lifecycle.addObserver(
             NetworkAvailableObserver(activity.applicationContext) {

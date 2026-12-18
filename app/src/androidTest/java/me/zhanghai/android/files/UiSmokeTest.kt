@@ -30,6 +30,7 @@ import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.isEnabled
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withId
@@ -573,6 +574,22 @@ class UiSmokeTest {
         }
     }
 
+    /**
+     * Clicks the view by calling its click listener instead of injecting a touch. An injected
+     * touch is held between down and up while the main thread is busy, and a row that is rebound
+     * or moved meanwhile can cancel it, so the item menu did not open now and then.
+     */
+    private fun performViewClick(): ViewAction = object : ViewAction {
+        override fun getConstraints(): Matcher<View> = allOf(isDisplayed(), isEnabled())
+
+        override fun getDescription(): String = "perform click on the view"
+
+        override fun perform(uiController: UiController, view: View) {
+            view.performClick()
+            uiController.loopMainThreadUntilIdle()
+        }
+    }
+
     private fun openItemMenu(name: String) {
         scrollUntilCompletelyDisplayed(fileName(name), fileListRecycler())
         onView(
@@ -583,7 +600,7 @@ class UiSmokeTest {
                 ),
                 isDisplayed()
             )
-        ).perform(click())
+        ).perform(performViewClick())
     }
 
     private fun tabCount(expected: Int) =
