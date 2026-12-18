@@ -183,6 +183,15 @@ class JvmTestFileSystem(private val base: File, private val schemeName: String =
             vararg options: LinkOption
         ): Map<String, Any> = unsupported()
 
+        override fun readSymbolicLink(link: Path): Path {
+            val target = java.nio.file.Files.readSymbolicLink(real(link).toPath()).toString()
+            return if (target.startsWith("/")) {
+                link.fileSystem.getPath(target)
+            } else {
+                (link.parent ?: link).resolve(target).normalize()
+            }
+        }
+
         override fun setAttribute(path: Path, attribute: String, value: Any, vararg options: LinkOption) =
             unsupported()
     }

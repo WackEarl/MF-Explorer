@@ -23,3 +23,12 @@ internal fun Path.existsForViewer(): Boolean =
     } catch (e: Exception) {
         true
     }
+
+/**
+ * Whether a viewer that is destroyed stops waiting for its trash moves: only when it is closed.
+ * A viewer that is recreated, or whose activity the system ends in the background, keeps waiting.
+ */
+internal fun shouldForgetTrashMovesOnDestroy(
+    activityFinishing: Boolean,
+    changingConfigurations: Boolean
+): Boolean = activityFinishing && !changingConfigurations

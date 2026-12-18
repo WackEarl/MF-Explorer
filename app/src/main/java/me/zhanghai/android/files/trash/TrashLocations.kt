@@ -29,7 +29,13 @@ object TrashLocations {
 
     fun trashDirectory(storageRoot: Path): Path = storageRoot.resolve(DIRECTORY_NAME)
 
-    fun isTrashDirectoryName(name: String?): Boolean = name == DIRECTORY_NAME
+    /**
+     * Whether [name] is the name of the trash folder. The comparison ignores case, because on a
+     * case-insensitive volume such as a FAT or exFAT SD card another spelling names the same
+     * folder. On a case-sensitive volume a folder with another spelling is treated as the trash
+     * as well, which only hides a folder with this very unusual name.
+     */
+    fun isTrashDirectoryName(name: String?): Boolean = name.equals(DIRECTORY_NAME, ignoreCase = true)
 
     /**
      * Whether [path] is a trash folder or lies inside one. Only a folder named like the trash

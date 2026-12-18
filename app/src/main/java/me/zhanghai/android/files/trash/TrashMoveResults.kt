@@ -16,13 +16,14 @@ import java8.nio.file.Path
  * learns about them.
  *
  * Only moves that a viewer is waiting for are remembered, see [expect]. Paths that nobody waits
- * for, for example files deleted from the file list, are not kept, and results that were never
- * taken are dropped after [RESULT_TIMEOUT_MILLIS] so nothing piles up until the process ends.
+ * for, for example files deleted from the file list, are not kept. An expectation lasts until the
+ * viewer takes the result or stops waiting, so a fallback question that stays open for a long
+ * time, or a viewer that the system destroys in the background, does not lose the result. At most
+ * one path per image deleted from a viewer is kept.
  */
 object TrashMoveResults {
     private val finished = mutableSetOf<Path>()
     private val expected = mutableSetOf<Path>()
-    private val expirations = mutableMapOf<Path, Runnable>()
     private val listeners = mutableSetOf<() -> Unit>()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -33,7 +34,14 @@ object TrashMoveResults {
     fun expect(path: Path) {
         expected.add(path)
         finished.remove(path)
-        scheduleExpiration(path)
+    }
+
+    /**
+     * Called on the main thread by a viewer that was recreated and still waits for [path]. Unlike
+     * [expect], a result that has already arrived is kept.
+     */
+    fun expectAgain(path: Path) {
+        expected.add(path)
     }
 
     /** Called on the main thread by a viewer that no longer waits for [paths]. */
@@ -41,7 +49,6 @@ object TrashMoveResults {
         for (path in paths) {
             expected.remove(path)
             finished.remove(path)
-            cancelExpiration(path)
         }
     }
 
@@ -51,7 +58,6 @@ object TrashMoveResults {
             for (path in paths) {
                 if (path in expected) {
                     finished.add(path)
-                    scheduleExpiration(path)
                 }
             }
             listeners.toList().forEach { it() }
@@ -63,24 +69,9 @@ object TrashMoveResults {
         val wasFinished = finished.remove(path)
         if (wasFinished) {
             expected.remove(path)
-            cancelExpiration(path)
         }
         return wasFinished
     }
-
-    private fun scheduleExpiration(path: Path) {
-        cancelExpiration(path)
-        val expiration = Runnable { forget(listOf(path)) }
-        expirations[path] = expiration
-        mainHandler.postDelayed(expiration, RESULT_TIMEOUT_MILLIS)
-    }
-
-    private fun cancelExpiration(path: Path) {
-        expirations.remove(path)?.let { mainHandler.removeCallbacks(it) }
-    }
-
-    /** How long a result or an expectation is kept when it is never taken. */
-    internal const val RESULT_TIMEOUT_MILLIS = 10 * 60 * 1000L
 
     fun addListener(listener: () -> Unit) {
         listeners.add(listener)

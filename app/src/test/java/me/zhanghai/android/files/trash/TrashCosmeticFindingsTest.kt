@@ -1,0 +1,284 @@
+/*
+ * Copyright (c) 2026 Hai Zhang <dreaming.in.code.zh@gmail.com>
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.trash
+
+import java.io.File
+import me.zhanghai.android.files.viewer.image.shouldForgetTrashMovesOnDestroy
+import java.io.IOException
+import java.nio.file.Files as NioFiles
+import java8.nio.file.Path
+import me.zhanghai.android.files.ftpserver.ProviderFtpFile
+import me.zhanghai.android.files.provider.common.readAttributes
+import me.zhanghai.android.files.provider.common.readSymbolicLink
+import org.apache.ftpserver.ftplet.User
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import android.os.Looper
+import java.lang.reflect.Proxy
+
+/** Regression tests for the cosmetic findings N-1 to N-4 of the re-review of PR #164. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class TrashCosmeticFindingsTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private lateinit var base: File
+    private lateinit var root: Path
+    private var now = 100L * DAY
+    private lateinit var store: TrashStore
+
+    private val user = Proxy.newProxyInstance(
+        User::class.java.classLoader, arrayOf(User::class.java)
+    ) { proxy, method, args ->
+        when (method.name) {
+            "getHomeDirectory" -> "file:///"
+            "authorize" -> args!![0]
+            "getName" -> "user"
+            "toString" -> "user"
+            "hashCode" -> 1
+            "equals" -> proxy === args!![0]
+            else -> null
+        }
+    } as User
+
+    @Before
+    fun setUp() {
+        Class.forName("me.zhanghai.android.files.app.AppProviderKt")
+            .getDeclaredField("application")
+            .apply { isAccessible = true }
+            .set(null, RuntimeEnvironment.getApplication())
+        if (!me.zhanghai.android.files.provider.FileSystemProviders.isInstalled) {
+            me.zhanghai.android.files.provider.FileSystemProviders.install()
+        }
+        base = folder.newFolder("storage")
+        root = JvmTestFileSystem(base).path("/")
+        store = TrashStore(root) { now }
+    }
+
+    private fun oldContainer(id: String, name: String, directory: Boolean = false): File {
+        val container = File(base, ".mfexplorer-trash/$id")
+        val item = File(container, name)
+        if (directory) {
+            File(item, "inside.txt").apply { parentFile!!.mkdirs(); writeText("inside") }
+        } else {
+            item.parentFile!!.mkdirs()
+            item.writeText("old data")
+        }
+        File(container, ".trashinfo.json")
+            .writeText("""{"name":"$name","originalPath":"docs/$name","deletedAt":5}""")
+        return container
+    }
+
+    /** Creates a relative symbolic link, as it is usually stored on a device. */
+    private fun link(from: String, to: String): Boolean =
+        try {
+            NioFiles.createSymbolicLink(File(base, from).toPath(), java.nio.file.Paths.get(to))
+            true
+        } catch (e: Exception) {
+            false
+        }
+
+    private fun ftp(relative: String): ProviderFtpFile {
+        val fs = JvmTestFileSystem(base, "jvmftp")
+        return ProviderFtpFile(fs.path(relative), fs.path(relative), user)
+    }
+
+    // N-1
+
+    @Test
+    fun anEntryOfAnOlderBuildIsListedAndKeepsItsMetadata() {
+        oldContainer("old1", "a.txt")
+
+        val listed = store.list().single()
+
+        assertEquals("a.txt", listed.name)
+        assertEquals("docs/a.txt", listed.originalRelativePath)
+        assertEquals(5L, listed.deletedAtMillis)
+        assertEquals("old data", File(base, ".mfexplorer-trash/old1/a.txt").readText())
+        assertTrue(listed.item.toString().endsWith("/old1/a.txt"))
+    }
+
+    @Test
+    fun anOldFolderEntryAndAnOldItemNamedItemAreListed() {
+        oldContainer("old2", "photos", directory = true)
+        oldContainer("old3", "item")
+
+        val listed = store.list().associateBy { it.container.fileName.toString() }
+
+        assertEquals(setOf("old2", "old3"), listed.keys)
+        assertTrue(File(base, ".mfexplorer-trash/old2/photos/inside.txt").isFile)
+        assertTrue(listed.getValue("old2").item.toString().endsWith("/old2/photos"))
+        assertTrue(listed.getValue("old3").item.toString().endsWith("/old3/item"))
+    }
+
+    @Test
+    fun anOldFolderNamedLikeTheItemSubfolderIsTheItemItself() {
+        oldContainer("old4", "item", directory = true)
+
+        val listed = store.list().single()
+
+        assertTrue(listed.item.toString().endsWith("/old4/item"))
+        assertTrue(File(base, ".mfexplorer-trash/old4/item/inside.txt").isFile)
+    }
+
+    @Test
+    fun emptyingTheTrashAlsoDeletesEntriesOfOlderBuilds() {
+        oldContainer("old1", "a.txt")
+
+        store.empty()
+
+        assertFalse(File(base, ".mfexplorer-trash/old1").exists())
+    }
+
+    // N-2
+
+    private fun leftover(id: String, ageMillis: Long): File {
+        val container = File(base, ".mfexplorer-trash/$id")
+        File(container, "item").mkdirs()
+        File(container, ".trashinfo.json")
+            .writeText("""{"name":"a.txt","originalPath":"a.txt","deletedAt":1}""")
+        container.setLastModified(now - ageMillis)
+        return container
+    }
+
+    @Test
+    fun aStaleContainerWithoutAnItemIsRemovedWhenListing() {
+        val stale = leftover("stale", 2 * DAY)
+
+        assertTrue(store.list().isEmpty())
+
+        assertFalse(stale.exists())
+    }
+
+    @Test
+    fun aRecentContainerWithoutAnItemIsKeptBecauseItsMoveMayStillRun() {
+        val recent = leftover("recent", 60_000)
+
+        assertTrue(store.list().isEmpty())
+
+        assertTrue(recent.isDirectory)
+    }
+
+    @Test
+    fun aStaleContainerThatStillHoldsSomethingIsKept() {
+        val container = leftover("kept", 2 * DAY)
+        File(container, "other.txt").writeText("x")
+
+        store.list()
+
+        assertTrue(File(container, "other.txt").isFile)
+    }
+
+    // N-3
+
+    private fun createTrashFixture() {
+        File(base, ".mfexplorer-trash/id1/item").mkdirs()
+        File(base, ".mfexplorer-trash/id1/item/trashed.jpg").writeText("x")
+    }
+
+    @Test
+    fun ftpClientsCannotReachTheTrashThroughASymbolicLink() {
+        createTrashFixture()
+        assumeTrue(link("link", ".mfexplorer-trash"))
+        assumeTrue(link("docs-link", ".mfexplorer-trash/id1"))
+
+        val linkFile = ftp("/link")
+        val inside = ftp("/link/id1/item/trashed.jpg")
+        val container = ftp("/docs-link")
+
+        assertFalse(linkFile.isDirectory)
+        assertFalse(linkFile.doesExist())
+        assertFalse(inside.isReadable)
+        assertFalse(inside.isRemovable)
+        assertFalse(inside.isWritable)
+        assertFalse(container.isWritable)
+        var refused = false
+        try {
+            inside.createInputStream(0).close()
+        } catch (e: IOException) {
+            refused = true
+        }
+        assertTrue("RETR through a link", refused)
+        assertFalse(inside.delete())
+        assertTrue(File(base, ".mfexplorer-trash/id1/item/trashed.jpg").isFile)
+    }
+
+    @Test
+    fun ftpClientsCanStillUseASymbolicLinkToANormalFolder() {
+        File(base, "docs").mkdirs()
+        File(base, "docs/a.txt").writeText("a")
+        assumeTrue(link("docs-link", "docs"))
+
+        assertTrue(ftp("/docs-link").isDirectory)
+        assertTrue(ftp("/docs-link/a.txt").isReadable)
+    }
+
+    @Test
+    fun theTrashNameIsRecognizedInAnyCase() {
+        createTrashFixture()
+        assertTrue(TrashLocations.isTrashDirectoryName(".MFExplorer-Trash"))
+        assertTrue(TrashLocations.isInTrash(root.resolve(".MFEXPLORER-TRASH/id1")))
+        assertFalse(TrashLocations.isTrashDirectoryName(".mfexplorer-trash-other"))
+
+        val upper = ftp("/.MFEXPLORER-TRASH/id1/trashed.jpg")
+        assertFalse(upper.isReadable)
+        assertFalse(upper.isRemovable)
+    }
+
+    // N-4
+
+    @Test
+    fun aRecreatedViewerStillWaitsForAMoveAndKeepsAnArrivedResult() {
+        val viewed = root.resolve("/photo.jpg")
+
+        TrashMoveResults.expectAgain(viewed)
+        TrashMoveResults.onFinished(listOf(viewed))
+        shadowOf(Looper.getMainLooper()).idle()
+        TrashMoveResults.expectAgain(viewed)
+
+        assertTrue(TrashMoveResults.takeFinished(viewed))
+        TrashMoveResults.forget(listOf(viewed))
+    }
+
+    @Test
+    fun aViewerThatTheSystemDestroysInTheBackgroundKeepsWaitingForItsTrashMoves() {
+        val forget = ::shouldForgetTrashMovesOnDestroy
+
+        assertFalse("system ends the activity in the background", forget(false, false))
+        assertFalse("configuration change", forget(false, true))
+        assertFalse("configuration change while finishing", forget(true, true))
+        assertTrue("viewer closed", forget(true, false))
+    }
+
+    @Test
+    fun aResultIsKeptHoweverLongTheViewerWaitsForIt() {
+        val viewed = root.resolve("/photo.jpg")
+
+        TrashMoveResults.expect(viewed)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(30))
+        TrashMoveResults.onFinished(listOf(viewed))
+        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(30))
+
+        assertTrue(TrashMoveResults.takeFinished(viewed))
+    }
+
+    private companion object {
+        const val DAY = 24L * 60 * 60 * 1000
+    }
+}

@@ -111,7 +111,55 @@ class TrashStore(
             e.logFailure(TAG, "Cannot list the trash")
             return emptyList()
         }
-        return containers.mapNotNull { readEntry(it) }.sortedByDescending { it.deletedAtMillis }
+        val entries = mutableListOf<TrashEntry>()
+        for (container in containers) {
+            val entry = readEntry(container)
+            if (entry != null) {
+                entries += entry
+            } else {
+                removeIfStaleLeftover(container)
+            }
+        }
+        return entries.sortedByDescending { it.deletedAtMillis }
+    }
+
+    /**
+     * Removes a container that holds no item and has not changed for [LEFTOVER_MIN_AGE_MILLIS].
+     * Such a container was left behind when the process ended between writing the metadata and
+     * moving the item, or after restoring the item and before removing its container. A move that
+     * is still running is never that old, so it cannot lose its container.
+     */
+    private fun removeIfStaleLeftover(container: Path) {
+        try {
+            val attributes = container.readAttributes(
+                BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS
+            )
+            if (!attributes.isDirectory) {
+                return
+            }
+            if (clock() - attributes.lastModifiedTime().toMillis() < LEFTOVER_MIN_AGE_MILLIS) {
+                return
+            }
+            val children = container.newDirectoryStream().use { it.toList() }
+            for (child in children) {
+                val name = child.fileName.toString()
+                if (name == METADATA_FILE_NAME) {
+                    continue
+                }
+                if (name == ITEM_DIRECTORY_NAME &&
+                    child.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                        .isDirectory &&
+                    child.newDirectoryStream().use { it.toList() }.isEmpty()
+                ) {
+                    continue
+                }
+                // Something else is in the container; keep it.
+                return
+            }
+            deleteTree(container)
+        } catch (e: IOException) {
+            e.logFailure(TAG, "Cannot remove an empty trash folder")
+        }
     }
 
     private fun readEntry(container: Path): TrashEntry? {
@@ -126,14 +174,9 @@ class TrashStore(
         }
         val metadataFile = container.resolve(METADATA_FILE_NAME)
         val metadata = readMetadata(metadataFile)
-        val itemDirectory = container.resolve(ITEM_DIRECTORY_NAME)
         // A container without the item was left behind when the process ended between writing
         // the metadata and moving the item, or the item was restored.
-        val item = try {
-            itemDirectory.newDirectoryStream().use { it.toList() }.firstOrNull()
-        } catch (e: IOException) {
-            null
-        } ?: return null
+        val item = findItem(container, metadata?.first) ?: return null
         val name = item.fileName.toString()
         val modified = try {
             container.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
@@ -145,6 +188,49 @@ class TrashStore(
             container, item, metadata?.first ?: name, metadata?.second,
             metadata?.third ?: modified
         )
+    }
+
+    /**
+     * The item of [container]. It is in the `item` subfolder. Containers written by older builds
+     * of this feature kept the item directly in the container; they are read as well, so their
+     * items stay visible and can be restored or deleted.
+     */
+    private fun findItem(container: Path, metadataName: String?): Path? {
+        val children = try {
+            container.newDirectoryStream().use { it.toList() }
+        } catch (e: IOException) {
+            return null
+        }
+        val itemEntry = children.firstOrNull { it.fileName.toString() == ITEM_DIRECTORY_NAME }
+        val others = children.filter {
+            val name = it.fileName.toString()
+            name != METADATA_FILE_NAME && name != ITEM_DIRECTORY_NAME
+        }
+        if (itemEntry != null && others.isEmpty()) {
+            val isDirectory = try {
+                itemEntry.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                    .isDirectory
+            } catch (e: IOException) {
+                false
+            }
+            if (isDirectory) {
+                val inside = try {
+                    itemEntry.newDirectoryStream().use { it.toList() }
+                } catch (e: IOException) {
+                    emptyList()
+                }
+                // An old container of an item that is a folder named `item` holds that folder
+                // directly. Its metadata tells it apart from a new container whose item has
+                // another name. Without metadata the two cannot be told apart.
+                val oldFolderNamedItem = metadataName == ITEM_DIRECTORY_NAME &&
+                    inside.none { it.fileName.toString() == ITEM_DIRECTORY_NAME }
+                if (!oldFolderNamedItem) {
+                    return inside.firstOrNull()
+                }
+            }
+        }
+        // Old layout: the item lies directly in the container.
+        return (others + listOfNotNull(itemEntry)).firstOrNull()
     }
 
     private fun readMetadata(file: Path): Triple<String, String, Long>? =
@@ -280,6 +366,9 @@ class TrashStore(
         private const val KEY_ORIGINAL_PATH = "originalPath"
         private const val KEY_DELETED_AT = "deletedAt"
         private const val DAY_MILLIS = 24L * 60 * 60 * 1000
+
+        /** How long an empty container is kept before listing removes it. */
+        private const val LEFTOVER_MIN_AGE_MILLIS = DAY_MILLIS
 
         fun isSafeRelativePath(path: String): Boolean =
             path.isNotEmpty() && !path.startsWith('/') &&

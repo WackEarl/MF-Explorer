@@ -72,6 +72,11 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         savedInstanceState?.getState<State>()?.trashingPaths?.let {
             trashingPaths.addAll(it)
             deletingPaths.addAll(it)
+            // The viewer may have been destroyed without being closed, for example when the
+            // system ended the activity in the background. Keep waiting for these moves.
+            for (path in it) {
+                TrashMoveResults.expectAgain(path)
+            }
         }
 
         setHasOptionsMenu(true)
@@ -267,8 +272,12 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         super.onDestroy()
 
         // A viewer that is only recreated keeps waiting; a viewer that is closed stops waiting,
-        // so its results are not kept.
-        if (activity?.isChangingConfigurations != true) {
+        // so its results are not kept. When the system ends the activity in the background, it
+        // is neither a configuration change nor finishing, and the viewer keeps waiting too.
+        val activity = activity
+        if (activity != null &&
+            shouldForgetTrashMovesOnDestroy(activity.isFinishing, activity.isChangingConfigurations)
+        ) {
             TrashMoveResults.forget(trashingPaths)
         }
     }
