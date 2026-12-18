@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Rect
 import android.view.View
+import android.widget.AdapterView
 import android.widget.TextView
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.drawToBitmap
@@ -15,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.Espresso.pressBack
+import androidx.test.espresso.PerformException
 import androidx.test.espresso.UiController
 import androidx.test.espresso.ViewAction
 import androidx.test.espresso.ViewAssertion
@@ -30,6 +32,7 @@ import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.isEnabled
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withId
@@ -283,7 +286,7 @@ class UiSmokeTest {
             scrollUntilCompletelyDisplayed(fileName(UiSmokeFixture.NEW_FILE), fileListRecycler())
 
             openItemMenu(UiSmokeFixture.NEW_FILE)
-            onView(withText(R.string.rename)).perform(click())
+            chooseItemMenuEntry(R.string.rename)
             waitUntilDisplayed(withId(R.id.nameEdit))
             onView(withId(R.id.nameEdit)).perform(replaceText(UiSmokeFixture.RENAMED_FILE))
             closeSoftKeyboard()
@@ -294,7 +297,7 @@ class UiSmokeTest {
             assertFalse(File(UiSmokeFixture.rootDir(), UiSmokeFixture.NEW_FILE).exists())
 
             openItemMenu(UiSmokeFixture.RENAMED_FILE)
-            onView(withText(R.string.copy)).perform(click())
+            chooseItemMenuEntry(R.string.copy)
             waitUntilDisplayed(pasteAction())
             scrollUntilCompletelyDisplayed(fileName("aaa-01"), fileListRecycler())
             onView(fileName("aaa-01")).perform(click())
@@ -310,7 +313,7 @@ class UiSmokeTest {
             waitUntilListed(UiSmokeFixture.FIRST_FOLDER)
             scrollUntilCompletelyDisplayed(fileName(UiSmokeFixture.RENAMED_FILE), fileListRecycler())
             openItemMenu(UiSmokeFixture.RENAMED_FILE)
-            onView(withText(R.string.cut)).perform(click())
+            chooseItemMenuEntry(R.string.cut)
             waitUntilDisplayed(pasteAction())
             scrollUntilCompletelyDisplayed(fileName("aaa-02"), fileListRecycler())
             onView(fileName("aaa-02")).perform(click())
@@ -323,7 +326,7 @@ class UiSmokeTest {
             }
 
             openItemMenu(UiSmokeFixture.RENAMED_FILE)
-            onView(withText(R.string.delete)).perform(click())
+            chooseItemMenuEntry(R.string.delete)
             waitUntilDisplayed(withText(android.R.string.ok))
             onView(withText(android.R.string.ok)).perform(click())
             waitUntilCondition("deleted file is gone") {
@@ -365,6 +368,9 @@ class UiSmokeTest {
         ImageViewerActivity.putExtras(intent, listOf(path), 0)
         ActivityScenario.launch<ImageViewerActivity>(intent).useCapturing {
             waitUntilDisplayed(visibleImage())
+            // The indicator hides with an animation, so it can still be on screen for a moment
+            // after the image is shown.
+            waitUntilCondition("viewer progress is hidden") { !isProgressDisplayed() }
             onView(seenWithId(R.id.errorText)).check(doesNotExist())
             onView(seenWithId(R.id.progress)).check(doesNotExist())
             onView(withText(UiSmokeFixture.IMAGE_NAME)).check(matches(isDisplayed()))
@@ -570,6 +576,22 @@ class UiSmokeTest {
         }
     }
 
+    /**
+     * Clicks the view by calling its click listener instead of injecting a touch. An injected
+     * touch is held between down and up while the main thread is busy, and a row that is rebound
+     * or moved meanwhile can cancel it, so the item menu did not open now and then.
+     */
+    private fun performViewClick(): ViewAction = object : ViewAction {
+        override fun getConstraints(): Matcher<View> = allOf(isDisplayed(), isEnabled())
+
+        override fun getDescription(): String = "perform click on the view"
+
+        override fun perform(uiController: UiController, view: View) {
+            view.performClick()
+            uiController.loopMainThreadUntilIdle()
+        }
+    }
+
     private fun openItemMenu(name: String) {
         scrollUntilCompletelyDisplayed(fileName(name), fileListRecycler())
         onView(
@@ -580,7 +602,36 @@ class UiSmokeTest {
                 ),
                 isDisplayed()
             )
-        ).perform(click())
+        ).perform(performViewClick())
+    }
+
+    /**
+     * Chooses an entry of the item menu through the item click of its list instead of injecting a
+     * touch. An injected touch is held between down and up while the main thread is busy, and a
+     * touch that is cancelled meanwhile does not choose the entry, so its dialog never opened.
+     */
+    private fun chooseItemMenuEntry(title: Int) {
+        onView(allOf(withText(title), isDisplayed())).perform(object : ViewAction {
+            override fun getConstraints(): Matcher<View> = allOf(isDisplayed(), isEnabled())
+
+            override fun getDescription(): String = "choose the item menu entry"
+
+            override fun perform(uiController: UiController, view: View) {
+                var child: View = view
+                while (child.parent !is AdapterView<*>) {
+                    child = child.parent as? View
+                        ?: throw PerformException.Builder()
+                            .withActionDescription(description)
+                            .withViewDescription(view.toString())
+                            .withCause(IllegalStateException("the menu entry is not in a list"))
+                            .build()
+                }
+                val list = child.parent as AdapterView<*>
+                val position = list.getPositionForView(child)
+                list.performItemClick(child, position, list.getItemIdAtPosition(position))
+                uiController.loopMainThreadUntilIdle()
+            }
+        })
     }
 
     private fun tabCount(expected: Int) =

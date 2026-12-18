@@ -21,11 +21,16 @@ import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.file.isPdf
+import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableParceler
 import me.zhanghai.android.files.util.args
+import me.zhanghai.android.files.util.EXTERNAL_PDF_VIEWER_CLASS_NAME
+import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
+import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.util.chooserWithOwnPdfViewer
+import me.zhanghai.android.files.util.chooserWithOwnVideoPlayer
 import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.finish
@@ -48,18 +53,42 @@ class OpenFileAsDialogFragment : AppCompatDialogFragment() {
         val viewIntent = args.path.fileProviderUri.createViewIntent(mimeType)
             .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             .apply { extraPath = args.path }
-        // "Any file" lists the exported alias of the PDF viewer, and a start through the alias
-        // counts as a call from another app, which may not show a URI of this app's file
-        // provider. Use the same chooser as "Open with": the alias is left out, and this app's
-        // entry is an explicit intent to the viewer itself.
-        val intent = if (mimeType.isPdf || mimeType == MimeType.ANY) {
-            viewIntent.chooserWithOwnPdfViewer(
-                Intent(viewIntent).setComponent(
-                    ComponentName(BuildConfig.APPLICATION_ID, INTERNAL_PDF_VIEWER_CLASS_NAME)
+        // "Video", "Any file" and a PDF type list the exported alias of the video player or of
+        // the PDF viewer, and a start through an alias counts as a call from another app, which
+        // may not play or show a URI of this app's file provider. Use the same chooser as "Open
+        // with": the aliases are left out, and this app's entries are explicit intents to the
+        // player or the viewer itself. "Any file" offers both.
+        val intent = when {
+            mimeType == MimeType.ANY ->
+                viewIntent.withChooser(
+                    Intent(viewIntent).setComponent(
+                        ComponentName(BuildConfig.APPLICATION_ID, INTERNAL_VIDEO_PLAYER_CLASS_NAME)
+                    ),
+                    Intent(viewIntent).setComponent(
+                        ComponentName(BuildConfig.APPLICATION_ID, INTERNAL_PDF_VIEWER_CLASS_NAME)
+                    )
+                ).putExtra(
+                    Intent.EXTRA_EXCLUDE_COMPONENTS,
+                    arrayOf(
+                        ComponentName(
+                            BuildConfig.APPLICATION_ID, EXTERNAL_VIDEO_PLAYER_CLASS_NAME
+                        ),
+                        ComponentName(BuildConfig.APPLICATION_ID, EXTERNAL_PDF_VIEWER_CLASS_NAME)
+                    )
                 )
-            )
-        } else {
-            viewIntent.withChooser()
+            mimeType.isVideo ->
+                viewIntent.chooserWithOwnVideoPlayer(
+                    Intent(viewIntent).setComponent(
+                        ComponentName(BuildConfig.APPLICATION_ID, INTERNAL_VIDEO_PLAYER_CLASS_NAME)
+                    )
+                )
+            mimeType.isPdf ->
+                viewIntent.chooserWithOwnPdfViewer(
+                    Intent(viewIntent).setComponent(
+                        ComponentName(BuildConfig.APPLICATION_ID, INTERNAL_PDF_VIEWER_CLASS_NAME)
+                    )
+                )
+            else -> viewIntent.withChooser()
         }
         startActivitySafe(intent)
         finish()

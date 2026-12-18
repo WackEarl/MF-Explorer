@@ -16,8 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import me.zhanghai.android.files.app.mainExecutor
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.asFileSize
@@ -35,6 +35,7 @@ import me.zhanghai.android.files.util.Stateful
 import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.viewModels
 import java.io.IOException
+import kotlin.coroutines.coroutineContext
 import me.zhanghai.android.files.util.logFailure
 
 class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
@@ -114,15 +115,14 @@ class FilePropertiesBasicTabFragment : FilePropertiesTabFragment() {
         withContext(Dispatchers.IO) {
             var count = 0
             var size = 0L
+            val walkContext = coroutineContext
             fun notifyListener() {
-                // kotlinc: Suspension functions can be called only within coroutine body
-                //withContext(Dispatchers.Main.immediate) {
-                // We need to keep our job alive to know if it has been canceled before notifying
-                // our listener on main thread.
-                //mainExecutor.execute {
-                runBlocking(Dispatchers.Main.immediate) {
-                    if (this@withContext.isActive) {
-                        listener(count to size)
+                // Posted instead of blocking the IO thread until the main thread ran the listener.
+                // A cancelled walk does not report progress any more.
+                val progress = count to size
+                mainExecutor.execute {
+                    if (walkContext.isActive) {
+                        listener(progress)
                     }
                 }
             }

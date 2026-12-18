@@ -30,6 +30,7 @@
             android:layout_height="match_parent"
             android:duplicateParentState="true"
             android:scaleType="fitCenter"
+            android:importantForAccessibility="no"
             android:src="@drawable/file_directory_thumbnail" />
 
         <me.zhanghai.android.files.ui.DisabledAlphaImageView
@@ -38,7 +39,8 @@
             android:layout_height="@dimen/large_icon_size"
             android:layout_gravity="center"
             android:duplicateParentState="true"
-            android:scaleType="centerCrop" />
+            android:scaleType="centerCrop"
+            android:importantForAccessibility="no" />
 
         <!--
           ~ Can't use ShapeableImageView stroke support due to
@@ -50,7 +52,8 @@
             android:layout_height="match_parent"
             android:duplicateParentState="true"
             android:scaleType="centerCrop"
-            app:shapeAppearance="?shapeAppearanceSmallComponent" />
+            app:shapeAppearance="?shapeAppearanceSmallComponent"
+            android:importantForAccessibility="no" />
 
         <View
             android:id="@+id/thumbnailOutlineView"
@@ -82,7 +85,8 @@
                 android:layout_height="@dimen/icon_size"
                 android:layout_gravity="center"
                 android:duplicateParentState="true"
-                android:scaleType="centerCrop" />
+                android:scaleType="centerCrop"
+                android:importantForAccessibility="no" />
 
             <me.zhanghai.android.files.ui.DisabledAlphaImageView
                 android:id="@+id/appIconBadgeImage"
@@ -93,7 +97,8 @@
                 android:layout_marginEnd="-0.5dp"
                 android:layout_marginTop="-0.5dp"
                 android:layout_marginBottom="-0.5dp"
-                android:duplicateParentState="true" />
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no" />
 
             <me.zhanghai.android.files.ui.DisabledAlphaImageView
                 android:id="@+id/badgeImage"
@@ -101,13 +106,15 @@
                 android:layout_height="@dimen/badge_size"
                 android:layout_gravity="end|bottom"
                 android:background="@drawable/badge_background_18dp"
-                android:duplicateParentState="true" />
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no" />
 
             <me.zhanghai.android.files.ui.DisabledAlphaImageView
                 android:layout_width="@dimen/badge_size"
                 android:layout_height="@dimen/badge_size"
                 android:layout_gravity="end|bottom"
                 android:duplicateParentState="true"
+                android:importantForAccessibility="no"
                 android:src="@drawable/checkable_badge_18dp" />
         </FrameLayout>
 
@@ -127,7 +134,7 @@
           ~ pressed state, etc. Necessary states will be duplicated manually in the adapter
           ~ implementation.
           -->
-        <me.zhanghai.android.foregroundcompat.ForegroundImageButton
+        <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/menuButton"
             android:layout_width="@dimen/touch_target_size"
             android:layout_height="@dimen/touch_target_size"
@@ -135,6 +142,7 @@
             android:padding="@dimen/touch_target_icon_padding"
             android:background="@null"
             android:foreground="@drawable/selectable_item_background_oval"
+            android:contentDescription="@string/file_item_menu_description"
             android:src="@drawable/more_vertical_icon_white_24dp"
             app:tint="?colorControlNormal" />
     </LinearLayout>

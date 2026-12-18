@@ -49,6 +49,8 @@ internal class ImageViewerAdapter(
 
     override fun getItemId(position: Int): Long = getItem(position).hashCode().toLong()
 
+    override fun getItemId(item: Path): Long = item.hashCode().toLong()
+
     /** Failed and timed out pages, the stall checks and the swipe window of the loads. */
     private val loads = PageLoadController(
         isInWindow = swipeWindow::isInWindow, isSelected = ::isSelectedPage,

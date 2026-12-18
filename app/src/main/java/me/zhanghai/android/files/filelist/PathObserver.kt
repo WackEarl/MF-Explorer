@@ -5,13 +5,13 @@
 
 package me.zhanghai.android.files.filelist
 
-import android.os.AsyncTask
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.MainThread
 import java8.nio.file.Path
 import me.zhanghai.android.files.provider.common.PathObservable
 import me.zhanghai.android.files.provider.common.observe
+import me.zhanghai.android.files.util.BackgroundExecutor
 import me.zhanghai.android.files.util.closeSafe
 import java.io.Closeable
 import java.io.IOException
@@ -24,7 +24,7 @@ class PathObserver(path: Path, @MainThread onChange: () -> Unit) : Closeable {
     private val lock = Any()
 
     init {
-        AsyncTask.THREAD_POOL_EXECUTOR.execute {
+        BackgroundExecutor.service.execute {
             synchronized(lock) {
                 if (closed) {
                     return@execute
@@ -47,7 +47,7 @@ class PathObserver(path: Path, @MainThread onChange: () -> Unit) : Closeable {
     }
 
     override fun close() {
-        AsyncTask.THREAD_POOL_EXECUTOR.execute {
+        BackgroundExecutor.service.execute {
             synchronized(lock) {
                 if (closed) {
                     return@execute

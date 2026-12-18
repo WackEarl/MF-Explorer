@@ -34,13 +34,15 @@
                 android:layout_width="@dimen/icon_size"
                 android:layout_height="@dimen/icon_size"
                 android:layout_gravity="center"
-                android:scaleType="centerCrop" />
+                android:scaleType="centerCrop"
+                android:importantForAccessibility="no" />
 
             <ImageView
                 android:id="@+id/targetThumbnailImage"
                 android:layout_width="@dimen/large_icon_size"
                 android:layout_height="@dimen/large_icon_size"
-                android:scaleType="centerCrop" />
+                android:scaleType="centerCrop"
+                android:importantForAccessibility="no" />
 
             <me.zhanghai.android.files.ui.DisabledAlphaImageView
                 android:id="@+id/targetAppIconBadgeImage"
@@ -51,14 +53,16 @@
                 android:layout_marginEnd="-0.5dp"
                 android:layout_marginTop="-0.5dp"
                 android:layout_marginBottom="-0.5dp"
-                android:duplicateParentState="true" />
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no" />
 
             <ImageView
                 android:id="@+id/targetBadgeImage"
                 android:layout_width="@dimen/badge_size"
                 android:layout_height="@dimen/badge_size"
                 android:layout_gravity="end|bottom"
-                android:background="@drawable/badge_background_18dp" />
+                android:background="@drawable/badge_background_18dp"
+                android:importantForAccessibility="no" />
         </FrameLayout>
 
         <LinearLayout
@@ -110,13 +114,15 @@
                 android:layout_width="@dimen/icon_size"
                 android:layout_height="@dimen/icon_size"
                 android:layout_gravity="center"
-                android:scaleType="centerCrop" />
+                android:scaleType="centerCrop"
+                android:importantForAccessibility="no" />
 
             <ImageView
                 android:id="@+id/sourceThumbnailImage"
                 android:layout_width="@dimen/large_icon_size"
                 android:layout_height="@dimen/large_icon_size"
-                android:scaleType="centerCrop" />
+                android:scaleType="centerCrop"
+                android:importantForAccessibility="no" />
 
             <me.zhanghai.android.files.ui.DisabledAlphaImageView
                 android:id="@+id/sourceAppIconBadgeImage"
@@ -127,14 +133,16 @@
                 android:layout_marginEnd="-0.5dp"
                 android:layout_marginTop="-0.5dp"
                 android:layout_marginBottom="-0.5dp"
-                android:duplicateParentState="true" />
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no" />
 
             <ImageView
                 android:id="@+id/sourceBadgeImage"
                 android:layout_width="@dimen/badge_size"
                 android:layout_height="@dimen/badge_size"
                 android:layout_gravity="end|bottom"
-                android:background="@drawable/badge_background_18dp" />
+                android:background="@drawable/badge_background_18dp"
+                android:importantForAccessibility="no" />
         </FrameLayout>
 
         <LinearLayout
@@ -169,7 +177,7 @@
         android:layout_marginTop="-8dp"
         android:orientation="vertical">
 
-        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+        <LinearLayout
             android:id="@+id/showNameLayout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -190,6 +198,7 @@
                 android:layout_marginEnd="-3dp"
                 android:layout_marginTop="-3dp"
                 android:layout_marginBottom="-3dp"
+                android:importantForAccessibility="no"
                 android:src="@drawable/arrow_end_icon_white_24dp"
                 app:tint="?colorControlNormal" />
 
@@ -199,7 +208,7 @@
                 android:layout_marginStart="?dialogPreferredPadding"
                 android:text="@string/file_job_conflict_show_name"
                 android:textAppearance="?textAppearanceListItem" />
-        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+        </LinearLayout>
 
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/nameLayout"
