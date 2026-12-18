@@ -37,7 +37,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
-/** Review findings N-4 to N-7 of the shortcut token and the internal video player and PDF viewer. */
+/** Review findings N-4 to N-9 of the shortcut token and the internal video player and PDF viewer. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ShortcutReviewFindingsTest {
@@ -81,13 +81,28 @@ class ShortcutReviewFindingsTest {
             ?.map { it as ComponentName }.orEmpty()
 
     @Test
-    fun openAsAnyFileOffersTheInternalVideoPlayerInsteadOfItsAlias() {
+    fun openAsAnyFileOffersTheInternalVideoPlayerAndPdfViewerInsteadOfTheirAliases() {
         val chooser = chooserOfOpenAs(ANY_FILE)
 
         val own = initialIntents(chooser).map { it.component?.className }
-        assertTrue("own viewer missing: $own", INTERNAL_VIDEO_PLAYER_CLASS_NAME in own)
+        assertEquals(
+            "own entries: $own",
+            listOf(INTERNAL_VIDEO_PLAYER_CLASS_NAME, INTERNAL_PDF_VIEWER_CLASS_NAME),
+            own
+        )
         val excluded = excludedComponents(chooser).map { it.className }
-        assertTrue("alias not excluded: $excluded", EXTERNAL_VIDEO_PLAYER_CLASS_NAME in excluded)
+        assertTrue("video alias not excluded: $excluded", EXTERNAL_VIDEO_PLAYER_CLASS_NAME in excluded)
+        assertTrue("PDF alias not excluded: $excluded", EXTERNAL_PDF_VIEWER_CLASS_NAME in excluded)
+    }
+
+    @Test
+    fun openAsAnyFileOffersTheInternalPdfViewerInsteadOfItsAlias() {
+        val chooser = chooserOfOpenAs(ANY_FILE)
+
+        val own = initialIntents(chooser).map { it.component?.className }
+        assertTrue("own viewer missing: $own", INTERNAL_PDF_VIEWER_CLASS_NAME in own)
+        val excluded = excludedComponents(chooser).map { it.className }
+        assertTrue("alias not excluded: $excluded", EXTERNAL_PDF_VIEWER_CLASS_NAME in excluded)
     }
 
     @Test
@@ -315,6 +330,34 @@ class ShortcutReviewFindingsTest {
 
         assertTrue(activity.isFinishing)
         assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    // N-8
+
+    @Test
+    fun anOldShortcutWithoutATokenAsksToTapItAgainAfterTheUpdate() {
+        val intent = Intent(OpenFileActivity.ACTION_OPEN_FILE)
+            .setType("video/mp4".asMimeType().value)
+            .putExtra("${context.packageName}.extra.PATH_URI", path.toUri().toString())
+        assertFalse(ShortcutToken.hasToken(intent))
+
+        val activity = Robolectric.buildActivity(OpenFileActivity::class.java, intent).create().get()
+
+        assertTrue(activity.isFinishing)
+        assertNull(shadowOf(activity).nextStartedActivity)
+        assertEquals(
+            "Shortcut updated, please tap it again",
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        )
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "de")
+    fun theGermanTextOfAnOldShortcutAsksToTapItAgain() {
+        assertEquals(
+            "Verknüpfung aktualisiert, bitte nochmal antippen",
+            context.getString(R.string.shortcut_outdated)
+        )
     }
 
     companion object {

@@ -50,7 +50,7 @@
     <string name="activity_not_found">Keine passende Anwendung gefunden</string>
     <string name="open_settings">Einstellungen öffnen</string>
     <string name="shortcut_created">Verknüpfung erstellt</string>
-    <string name="shortcut_outdated">Diese Verknüpfung ist veraltet, bitte erstelle sie neu</string>
+    <string name="shortcut_outdated">Verknüpfung aktualisiert, bitte nochmal antippen</string>
     <string name="shortcut_invalid">Diese Verknüpfung kann nicht geöffnet werden</string>
 
     <plurals name="size_in_bytes_format">
