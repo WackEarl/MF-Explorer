@@ -11,6 +11,11 @@ import android.net.Uri
 import android.view.View
 import android.widget.ImageButton
 import android.widget.TextView
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
@@ -267,6 +272,37 @@ class VideoPlayerActivityTest {
         assertEquals(
             View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
             controls.importantForAccessibility
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun theVideoPlayerKeepsItsBarsAndControlsOutOfTheSystemBars() {
+        val controller = start()
+        val activity = controller.get()
+        val appBar = activity.findViewById<View>(R.id.appBarLayout)
+        val controls = activity.findViewById<View>(R.id.controlsLayout)
+        val appBarPadding = listOf(appBar.paddingLeft, appBar.paddingTop, appBar.paddingRight)
+        val controlsPadding =
+            listOf(controls.paddingLeft, controls.paddingRight, controls.paddingBottom)
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(10, 20, 30, 40))
+            .build()
+        ViewCompat.dispatchApplyWindowInsets(appBar, insets)
+        ViewCompat.dispatchApplyWindowInsets(controls, insets)
+
+        assertEquals(
+            appBarPadding.mapIndexed { i, p -> p + listOf(10, 20, 30)[i] },
+            listOf(appBar.paddingLeft, appBar.paddingTop, appBar.paddingRight)
+        )
+        assertEquals(
+            controlsPadding.mapIndexed { i, p -> p + listOf(10, 30, 40)[i] },
+            listOf(controls.paddingLeft, controls.paddingRight, controls.paddingBottom)
+        )
+        assertEquals(
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE,
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                .systemBarsBehavior
         )
         controller.pause().stop().destroy()
     }
