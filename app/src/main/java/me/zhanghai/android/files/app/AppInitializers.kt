@@ -42,7 +42,8 @@ val appInitializers = listOf(
     ::initializeLiveDataObjects,
     ::initializeCustomTheme,
     ::initializeNightMode,
-    ::createNotificationChannels
+    ::createNotificationChannels,
+    ::updatePinnedShortcuts
 )
 
 private fun disableHiddenApiChecks() {
@@ -102,4 +103,8 @@ private fun createNotificationChannels() {
             ).map { it.create(application) }
         )
     }
+}
+
+private fun updatePinnedShortcuts() {
+    me.zhanghai.android.files.filelist.PinnedShortcutMigration.updatePinnedShortcuts(application)
 }
