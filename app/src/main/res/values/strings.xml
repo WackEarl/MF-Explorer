@@ -52,6 +52,8 @@
     <string name="copied_to_clipboard_format" translatable="false">@string/preference_copied</string>
     <string name="open_settings">Open settings</string>
     <string name="shortcut_created">Shortcut created</string>
+    <string name="shortcut_outdated">Shortcut updated, please tap it again</string>
+    <string name="shortcut_invalid">This shortcut cannot be opened</string>
 
     <plurals name="size_in_bytes_format">
         <item quantity="one">%1$,d byte</item>
@@ -743,6 +745,35 @@
     <string name="image_viewer_subtitle_format">%1$,d/%2$,d</string>
     <string name="image_viewer_error">Cannot show this image</string>
     <string name="image_viewer_error_retry">Tap to try again</string>
+    <string name="video_player_title">Video player</string>
+    <string name="video_player_play">Play</string>
+    <string name="video_player_pause">Pause</string>
+    <string name="video_player_seek">Position</string>
+    <string name="video_player_loop">Repeat the video</string>
+    <string name="video_player_speed">Playback speed</string>
+    <string name="video_player_fullscreen">Full screen</string>
+    <string name="video_player_exit_fullscreen">Leave full screen</string>
+    <string name="video_player_open_with">Open with</string>
+    <string name="video_player_retry">Try again</string>
+    <string name="video_player_ab_off">A-B</string>
+    <string name="video_player_ab_a_format">A %1$s</string>
+    <string name="video_player_ab_ab_format">A-B %1$s–%2$s</string>
+    <string name="video_player_ab_range_needs_length">B must be after A</string>
+    <string name="video_player_state_on">On</string>
+    <string name="video_player_state_off">Off</string>
+    <string name="video_player_ab_state_a_set">Start point set</string>
+    <string name="video_player_brightness_format">Brightness %1$d%%</string>
+    <string name="video_player_volume_format">Volume %1$d%%</string>
+    <string name="video_player_cannot_open">Cannot open this video</string>
+    <string name="video_player_error_not_found">This video does not exist any more</string>
+    <string name="video_player_error_no_permission">This app is not allowed to read this video</string>
+    <string name="video_player_error_read_failed">Cannot read this video. Check the connection to the storage and try again</string>
+    <string name="video_player_error_damaged">This video file is damaged or incomplete</string>
+    <string name="video_player_error_unsupported">This device cannot play this video format. Try another app</string>
+    <string name="video_player_error_decoder">The video decoder of this device failed. Try again or use another app</string>
+    <string name="video_player_error_other">Cannot play this video</string>
+    <string name="pdf_viewer_title">PDF viewer</string>
+    <string name="pdf_viewer_cannot_open">Cannot open this PDF document</string>
     <string name="image_viewer_delete_message_format" translatable="false">@string/file_delete_message_file_format</string>
     <string name="save_as_title">Save as</string>
     <string name="save_as_error">Error while saving file</string>
