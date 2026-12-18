@@ -33,5 +33,6 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="-4dp"
         android:duplicateParentState="true"
+        android:importantForAccessibility="no"
         android:src="@drawable/arrow_end_icon_white_24dp" />
 </LinearLayout>
