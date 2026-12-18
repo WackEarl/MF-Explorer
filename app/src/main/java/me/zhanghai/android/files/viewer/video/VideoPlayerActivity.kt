@@ -39,7 +39,6 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import dev.chrisbanes.insetter.applySystemWindowInsetsToPadding
 import java8.nio.file.Path
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
@@ -47,6 +46,7 @@ import me.zhanghai.android.files.databinding.VideoPlayerActivityBinding
 import me.zhanghai.android.files.file.fileProviderPath
 import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.file.isFileProviderUri
+import me.zhanghai.android.files.ui.ImmersiveSystemUi
 import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.provider.nfs.client.ClientException
 import me.zhanghai.android.files.util.findCauseByClass
@@ -56,7 +56,6 @@ import me.zhanghai.android.files.util.mediumAnimTime
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.toUserMessage
-import me.zhanghai.android.systemuihelper.SystemUiHelper
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -76,7 +75,7 @@ import kotlin.math.roundToInt
 @OptIn(UnstableApi::class)
 class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
     private lateinit var binding: VideoPlayerActivityBinding
-    private lateinit var systemUiHelper: SystemUiHelper
+    private lateinit var systemUiHelper: ImmersiveSystemUi
 
     private var player: ExoPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -123,13 +122,11 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         supportActionBar!!.setDisplayHomeAsUpEnabled(true)
         // Our app bar will draw the status bar background.
         window.statusBarColor = Color.TRANSPARENT
-        binding.appBarLayout.applySystemWindowInsetsToPadding(left = true, top = true, right = true)
-        binding.controlsLayout.applySystemWindowInsetsToPadding(
-            left = true, right = true, bottom = true
-        )
-        systemUiHelper = SystemUiHelper(
-            this, SystemUiHelper.LEVEL_IMMERSIVE, SystemUiHelper.FLAG_IMMERSIVE_STICKY
-        ) { visible: Boolean -> onSystemUiVisibilityChanged(visible) }
+        ImmersiveSystemUi.applySystemBarInsetsToPadding(binding.appBarLayout)
+        ImmersiveSystemUi.applyBottomSystemBarInsetsToPadding(binding.controlsLayout)
+        systemUiHelper = ImmersiveSystemUi(this) { visible: Boolean ->
+            onSystemUiVisibilityChanged(visible)
+        }
         // This will set up window flags.
         systemUiHelper.show()
 

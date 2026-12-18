@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+  ~ Copyright (c) 2026 Hai Zhang <dreaming.in.code.zh@gmail.com>
+  ~ All Rights Reserved.
+  -->
+
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp">
+
+    <TextView
+        android:id="@+id/oldNameText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:importantForAccessibility="no"
+        android:textAppearance="?textAppearanceBodySmall"
+        android:textColor="?android:textColorSecondary"
+        tools:text="IMG_0001.jpg" />
+
+    <TextView
+        android:id="@+id/newNameText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:importantForAccessibility="no"
+        android:textAppearance="?textAppearanceBodyMedium"
+        tools:text="→ Holiday 001.jpg" />
+
+    <TextView
+        android:id="@+id/problemText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:importantForAccessibility="no"
+        android:textAppearance="?textAppearanceBodySmall"
+        android:textColor="?colorError"
+        android:visibility="gone"
+        tools:text="Name already used in this batch"
+        tools:visibility="visible" />
+</LinearLayout>
