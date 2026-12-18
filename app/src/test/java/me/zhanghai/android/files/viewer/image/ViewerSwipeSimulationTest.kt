@@ -27,6 +27,8 @@ import kotlin.math.abs
  * do not use the viewer turn or the swipe window.
  */
 class ViewerSwipeSimulationTest {
+    private class Holder(val read: ViewerSwipeWindow.Read)
+
     private fun path(name: String): Path =
         Proxy.newProxyInstance(Path::class.java.classLoader, arrayOf(Path::class.java)) {
             proxy, method, args ->
@@ -89,7 +91,8 @@ class ViewerSwipeSimulationTest {
         val loadsPerPosition = ConcurrentHashMap<Int, AtomicInteger>()
         val currentDoneAt = ConcurrentHashMap<Int, Long>()
         val thumbnailsDone = AtomicInteger()
-        val activeHolders = AtomicInteger()
+        val holderLock = Any()
+        val holders = ArrayList<Holder>()
         val maxActiveHolders = AtomicInteger()
         val errors = CopyOnWriteArrayList<Throwable>()
 
@@ -100,11 +103,14 @@ class ViewerSwipeSimulationTest {
                 return
             }
             loadsPerPosition.computeIfAbsent(position) { AtomicInteger() }.incrementAndGet()
-            val holders = activeHolders.incrementAndGet()
-            maxActiveHolders.updateAndGet { maxOf(it, holders) }
+            val active = synchronized(holderLock) {
+                holders += Holder(read)
+                holders.count { !it.read.isCancelled }
+            }
+            maxActiveHolders.updateAndGet { maxOf(it, active) }
             pool.execute {
                 try {
-                    val stream = priority.openBlocking(path) {
+                    val stream = priority.openBlocking(path, isCurrent = { !read.isCancelled }) {
                         SlowChunkedStream(imageChunks, mountLock, chunkMillis)
                     }.let { window.cancellable(it, read) }
                     stream.use {
@@ -121,7 +127,7 @@ class ViewerSwipeSimulationTest {
                         errors += e
                     }
                 } finally {
-                    activeHolders.decrementAndGet()
+                    synchronized(holderLock) { holders.removeAll { it.read === read } }
                 }
             }
         }
@@ -185,8 +191,9 @@ class ViewerSwipeSimulationTest {
 
         val maxLoads = loadsPerPosition.values.maxOf { it.get() }
         assertTrue("loads per position max $maxLoads: $loadsPerPosition", maxLoads <= 2)
-        // The window holds three pages. A cancelled read may still be in its last chunk.
-        assertTrue("active viewer reads max ${maxActiveHolders.get()}", maxActiveHolders.get() <= 6)
+        // The window holds three pages. A read cancelled when its page left the window is not
+        // counted: it ends at its next chunk or, while it waits for its turn, at its next check.
+        assertTrue("active viewer reads max ${maxActiveHolders.get()}", maxActiveHolders.get() <= 3)
         // Pages outside the window are not reading.
         val outside = loadsPerPosition.keys.filter { abs(it - last) > 1 }
         println("loads=$loadsPerPosition thumbs=$thumbs waitedMs=$waitedMs outside=$outside elapsed=${(System.nanoTime()-started)/1_000_000}")
