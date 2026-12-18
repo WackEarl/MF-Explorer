@@ -763,4 +763,42 @@
     <string name="about_upstream_title">Material Files auf GitHub</string>
     <string name="about_author_github_title">Auf GitHub folgen</string>
     <string name="about_author_twitter_title">Auf Twitter folgen</string>
+    <string name="settings_trash_enabled_title">Papierkorb verwenden</string>
+    <string name="settings_trash_enabled_summary">Gelöschte Dateien in einen Papierkorb auf demselben Speicher verschieben, statt sie zu löschen</string>
+    <string name="settings_trash_auto_empty_days_title">Papierkorb automatisch leeren nach (Tagen)</string>
+    <string name="settings_trash_auto_empty_days_summary">0 behält Einträge im Papierkorb, bis sie gelöscht werden</string>
+    <string name="navigation_trash">Papierkorb</string>
+    <string name="trash_title">Papierkorb</string>
+    <string name="trash_delete_permanently_checkbox">Endgültig löschen</string>
+    <string name="trash_delete_permanently">Endgültig löschen</string>
+    <string name="trash_cannot_move_title">Verschieben in den Papierkorb nicht möglich</string>
+    <string name="trash_cannot_move_message_format">%1$s kann nicht in den Papierkorb seines Speichers verschoben werden, zum Beispiel weil das Stammverzeichnis des Speichers nicht beschreibbar ist oder Verschieben nicht unterstützt wird. Endgültig löschen?
+
+%2$s</string>
+    <string name="trash_restore">Wiederherstellen</string>
+    <string name="trash_empty">Papierkorb leeren</string>
+    <string name="trash_empty_confirm_message">Alles in diesem Papierkorb endgültig löschen? Das kann nicht rückgängig gemacht werden.</string>
+    <string name="trash_delete_permanently_confirm_message_format">%1$s endgültig löschen? Das kann nicht rückgängig gemacht werden.</string>
+    <string name="trash_original_location_format">Ursprünglicher Ort: %1$s</string>
+    <string name="trash_original_location_unknown">Ursprünglicher Ort unbekannt</string>
+    <string name="trash_deleted_at_format">Gelöscht: %1$s</string>
+    <string name="trash_empty_view">Der Papierkorb ist leer</string>
+    <string name="trash_no_storages">Kein Speicher verfügbar</string>
+    <string name="trash_storage_item_content_description_format">Papierkorb von %1$s</string>
+    <string name="trash_restore_error_format">%1$s kann nicht wiederhergestellt werden: %2$s</string>
+    <string name="trash_delete_error_format">%1$s kann nicht gelöscht werden: %2$s</string>
+    <string name="trash_restore_type_conflict_format">%1$s kann nicht ersetzt werden: Eine Datei und ein Ordner können einander nicht ersetzen. Bitte umbenennen oder überspringen.</string>
+    <string name="trash_more_actions">Weitere Aktionen</string>
+    <plurals name="trash_moved_format">
+        <item quantity="one">%1$d Element in den Papierkorb verschoben</item>
+        <item quantity="other">%1$d Elemente in den Papierkorb verschoben</item>
+    </plurals>
+    <plurals name="trash_restore_unknown_format">
+        <item quantity="one">%1$d Element kann nicht wiederhergestellt werden, weil sein ursprünglicher Ort unbekannt ist</item>
+        <item quantity="other">%1$d Elemente können nicht wiederhergestellt werden, weil ihr ursprünglicher Ort unbekannt ist</item>
+    </plurals>
+    <plurals name="trash_storage_item_count_format">
+        <item quantity="one">%1$d Element</item>
+        <item quantity="other">%1$d Elemente</item>
+    </plurals>
 </resources>

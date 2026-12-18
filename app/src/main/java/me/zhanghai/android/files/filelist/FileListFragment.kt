@@ -89,6 +89,7 @@ import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.terminal.Terminal
+import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.ui.AppBarLayoutExpandHackListener
 import me.zhanghai.android.files.ui.CollapseActionViewOnBackPressedCallback
 import me.zhanghai.android.files.ui.CoordinatorAppBarLayout
@@ -1133,7 +1134,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (viewModel.searchState.isSearching) viewModel.currentPath else null
 
     private fun displayedFiles(files: List<FileItem>): List<FileItem> {
-        var result = files
+        var result = files.filterNot {
+            TrashLocations.isTrashDirectory(it.path)
+        }
         if (!Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat) {
             result = result.filterNot { it.isHidden }
         }
@@ -1407,8 +1410,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         ConfirmDeleteFilesDialogFragment.show(files, this)
     }
 
-    override fun deleteFiles(files: FileItemSet) {
-        FileJobService.delete(makePathListForJob(files), requireContext())
+    override fun deleteFiles(files: FileItemSet, permanently: Boolean) {
+        val paths = makePathListForJob(files)
+        if (permanently) {
+            FileJobService.delete(paths, requireContext())
+        } else {
+            FileJobService.moveToTrash(paths, requireContext())
+        }
         viewModel.selectFiles(files, false)
     }
 

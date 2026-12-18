@@ -30,6 +30,7 @@ abstract class FileJob {
             e.logFailure(FAILURE_LOG_TAG, "File job failed")
             service.showToast(e.toUserMessage())
         } finally {
+            onFinished()
             try {
                 service.notificationManager.cancel(id)
             } finally {
@@ -40,6 +41,9 @@ abstract class FileJob {
 
     @Throws(IOException::class)
     protected abstract fun run()
+
+    /** Called after [run] ended, whether it succeeded, failed or was interrupted. */
+    protected open fun onFinished() {}
 }
 
 private const val FAILURE_LOG_TAG = "FileJob"

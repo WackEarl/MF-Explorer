@@ -21,12 +21,16 @@ import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.widget.ViewPager2
 import java8.nio.file.Path
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.ImageViewerFragmentBinding
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.filejob.FileJobService
+import me.zhanghai.android.files.trash.TrashMoveResults
 import me.zhanghai.android.files.ui.DepthPageTransformer
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableListParceler
@@ -64,6 +68,15 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         super.onCreate(savedInstanceState)
 
         paths = (savedInstanceState?.getState<State>()?.paths ?: argsPaths).toMutableList()
+        savedInstanceState?.getState<State>()?.trashingPaths?.let {
+            trashingPaths.addAll(it)
+            deletingPaths.addAll(it)
+            // The viewer may have been destroyed without being closed, for example when the
+            // system ended the activity in the background. Keep waiting for these moves.
+            for (path in it) {
+                TrashMoveResults.expectAgain(path)
+            }
+        }
 
         setHasOptionsMenu(true)
     }
@@ -160,7 +173,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
 
-        outState.putState(State(paths))
+        outState.putState(State(paths, trashingPaths.toList()))
     }
 
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
@@ -186,10 +199,19 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         ConfirmDeleteDialogFragment.show(currentPath, this)
     }
 
-    override fun delete(path: Path) {
+    override fun delete(path: Path, permanently: Boolean) {
         // A second confirmation while the first delete still runs, or after it, would delete
         // twice and show an error for an image that is already gone.
         if (path !in paths || !deletingPaths.add(path)) {
+            return
+        }
+        if (!permanently) {
+            // Moving to the trash runs as a file job, which asks before deleting permanently
+            // when the trash cannot be used. The image stays until the job has ended and the
+            // file is really gone, so Skip on that question keeps it in the viewer.
+            trashingPaths.add(path)
+            TrashMoveResults.expect(path)
+            FileJobService.moveToTrash(listOf(path), requireContext())
             return
         }
         viewLifecycleOwner.lifecycleScope.launch {
@@ -203,6 +225,57 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
                 return@launch
             }
             onDeleted(path)
+        }
+    }
+
+    private val trashingPaths = mutableSetOf<Path>()
+
+    private val trashMoveListener: () -> Unit = { checkTrashedPaths() }
+
+    private fun checkTrashedPaths() {
+        val finished = trashingPaths.filter { TrashMoveResults.takeFinished(it) }
+        if (finished.isEmpty()) {
+            return
+        }
+        trashingPaths.removeAll(finished.toSet())
+        // Checking a remote file is a network call, so it runs off the main thread.
+        viewLifecycleOwner.lifecycleScope.launch {
+            val gone = withContext(Dispatchers.IO) {
+                finished.filter { shouldRemoveAfterTrashMove(true, it.existsForViewer()) }
+            }
+            deletingPaths.removeAll(finished.toSet())
+            for (path in gone) {
+                if (path in paths && view != null) {
+                    onDeleted(path)
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+
+        TrashMoveResults.addListener(trashMoveListener)
+        checkTrashedPaths()
+    }
+
+    override fun onStop() {
+        super.onStop()
+
+        TrashMoveResults.removeListener(trashMoveListener)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+
+        // A viewer that is only recreated keeps waiting; a viewer that is closed stops waiting,
+        // so its results are not kept. When the system ends the activity in the background, it
+        // is neither a configuration change nor finishing, and the viewer keeps waiting too.
+        val activity = activity
+        if (activity != null &&
+            shouldForgetTrashMovesOnDestroy(activity.isFinishing, activity.isChangingConfigurations)
+        ) {
+            TrashMoveResults.forget(trashingPaths)
         }
     }
 
@@ -256,5 +329,8 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
     class Args(val intent: Intent, val position: Int) : ParcelableArgs
 
     @Parcelize
-    private class State(val paths: @WriteWith<ParcelableListParceler> List<Path>) : ParcelableState
+    private class State(
+        val paths: @WriteWith<ParcelableListParceler> List<Path>,
+        val trashingPaths: @WriteWith<ParcelableListParceler> List<Path> = emptyList()
+    ) : ParcelableState
 }
