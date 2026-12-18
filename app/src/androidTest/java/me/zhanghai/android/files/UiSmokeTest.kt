@@ -43,6 +43,7 @@ import java8.nio.file.Paths
 import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.ui.FailureArtifactsRule
 import me.zhanghai.android.files.ui.SystemDialogs
+import me.zhanghai.android.files.ui.loopMainThreadForAtLeast
 import me.zhanghai.android.files.ui.quietlyOnView
 import me.zhanghai.android.files.ui.resolveOpenWithIfPresent
 import me.zhanghai.android.files.ui.scrollUntilCompletelyDisplayed
@@ -53,7 +54,9 @@ import me.zhanghai.android.files.ui.waitUntilDisplayed
 import me.zhanghai.android.files.viewer.image.ImageViewerActivity
 import org.hamcrest.CoreMatchers.allOf
 import org.hamcrest.CoreMatchers.anyOf
+import org.hamcrest.Description
 import org.hamcrest.Matcher
+import org.hamcrest.TypeSafeMatcher
 import androidx.test.uiautomator.UiDevice
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -362,8 +365,8 @@ class UiSmokeTest {
         ImageViewerActivity.putExtras(intent, listOf(path), 0)
         ActivityScenario.launch<ImageViewerActivity>(intent).useCapturing {
             waitUntilDisplayed(visibleImage())
-            onView(allOf(withId(R.id.errorText), isDisplayed())).check(doesNotExist())
-            onView(allOf(withId(R.id.progress), isDisplayed())).check(doesNotExist())
+            onView(seenWithId(R.id.errorText)).check(doesNotExist())
+            onView(seenWithId(R.id.progress)).check(doesNotExist())
             onView(withText(UiSmokeFixture.IMAGE_NAME)).check(matches(isDisplayed()))
         }
     }
@@ -381,7 +384,7 @@ class UiSmokeTest {
             )
             waitUntilCondition("image viewer is resumed") { isImageViewerResumed() }
             waitUntilDisplayed(visibleImage())
-            onView(allOf(withId(R.id.errorText), isDisplayed())).check(doesNotExist())
+            onView(seenWithId(R.id.errorText)).check(doesNotExist())
             onView(withText(UiSmokeFixture.IMAGE_NAME)).check(matches(isDisplayed()))
 
             pressBack()
@@ -391,19 +394,10 @@ class UiSmokeTest {
     }
 
     /**
-     * Not run as a [@Test] until the viewer race in
-     * https://vikunja.wack-earl.com/tasks/233 is fixed. The viewer logs "Cannot load"
-     * and calls showError() for kaputt.jpg, but errorText does not stay visible.
-     * loadImage() starts fadeOutUnsafe() on errorText and a fast Coil failure then
-     * calls showError()/fadeInUnsafe(); the earlier fadeOut can finish afterwards
-     * and set the page INVISIBLE. Do not fix the app in this suite PR.
-     *
-     * Neither [@Ignore] nor [Assume] can be used here: the connected-test task
-     * records both as a failure and fails the job. The instrumentation runner does
-     * log "assumption failed" for [Assume], but AGP still writes a <failure> in the
-     * XML and exits non-zero. Keep the method and re-enable it as @Test once #233
-     * is fixed.
+     * R-1: a broken JPEG, a truncated JPEG, and a broken HEIC show a readable
+     * error page (or, for a truncated JPEG, a partial image is also accepted).
      */
+    @Test
     fun imageViewerShowsReadableErrorForBrokenImages() {
         UiSmokeFixture.writeBrokenImages()
         val paths = listOf(
@@ -469,7 +463,7 @@ class UiSmokeTest {
                 "progress still visible after ${System.currentTimeMillis() - started} ms",
                 System.currentTimeMillis() - started <= 10_000L
             )
-            onView(allOf(withId(R.id.progress), isDisplayed())).check(doesNotExist())
+            onView(seenWithId(R.id.progress)).check(doesNotExist())
 
             val title = visibleToolbarTitle()
             val expected = UiSmokeFixture.SWIPE_IMAGES.find { it.first == title }
@@ -515,6 +509,25 @@ class UiSmokeTest {
             withText(name),
             isDescendantOfA(withId(R.id.breadcrumbLayout))
         )
+
+    /**
+     * The view with [id] that the user can see. The viewer's DepthPageTransformer keeps the next
+     * page centered on the screen with an alpha of 0, so Espresso's isDisplayed() also matches
+     * the views of that page, and a query for the error text or the progress indicator finds
+     * two views (AmbiguousViewMatcherException) as soon as the neighbor has failed or still loads.
+     */
+    private fun seenWithId(id: Int): Matcher<View> =
+        allOf(withId(id), isDisplayed(), isNotFadedOut())
+
+    private fun isNotFadedOut(): Matcher<View> =
+        object : TypeSafeMatcher<View>() {
+            override fun describeTo(description: Description) {
+                description.appendText("has no ancestor or own alpha of 0")
+            }
+
+            override fun matchesSafely(view: View): Boolean =
+                generateSequence(view) { it.parent as? View }.all { it.alpha > 0f }
+        }
 
     private fun visibleImage(): Matcher<View> =
         anyOf(
@@ -651,17 +664,26 @@ class UiSmokeTest {
     }
 
     private fun assertBrokenImagePage(title: String, allowPartialImage: Boolean) {
-        waitUntilCondition("viewer settled on $title") {
-            isErrorTextDisplayed() || isVisibleImageDisplayed()
+        val settled = {
+            (isErrorTextDisplayed() || isVisibleImageDisplayed()) && !isProgressDisplayed()
         }
-        onView(allOf(withId(R.id.progress), isDisplayed())).check(doesNotExist())
+        waitUntilCondition("viewer settled on $title", condition = settled)
+        // A neighbor that failed as a preload is loaded again when it is selected
+        // (reloadIfFailed): that hides its error page and shows the spinner for a moment, then
+        // the page fails again. Let that run out before looking at the page.
+        quietlyOnView(isRoot()).perform(loopMainThreadForAtLeast(RELOAD_SETTLE_MILLIS))
+        waitUntilCondition("viewer still settled on $title", condition = settled)
+        onView(seenWithId(R.id.progress)).check(doesNotExist())
         assertEquals(title, visibleToolbarTitle())
         if (allowPartialImage && isVisibleImageDisplayed() && !isErrorTextDisplayed()) {
             return
         }
-        onView(allOf(withId(R.id.errorText), isDisplayed()))
-            .check(matches(withText(R.string.image_viewer_error)))
-        onView(allOf(withId(R.id.errorText), isDisplayed())).check { view, noView ->
+        // The page says what failed, then that a tap tries again (image_viewer_error_retry).
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val expectedText = context.getString(R.string.image_viewer_error) + "\n" +
+            context.getString(R.string.image_viewer_error_retry)
+        onView(seenWithId(R.id.errorText)).check(matches(withText(expectedText)))
+        onView(seenWithId(R.id.errorText)).check { view, noView ->
             if (noView != null) {
                 throw noView
             }
@@ -722,7 +744,7 @@ class UiSmokeTest {
 
     private fun isErrorTextDisplayed(): Boolean =
         try {
-            quietlyOnView(allOf(withId(R.id.errorText), isDisplayed())).check(matches(isDisplayed()))
+            quietlyOnView(seenWithId(R.id.errorText)).check(matches(isDisplayed()))
             true
         } catch (_: Throwable) {
             false
@@ -738,7 +760,7 @@ class UiSmokeTest {
 
     private fun isProgressDisplayed(): Boolean =
         try {
-            quietlyOnView(allOf(withId(R.id.progress), isDisplayed())).check(matches(isDisplayed()))
+            quietlyOnView(seenWithId(R.id.progress)).check(matches(isDisplayed()))
             true
         } catch (_: Throwable) {
             false
@@ -799,3 +821,6 @@ class UiSmokeTest {
         return resumed
     }
 }
+
+/** Longer than the progress indicator's show delay and a failing reload of a page. */
+private const val RELOAD_SETTLE_MILLIS = 600L
