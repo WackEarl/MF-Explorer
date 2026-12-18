@@ -93,4 +93,8 @@
     <string name="pref_key_debug_log_clear">key_debug_log_clear</string>
     <string name="pref_key_settings_export">key_settings_export</string>
     <string name="pref_key_settings_import">key_settings_import</string>
+    <string name="pref_key_trash_enabled">key_trash_enabled</string>
+    <bool name="pref_default_value_trash_enabled">true</bool>
+    <string name="pref_key_trash_auto_empty_days">key_trash_auto_empty_days</string>
+    <integer name="pref_default_value_trash_auto_empty_days">30</integer>
 </resources>
