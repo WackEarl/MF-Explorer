@@ -11,11 +11,9 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-import me.zhanghai.android.files.util.BackgroundExecutor
-
 /**
  * The executor for background work that is started from the main thread, such as loading a file
- * list. It replaces BackgroundExecutor.service, which is deprecated, and has the same
+ * list. It replaces AsyncTask.THREAD_POOL_EXECUTOR, which is deprecated, and has the same
  * sizing: between 2 and 4 core threads depending on the number of processors, a queue of 128,
  * and up to processors * 2 + 1 threads while the queue is full.
  */
