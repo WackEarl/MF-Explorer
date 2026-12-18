@@ -127,7 +127,7 @@ internal class ClientPool<K : Any, C : Any>(
         val pooled = synchronized(clients) {
             clients.values.flatten().also { clients.clear() }
         }
-        pooled.forEach(close)
+        pooled.forEach { close(it.client) }
     }
 
     internal fun pooledCount(key: K): Int = synchronized(clients) { clients[key]?.size ?: 0 }
