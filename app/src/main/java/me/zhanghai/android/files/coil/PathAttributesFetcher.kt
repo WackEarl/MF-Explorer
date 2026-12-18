@@ -8,6 +8,7 @@ package me.zhanghai.android.files.coil
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import androidx.core.graphics.drawable.toDrawable
 import coil.ImageLoader
 import coil.decode.DataSource
@@ -284,7 +285,9 @@ class PathAttributesFetcher(
                     return pdfPageFetcherFactory.create(path, options, imageLoader).fetch()
                 } catch (e: SecurityException) {
                     // PdfRenderer throws this for a password-protected document. There is no page
-                    // to show without the password, so fall back to the icon without a warning.
+                    // to show without the password, so fall back to the icon. This is expected, so
+                    // it is one info line, not a warning, and it does not name the file.
+                    Log.i(TAG, "No PDF thumbnail: the document is password-protected")
                 } catch (e: Exception) {
                     e.rethrowIfCancelled()
                     e.logFailure(TAG, "Cannot render the PDF page of $path")
