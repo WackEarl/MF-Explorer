@@ -88,6 +88,7 @@ class FileJobService : Service() {
             }
             updateWakeWifiLockLocked()
         }
+        executorService.shutdownNow()
     }
 
     // Synchronize on runningJobs to avoid the potential race condition that the lock is
