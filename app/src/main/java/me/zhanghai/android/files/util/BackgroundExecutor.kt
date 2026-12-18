@@ -6,9 +6,7 @@
 package me.zhanghai.android.files.util
 
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -16,22 +14,16 @@ import java.util.concurrent.atomic.AtomicInteger
  * observing paths, or reading file metadata. It replaces the deprecated
  * AsyncTask.THREAD_POOL_EXECUTOR.
  *
- * Uses up to 64 on-demand daemon threads with core thread timeout so blocked I/O calls cannot
- * starve unrelated background tasks, while idle threads shut down after 30 seconds.
+ * Uses a cached pool of daemon threads so idle threads are reused and shut down after 60 seconds,
+ * while slow or blocked I/O operations cannot starve unrelated background tasks.
  */
 object BackgroundExecutor {
-    private const val MAX_POOL_SIZE = 64
-
     val service: ExecutorService by lazy {
         val threadNumber = AtomicInteger(1)
-        ThreadPoolExecutor(
-            MAX_POOL_SIZE, MAX_POOL_SIZE, 30, TimeUnit.SECONDS, LinkedBlockingQueue()
-        ) { runnable ->
+        Executors.newCachedThreadPool { runnable ->
             Thread(runnable, "BackgroundExecutor-" + threadNumber.getAndIncrement()).apply {
                 isDaemon = true
             }
-        }.apply {
-            allowCoreThreadTimeOut(true)
         }
     }
 }

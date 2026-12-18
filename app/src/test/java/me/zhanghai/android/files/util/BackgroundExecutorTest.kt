@@ -23,6 +23,8 @@ import java8.nio.file.attribute.UserPrincipalLookupService
 import java8.nio.file.spi.FileSystemProvider
 import me.zhanghai.android.files.filelist.FileListLiveData
 import me.zhanghai.android.files.filelist.PinnedShortcutMigration
+import me.zhanghai.android.files.provider.common.PathObservable
+import me.zhanghai.android.files.provider.common.PathObservableProvider
 import me.zhanghai.android.files.storage.LanSmbServerListLiveData
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -64,7 +66,13 @@ class BackgroundExecutorTest {
         val loaded = CountDownLatch(1)
         val workerThreadName = AtomicReference("")
 
-        val fakeProvider = object : FileSystemProvider() {
+        val fakeProvider = object : FileSystemProvider(), PathObservableProvider {
+            override fun observe(path: Path, intervalMillis: Long): PathObservable =
+                object : PathObservable {
+                    override fun addObserver(observer: () -> Unit) {}
+                    override fun removeObserver(observer: () -> Unit) {}
+                    override fun close() {}
+                }
             override fun getScheme(): String = "fake"
             override fun newFileSystem(uri: URI, env: MutableMap<String, *>): FileSystem =
                 throw UnsupportedOperationException()
