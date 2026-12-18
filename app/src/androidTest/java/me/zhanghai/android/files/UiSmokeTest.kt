@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.Espresso.pressBack
+import androidx.test.espresso.PerformException
 import androidx.test.espresso.UiController
 import androidx.test.espresso.ViewAction
 import androidx.test.espresso.ViewAssertion
@@ -284,7 +285,7 @@ class UiSmokeTest {
             scrollUntilCompletelyDisplayed(fileName(UiSmokeFixture.NEW_FILE), fileListRecycler())
 
             openItemMenu(UiSmokeFixture.NEW_FILE)
-            onView(withText(R.string.rename)).perform(click())
+            chooseItemMenuEntry(R.string.rename)
             waitUntilDisplayed(withId(R.id.nameEdit))
             onView(withId(R.id.nameEdit)).perform(replaceText(UiSmokeFixture.RENAMED_FILE))
             closeSoftKeyboard()
@@ -295,7 +296,7 @@ class UiSmokeTest {
             assertFalse(File(UiSmokeFixture.rootDir(), UiSmokeFixture.NEW_FILE).exists())
 
             openItemMenu(UiSmokeFixture.RENAMED_FILE)
-            onView(withText(R.string.copy)).perform(click())
+            chooseItemMenuEntry(R.string.copy)
             waitUntilDisplayed(pasteAction())
             scrollUntilCompletelyDisplayed(fileName("aaa-01"), fileListRecycler())
             onView(fileName("aaa-01")).perform(click())
@@ -311,7 +312,7 @@ class UiSmokeTest {
             waitUntilListed(UiSmokeFixture.FIRST_FOLDER)
             scrollUntilCompletelyDisplayed(fileName(UiSmokeFixture.RENAMED_FILE), fileListRecycler())
             openItemMenu(UiSmokeFixture.RENAMED_FILE)
-            onView(withText(R.string.cut)).perform(click())
+            chooseItemMenuEntry(R.string.cut)
             waitUntilDisplayed(pasteAction())
             scrollUntilCompletelyDisplayed(fileName("aaa-02"), fileListRecycler())
             onView(fileName("aaa-02")).perform(click())
@@ -324,7 +325,7 @@ class UiSmokeTest {
             }
 
             openItemMenu(UiSmokeFixture.RENAMED_FILE)
-            onView(withText(R.string.delete)).perform(click())
+            chooseItemMenuEntry(R.string.delete)
             waitUntilDisplayed(withText(android.R.string.ok))
             onView(withText(android.R.string.ok)).perform(click())
             waitUntilCondition("deleted file is gone") {
@@ -601,6 +602,34 @@ class UiSmokeTest {
                 isDisplayed()
             )
         ).perform(performViewClick())
+    }
+
+    /**
+     * Chooses an entry of the item menu by calling the click listener of its row instead of
+     * injecting a touch, for the same reason as [performViewClick]. An injected touch on an entry
+     * is held between down and up while the main thread is busy, and a menu row that is laid out
+     * again meanwhile can cancel it, so the entry was not chosen and its dialog never opened.
+     */
+    private fun chooseItemMenuEntry(title: Int) {
+        onView(allOf(withText(title), isDisplayed())).perform(object : ViewAction {
+            override fun getConstraints(): Matcher<View> = allOf(isDisplayed(), isEnabled())
+
+            override fun getDescription(): String = "choose the item menu entry"
+
+            override fun perform(uiController: UiController, view: View) {
+                var row: View = view
+                while (!row.isClickable) {
+                    row = row.parent as? View
+                        ?: throw PerformException.Builder()
+                            .withActionDescription(description)
+                            .withViewDescription(view.toString())
+                            .withCause(IllegalStateException("the menu entry has no clickable row"))
+                            .build()
+                }
+                row.performClick()
+                uiController.loopMainThreadUntilIdle()
+            }
+        })
     }
 
     private fun tabCount(expected: Int) =
