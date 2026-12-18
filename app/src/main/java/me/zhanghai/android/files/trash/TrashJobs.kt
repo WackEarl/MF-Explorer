@@ -82,6 +82,10 @@ class MoveToTrashJob(private val paths: List<Path>) : FileJob() {
         }
     }
 
+    override fun onFinished() {
+        TrashMoveResults.onFinished(paths)
+    }
+
     /** Returns whether to delete permanently, and whether that applies to all remaining files. */
     @Throws(InterruptedIOException::class)
     private fun askDeletePermanently(path: Path, cause: IOException): Pair<Boolean, Boolean> {

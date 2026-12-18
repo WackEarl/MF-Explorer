@@ -22,13 +22,16 @@ import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.widget.ViewPager2
 import dev.chrisbanes.insetter.applySystemWindowInsetsToPadding
 import java8.nio.file.Path
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.ImageViewerFragmentBinding
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.filejob.FileJobService
+import me.zhanghai.android.files.trash.TrashMoveResults
 import me.zhanghai.android.files.ui.DepthPageTransformer
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableListParceler
@@ -66,6 +69,10 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         super.onCreate(savedInstanceState)
 
         paths = (savedInstanceState?.getState<State>()?.paths ?: argsPaths).toMutableList()
+        savedInstanceState?.getState<State>()?.trashingPaths?.let {
+            trashingPaths.addAll(it)
+            deletingPaths.addAll(it)
+        }
 
         setHasOptionsMenu(true)
     }
@@ -164,7 +171,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
 
-        outState.putState(State(paths))
+        outState.putState(State(paths, trashingPaths.toList()))
     }
 
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
@@ -196,16 +203,18 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         if (path !in paths || !deletingPaths.add(path)) {
             return
         }
+        if (!permanently) {
+            // Moving to the trash runs as a file job, which asks before deleting permanently
+            // when the trash cannot be used. The image stays until the job has ended and the
+            // file is really gone, so Skip on that question keeps it in the viewer.
+            trashingPaths.add(path)
+            TrashMoveResults.takeFinished(path)
+            FileJobService.moveToTrash(listOf(path), requireContext())
+            return
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             val errorMessage = try {
-                if (permanently) {
-                    deleteImage(path)
-                } else {
-                    // Moving to the trash runs as a file job, which asks before deleting
-                    // permanently when the trash cannot be used.
-                    FileJobService.moveToTrash(listOf(path), requireContext())
-                    null
-                }
+                deleteImage(path)
             } finally {
                 deletingPaths.remove(path)
             }
@@ -215,6 +224,43 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             }
             onDeleted(path)
         }
+    }
+
+    private val trashingPaths = mutableSetOf<Path>()
+
+    private val trashMoveListener: () -> Unit = { checkTrashedPaths() }
+
+    private fun checkTrashedPaths() {
+        val finished = trashingPaths.filter { TrashMoveResults.takeFinished(it) }
+        if (finished.isEmpty()) {
+            return
+        }
+        trashingPaths.removeAll(finished.toSet())
+        // Checking a remote file is a network call, so it runs off the main thread.
+        viewLifecycleOwner.lifecycleScope.launch {
+            val gone = withContext(Dispatchers.IO) {
+                finished.filter { shouldRemoveAfterTrashMove(true, it.existsForViewer()) }
+            }
+            deletingPaths.removeAll(finished.toSet())
+            for (path in gone) {
+                if (path in paths && view != null) {
+                    onDeleted(path)
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+
+        TrashMoveResults.addListener(trashMoveListener)
+        checkTrashedPaths()
+    }
+
+    override fun onStop() {
+        super.onStop()
+
+        TrashMoveResults.removeListener(trashMoveListener)
     }
 
     private fun onDeleted(path: Path) {
@@ -267,5 +313,8 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
     class Args(val intent: Intent, val position: Int) : ParcelableArgs
 
     @Parcelize
-    private class State(val paths: @WriteWith<ParcelableListParceler> List<Path>) : ParcelableState
+    private class State(
+        val paths: @WriteWith<ParcelableListParceler> List<Path>,
+        val trashingPaths: @WriteWith<ParcelableListParceler> List<Path> = emptyList()
+    ) : ParcelableState
 }

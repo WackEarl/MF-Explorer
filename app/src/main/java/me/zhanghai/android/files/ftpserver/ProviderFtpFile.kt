@@ -16,6 +16,7 @@ import me.zhanghai.android.files.provider.common.getFileAttributeView
 import me.zhanghai.android.files.provider.common.getLastModifiedTime
 import me.zhanghai.android.files.provider.common.getOwner
 import me.zhanghai.android.files.provider.common.isDirectory
+import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.provider.common.isReadable
 import me.zhanghai.android.files.provider.common.isRegularFile
 import me.zhanghai.android.files.provider.common.isWritable
@@ -52,11 +53,15 @@ class ProviderFtpFile(
 
     override fun isHidden(): Boolean = false
 
-    override fun isDirectory(): Boolean = path.isDirectory()
+    override fun isDirectory(): Boolean = !isTrash && path.isDirectory()
+
+    /** The trash folder and everything in it is not visible to FTP clients. */
+    private val isTrash: Boolean
+        get() = TrashLocations.isInTrash(path)
 
     override fun isFile(): Boolean = path.isRegularFile()
 
-    override fun doesExist(): Boolean = path.exists()
+    override fun doesExist(): Boolean = !isTrash && path.exists()
 
     override fun isReadable(): Boolean = path.isReadable
 
@@ -181,9 +186,10 @@ class ProviderFtpFile(
             e.logFailure(FAILURE_LOG_TAG, "Failure in listFiles")
             return null
         }
-        return directoryStream.map {
-            ProviderFtpFile(path.resolve(it), relativePath.resolve(it), user)
-        }.sorted()
+        return directoryStream
+            .filterNot { TrashLocations.isTrashDirectoryName(it.fileName?.toString()) }
+            .map { ProviderFtpFile(path.resolve(it), relativePath.resolve(it), user) }
+            .sorted()
     }
 
     @Throws(IOException::class)
