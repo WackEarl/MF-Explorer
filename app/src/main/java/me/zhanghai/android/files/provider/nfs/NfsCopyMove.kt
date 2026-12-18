@@ -11,8 +11,8 @@ import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.FileSystemException
 import java8.nio.file.FileSystemLoopException
 import java8.nio.file.NoSuchFileException
-import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.common.CopyOptions
+import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
 import me.zhanghai.android.files.provider.common.PosixFileMode
 import me.zhanghai.android.files.provider.common.PosixFileType
@@ -45,9 +45,7 @@ internal object NfsCopyMove {
         copyOptions: CopyOptions,
         visiting: Set<String>
     ) {
-        if (copyOptions.atomicMove) {
-            throw UnsupportedOperationException(StandardCopyOption.ATOMIC_MOVE.toString())
-        }
+        requireNotAtomicMove(copyOptions)
         val sourceAttributes = try {
             Client.stat(source, copyOptions.noFollowLinks)
         } catch (e: ClientException) {
