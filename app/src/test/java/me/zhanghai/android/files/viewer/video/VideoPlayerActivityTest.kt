@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.viewer.video
 
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.view.View
@@ -12,6 +13,7 @@ import android.widget.ImageButton
 import android.widget.TextView
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.provider.FileSystemProviders
+import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -176,11 +178,14 @@ class VideoPlayerActivityTest {
 
     @Test
     fun aFileUriFromOutsideTheAppFinishesThePlayer() {
+        // Another app starts the player through its exported alias.
+        val intent = viewIntent("file:///nonexistent/clip.mp4").setComponent(
+            ComponentName(context.packageName, EXTERNAL_VIDEO_PLAYER_CLASS_NAME)
+        )
         val controller = Robolectric.buildActivity(
-            VideoPlayerActivity::class.java, viewIntent("file:///nonexistent/clip.mp4")
+            VideoPlayerActivity::class.java, intent
         ).create().start().resume()
 
-        // Robolectric does not start the activity as this app, like a call from another app.
         assertTrue(controller.get().isFinishing)
         controller.pause().stop().destroy()
     }

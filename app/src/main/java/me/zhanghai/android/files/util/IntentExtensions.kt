@@ -202,7 +202,7 @@ fun Intent.setOwnVideoPlayerComponent(mimeType: MimeType, withChooser: Boolean):
         if (!withChooser && mimeType.isVideo) {
             component = ComponentName(
                 BuildConfig.APPLICATION_ID,
-                VideoPlayerActivity::class.java.name
+                INTERNAL_VIDEO_PLAYER_CLASS_NAME
             )
         }
     }
@@ -216,3 +216,24 @@ fun Uri.createInstallPackageIntent(): Intent =
 fun Uri.createCaptureImage(): Intent =
     Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         .putExtra(MediaStore.EXTRA_OUTPUT, this)
+
+/** The video player itself, which only this app can start. */
+const val INTERNAL_VIDEO_PLAYER_CLASS_NAME =
+    "me.zhanghai.android.files.viewer.video.VideoPlayerActivity"
+
+/** The exported alias of the video player, which other apps start. */
+const val EXTERNAL_VIDEO_PLAYER_CLASS_NAME =
+    "me.zhanghai.android.files.viewer.video.VideoPlayerActivityExternal"
+
+/**
+ * The chooser of "Open with" for a video. The chooser lists the exported alias of the video
+ * player, but a start through the alias counts as a call from another app, which may not play a
+ * URI of this app's file provider. So the alias is left out, and this app's entry in the chooser
+ * is an explicit intent to the player itself ([ownPlayer]), which only this app can start. The
+ * other [initialIntents] follow it.
+ */
+fun Intent.chooserWithOwnVideoPlayer(ownPlayer: Intent, vararg initialIntents: Intent): Intent =
+    withChooser(ownPlayer, *initialIntents).putExtra(
+        Intent.EXTRA_EXCLUDE_COMPONENTS,
+        arrayOf(ComponentName(BuildConfig.APPLICATION_ID, EXTERNAL_VIDEO_PLAYER_CLASS_NAME))
+    )

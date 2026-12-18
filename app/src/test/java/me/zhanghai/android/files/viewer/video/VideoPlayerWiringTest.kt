@@ -12,6 +12,7 @@ import android.net.Uri
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.isFileProviderUri
 import me.zhanghai.android.files.util.createViewIntent
+import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.util.setOwnVideoPlayerComponent
 import java8.nio.file.Path
 import org.junit.Assert.assertEquals
@@ -98,14 +99,18 @@ class VideoPlayerWiringTest {
         val names = context.packageManager.queryIntentActivities(intent, 0)
             .map { it.activityInfo.name }
 
-        assertTrue(names.toString(), VideoPlayerActivity::class.java.name in names)
+        assertTrue(names.toString(), EXTERNAL_VIDEO_PLAYER_CLASS_NAME in names)
     }
 
     @Test
     fun playerIsExportedAndHandlesRotationItself() {
         val activity = context.packageManager.getActivityInfo(ownPlayer, 0)
+        val alias = context.packageManager.getActivityInfo(
+            ComponentName(context.packageName, EXTERNAL_VIDEO_PLAYER_CLASS_NAME), 0
+        )
 
-        assertTrue(activity.exported)
+        assertFalse(activity.exported)
+        assertTrue(alias.exported)
         val handled = ActivityInfo.CONFIG_ORIENTATION or ActivityInfo.CONFIG_SCREEN_SIZE or
             ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE or ActivityInfo.CONFIG_SCREEN_LAYOUT
         assertEquals(handled, activity.configChanges and handled)
@@ -195,9 +200,8 @@ class VideoPlayerWiringTest {
 
     @Test
     fun anotherAppCannotOpenAFileUri() {
-        assertFalse(isVideoUriAllowed(Uri.parse("file:///storage/emulated/0/a.mp4"), false))
-        assertTrue(isVideoUriAllowed(Uri.parse("file:///storage/emulated/0/a.mp4"), true))
-        assertTrue(isVideoUriAllowed(Uri.parse("content://com.example.provider/video/1"), false))
+        assertFalse(isVideoUriAllowedFromOtherApp(Uri.parse("file:///storage/emulated/0/a.mp4")))
+        assertTrue(isVideoUriAllowedFromOtherApp(Uri.parse("content://com.example.provider/video/1")))
     }
 
     @Test

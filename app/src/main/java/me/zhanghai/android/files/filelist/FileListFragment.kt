@@ -7,6 +7,7 @@ package me.zhanghai.android.files.filelist
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -129,6 +130,10 @@ import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOnEditorConfirmActionListener
 import me.zhanghai.android.files.util.setOwnImageViewerComponent
 import me.zhanghai.android.files.util.setOwnVideoPlayerComponent
+import me.zhanghai.android.files.BuildConfig
+import me.zhanghai.android.files.file.isVideo
+import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnVideoPlayer
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.supportsExternalStorageManager
@@ -1684,12 +1689,24 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 .setOwnVideoPlayerComponent(mimeType, withChooser)
                 .let {
                     if (withChooser) {
-                        it.withChooser(
-                            EditFileActivity::class.createIntent()
-                                .putArgs(EditFileActivity.Args(path, mimeType)),
-                            OpenFileAsDialogActivity::class.createIntent()
-                                .putArgs(OpenFileAsDialogFragment.Args(path))
-                        )
+                        val edit = EditFileActivity::class.createIntent()
+                        val openAs = OpenFileAsDialogActivity::class.createIntent()
+                            .putArgs(OpenFileAsDialogFragment.Args(path))
+                        if (mimeType.isVideo) {
+                            it.chooserWithOwnVideoPlayer(
+                                Intent(it).setComponent(
+                                    ComponentName(
+                                        BuildConfig.APPLICATION_ID, INTERNAL_VIDEO_PLAYER_CLASS_NAME
+                                    )
+                                ),
+                                edit.putArgs(EditFileActivity.Args(path, mimeType)),
+                                openAs
+                            )
+                        } else {
+                            it.withChooser(
+                                edit.putArgs(EditFileActivity.Args(path, mimeType)), openAs
+                            )
+                        }
                     } else {
                         it
                     }
@@ -1817,7 +1834,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     FileListActivity.createViewIntent(path)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 } else {
-                    OpenFileActivity.createIntent(path, mimeType)
+                    ShortcutToken.attach(OpenFileActivity.createIntent(path, mimeType), path)
                 }
             )
             .setIcon(

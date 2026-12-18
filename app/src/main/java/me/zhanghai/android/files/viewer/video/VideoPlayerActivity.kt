@@ -10,7 +10,6 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.AudioManager
 import android.net.Uri
@@ -48,8 +47,7 @@ import me.zhanghai.android.files.databinding.VideoPlayerActivityBinding
 import me.zhanghai.android.files.file.fileProviderPath
 import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.file.isFileProviderUri
-import me.zhanghai.android.files.util.isLaunchedByThisApp
-import me.zhanghai.android.files.util.launchedFromUidCompat
+import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.provider.nfs.client.ClientException
 import me.zhanghai.android.files.util.findCauseByClass
 import me.zhanghai.android.files.util.getColorByAttr
@@ -135,12 +133,11 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         // This will set up window flags.
         systemUiHelper.show()
 
-        val directPathAllowed = isVideoDirectPathAllowed()
-        val source = VideoSource.fromIntent(intent, allowDirectPath = directPathAllowed)
-            ?.takeIf {
-                isVideoUriAllowed(it.uri, isLaunchedByThisApp()) &&
-                    (directPathAllowed || !it.uri.isFileProviderUri)
-            }
+        // Only a start through the player's own component, which only this app can start, may
+        // read a URI of this app's file provider straight from its path.
+        val internal = isStartedInternally()
+        val source = VideoSource.fromIntent(intent, allowDirectPath = internal)
+            ?.takeIf { internal || isVideoUriAllowedFromOtherApp(it.uri) }
         if (source == null) {
             showToast(R.string.video_player_cannot_open)
             finish()
@@ -233,24 +230,11 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
     }
 
     /**
-     * Whether the player may read a URI of this app's own file provider straight from its path.
-     * Another app may start this exported activity with such a URI, and reading the path directly
-     * skips every access check, so it would play a file that the other app cannot read itself,
-     * using this app's access to all files. Only a call from this app does that, or a call from
-     * another app that was granted read access to the URI. Another app without that grant cannot
-     * play such a URI at all: this app reads its own provider without a grant check, so reading
-     * through the content resolver would not check it either.
+     * Whether this player was started through its own component, which only this app can start
+     * because it is not exported. A start through the exported alias comes from another app.
      */
-    private fun isVideoDirectPathAllowed(): Boolean =
-        isLaunchedByThisApp() || (intent.data?.isFileProviderUri == true && callerHasReadGrant())
-
-    private fun callerHasReadGrant(): Boolean {
-        val callerUid = launchedFromUidCompat()
-        val uri = intent.data ?: return false
-        return callerUid >= 0 && checkUriPermission(
-            uri, -1, callerUid, Intent.FLAG_GRANT_READ_URI_PERMISSION
-        ) == PackageManager.PERMISSION_GRANTED
-    }
+    private fun isStartedInternally(): Boolean =
+        intent.component?.className == VideoPlayerActivity::class.java.name
 
     private fun restoreState(state: Bundle) {
         resumePositionMs = state.getLong(STATE_POSITION, 0)
@@ -744,7 +728,10 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         // The external chooser must not offer this player again.
         val chooser = Intent.createChooser(source.viewIntent(), null).putExtra(
             Intent.EXTRA_EXCLUDE_COMPONENTS,
-            arrayOf(ComponentName(this, VideoPlayerActivity::class.java))
+            arrayOf(
+                ComponentName(this, VideoPlayerActivity::class.java),
+                ComponentName(packageName, EXTERNAL_VIDEO_PLAYER_CLASS_NAME)
+            )
         )
         startActivitySafe(chooser)
     }
@@ -838,9 +825,18 @@ class VideoSource private constructor(
     }
 }
 
-/** Whether the player may open [uri] for a call from this app or from another app. */
-internal fun isVideoUriAllowed(uri: Uri, launchedByThisApp: Boolean): Boolean =
-    launchedByThisApp || uri.scheme != ContentResolver.SCHEME_FILE
+/**
+ * Whether the video player may open [uri] for a call from another app, which starts it through
+ * its exported alias. Another app must not get this app to play a file that it cannot read
+ * itself, using this app's access to all files. It gets no `file:` URI, which has no access check
+ * at all, and no URI of this app's own file provider: the caller of such a start cannot be
+ * identified reliably, so its grant cannot be checked, and this app reads its own provider
+ * without a grant check anyway. A URI of another app's provider is opened through that provider,
+ * which checks the grant. A start by this app itself goes through the non-exported component and
+ * may play anything this app can read.
+ */
+internal fun isVideoUriAllowedFromOtherApp(uri: Uri): Boolean =
+    uri.scheme == ContentResolver.SCHEME_CONTENT && !uri.isFileProviderUri
 
 /**
  * The file name in a URI of this app's file provider, read from the URI itself without resolving

@@ -343,18 +343,28 @@
         </activity>
 
         <!-- The player handles rotation itself, so that playback does not restart. -->
+        <!--
+          ~ Only this app can start the player itself. Other apps reach it through the exported
+          ~ alias below, and the player treats a start through the alias as a call from another
+          ~ app. The platform enforces this on every supported version.
+          -->
         <activity
             android:name="me.zhanghai.android.files.viewer.video.VideoPlayerActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/video_player_title"
-            android:theme="@style/Theme.MaterialFiles.Immersive">
+            android:theme="@style/Theme.MaterialFiles.Immersive" />
+
+        <activity-alias
+            android:name="me.zhanghai.android.files.viewer.video.VideoPlayerActivityExternal"
+            android:exported="true"
+            android:targetActivity="me.zhanghai.android.files.viewer.video.VideoPlayerActivity">
             <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="video/*" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <activity
             android:name="me.zhanghai.android.files.viewer.image.ImageViewerActivity"
