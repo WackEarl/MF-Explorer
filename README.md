@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="art/readme/banner-dark.svg">
-    <img src="art/readme/banner-light.svg" alt="MF Explorer" width="800">
+    <img src="art/readme/banner-light.svg" alt="MF Explorer" width="720">
   </picture>
 </p>
 
