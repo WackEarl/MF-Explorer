@@ -185,8 +185,8 @@ class ListThumbnailRequestTest {
         assertAspect(1.5, bitmap.width, bitmap.height)
     }
 
-    // From API 28 the stored WebP goes to ImageDecoder, which Robolectric cannot run.
-    @Config(sdk = [27])
+    // The app needs API 31, so Robolectric cannot run this below it.
+    @Config(sdk = [35])
     @Test
     fun aFolderOpenedAgainReadsNothingFromTheFile() {
         val jpeg = cameraJpeg()

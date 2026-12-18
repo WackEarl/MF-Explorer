@@ -55,6 +55,18 @@ object Settings {
             R.bool.pref_default_value_file_list_persistent_drawer_open
         )
 
+    val TRASH_ENABLED: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_trash_enabled,
+            R.bool.pref_default_value_trash_enabled
+        )
+
+    val TRASH_AUTO_EMPTY_DAYS: SettingLiveData<Int> =
+        IntegerSettingLiveData(
+            R.string.pref_key_trash_auto_empty_days,
+            R.integer.pref_default_value_trash_auto_empty_days
+        )
+
     val FILE_LIST_SHOW_HIDDEN_FILES: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
             R.string.pref_key_file_list_show_hidden_files,
