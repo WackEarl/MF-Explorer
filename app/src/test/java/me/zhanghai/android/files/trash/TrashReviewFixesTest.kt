@@ -38,6 +38,7 @@ class TrashReviewFixesTest {
     val folder = TemporaryFolder()
 
     private lateinit var base: File
+    private lateinit var fileSystem: JvmTestFileSystem
     private lateinit var root: Path
     private lateinit var store: TrashStore
 
@@ -54,7 +55,8 @@ class TrashReviewFixesTest {
             me.zhanghai.android.files.provider.root.RootStrategy.NEVER
         )
         base = folder.newFolder("storage")
-        root = JvmTestFileSystem(base).path("/")
+        fileSystem = JvmTestFileSystem(base)
+        root = fileSystem.path("/")
         store = TrashStore(root)
     }
 
@@ -91,6 +93,7 @@ class TrashReviewFixesTest {
         assertEquals(path, target)
     }
 
+    // Guard: an item named like the item subfolder must stay listed in the new layout.
     @Test
     fun anItemNamedLikeTheItemSubfolderIsListed() {
         moved(file(TrashStore.ITEM_DIRECTORY_NAME, "user data"))
@@ -117,8 +120,12 @@ class TrashReviewFixesTest {
         val entry = moved(file("photos/a.jpg"))
 
         assertTrue(File(base, ".mfexplorer-trash/${entry.container.fileName}/.trashinfo.json").isFile)
+        // T-7: written before the move, so an item in the trash always knows where it came from,
+        // even if the process ends right after the move.
+        assertEquals(listOf(true), fileSystem.metadataWrittenBeforeMove)
     }
 
+    // Guard: when the trash folder itself cannot be created, the item stays in place.
     @Test
     fun whenTheMetadataCannotBeWrittenTheItemIsNotMoved() {
         val path = file("a.txt", "keep")
@@ -129,6 +136,21 @@ class TrashReviewFixesTest {
 
         assertTrue(result is TrashStore.MoveResult.NotMoved)
         assertEquals("keep", read(path))
+    }
+
+    @Test
+    fun whenOnlyTheMetadataFileCannotBeWrittenTheItemIsNotMoved() {
+        val path = file("a.txt", "keep")
+        fileSystem.failMetadataWrites = true
+
+        val result = store.moveToTrash(path)
+
+        // T-7: the metadata is written before the move, so its failure leaves the item in place
+        // instead of putting it into the trash without its original location.
+        assertTrue(result is TrashStore.MoveResult.NotMoved)
+        assertEquals("keep", read(path))
+        assertTrue(store.list().isEmpty())
+        assertEquals("no container left behind", 0, File(base, ".mfexplorer-trash").listFiles()!!.size)
     }
 
     @Test
@@ -170,6 +192,8 @@ class TrashReviewFixesTest {
         assertTrue(entry.item.exists())
     }
 
+    // Guard: the symbolic link check of T-8 must not stop missing parent folders from being
+    // created again.
     @Test
     fun restoreStillRecreatesMissingParentFolders() {
         val path = file("photos/2026/a.jpg", "image")

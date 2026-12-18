@@ -93,6 +93,9 @@ class TrashCosmeticFindingsTest {
             false
         }
 
+    /** The file on disk of a path of the test file system. */
+    private fun real(path: Path) = File(base, path.toString().trimStart('/'))
+
     private fun ftp(relative: String): ProviderFtpFile {
         val fs = JvmTestFileSystem(base, "jvmftp")
         return ProviderFtpFile(fs.path(relative), fs.path(relative), user)
@@ -134,6 +137,87 @@ class TrashCosmeticFindingsTest {
 
         assertTrue(listed.item.toString().endsWith("/old4/item"))
         assertTrue(File(base, ".mfexplorer-trash/old4/item/inside.txt").isFile)
+    }
+
+    // N2-1
+
+    /** An old folder named item that holds a child named item and another file. */
+    private fun oldFolderNamedItemWithChildNamedItem(id: String, metadata: Boolean) {
+        val item = File(base, ".mfexplorer-trash/$id/item")
+        File(item, "item").mkdirs()
+        File(item, "item/deep.txt").writeText("deep")
+        File(item, "other.txt").writeText("other")
+        if (metadata) {
+            File(base, ".mfexplorer-trash/$id/.trashinfo.json")
+                .writeText("""{"name":"item","originalPath":"docs/item","deletedAt":5}""")
+        }
+    }
+
+    @Test
+    fun anOldFolderNamedItemThatHoldsAChildNamedItemIsTheItemItself() {
+        oldFolderNamedItemWithChildNamedItem("old5", metadata = true)
+        oldFolderNamedItemWithChildNamedItem("old6", metadata = false)
+
+        val listed = store.list().associateBy { it.container.fileName.toString() }
+
+        assertEquals(setOf("old5", "old6"), listed.keys)
+        for (id in listOf("old5", "old6")) {
+            assertTrue(id, listed.getValue(id).item.toString().endsWith("/$id/item"))
+        }
+        assertEquals("docs/item", listed.getValue("old5").originalRelativePath)
+    }
+
+    @Test
+    fun restoringAnOldFolderNamedItemThatHoldsAChildNamedItemBringsBackTheWholeFolder() {
+        oldFolderNamedItemWithChildNamedItem("old5", metadata = true)
+        val entry = store.list().single()
+
+        val target = (store.prepareRestore(entry) as TrashStore.RestoreTarget.Ready).target
+        assertTrue(target.toString().endsWith("/docs/item"))
+        NioFiles.move(real(entry.item).toPath(), real(target).toPath())
+        store.removeRestoredContainer(entry)
+
+        assertTrue(File(base, "docs/item/item/deep.txt").isFile)
+        assertTrue(File(base, "docs/item/other.txt").isFile)
+        assertFalse(File(base, ".mfexplorer-trash/old5").exists())
+    }
+
+    @Test
+    fun aNewEntryWhoseFolderIsNamedItemAndHoldsAChildNamedItemIsReadFromItsSubfolder() {
+        File(base, "item/item").mkdirs()
+        File(base, "item/item/deep.txt").writeText("deep")
+        File(base, "item/other.txt").writeText("other")
+        val result = store.moveToTrash(root.resolve("item"))
+        assertTrue(result is TrashStore.MoveResult.Moved)
+        val container = (result as TrashStore.MoveResult.Moved).entry.container
+        val metadata = File(base, ".mfexplorer-trash/" + container.fileName + "/.trashinfo.json")
+        assertTrue(metadata.readText(), metadata.readText().contains("\"layout\":2"))
+
+        val listed = store.list().single()
+
+        assertEquals("item", listed.name)
+        assertTrue(listed.item.toString(), listed.item.toString().endsWith("/item/item"))
+        assertTrue(File(real(listed.item), "other.txt").isFile)
+    }
+
+    @Test
+    fun anUnmarkedEntryOfTheBuildWithTheItemSubfolderIsStillReadFromItsSubfolder() {
+        // Builds that introduced the item subfolder wrote version 1 without a layout marker.
+        val container = File(base, ".mfexplorer-trash/mid1")
+        File(container, "item/item").mkdirs()
+        File(container, "item/item/deep.txt").writeText("deep")
+        File(container, ".trashinfo.json")
+            .writeText("""{"version":1,"name":"item","originalPath":"item","deletedAt":5}""")
+        val file = File(base, ".mfexplorer-trash/mid2/item/a.txt")
+        file.parentFile!!.mkdirs()
+        file.writeText("a")
+        File(base, ".mfexplorer-trash/mid2/.trashinfo.json")
+            .writeText("""{"version":1,"name":"a.txt","originalPath":"a.txt","deletedAt":5}""")
+
+        val listed = store.list().associateBy { it.container.fileName.toString() }
+
+        assertTrue(listed.getValue("mid1").item.toString().endsWith("/mid1/item/item"))
+        assertTrue(listed.getValue("mid2").item.toString().endsWith("/mid2/item/a.txt"))
     }
 
     @Test
@@ -226,6 +310,53 @@ class TrashCosmeticFindingsTest {
 
         assertTrue(ftp("/docs-link").isDirectory)
         assertTrue(ftp("/docs-link/a.txt").isReadable)
+    }
+
+    // N2-2
+
+    @Test
+    fun ftpClientsCannotUseASymbolicLinkLoop() {
+        createTrashFixture()
+        assumeTrue(link("loop-a", "loop-b"))
+        assumeTrue(link("loop-b", "loop-a"))
+
+        val loop = ftp("/loop-a")
+
+        assertFalse(loop.isReadable)
+        assertFalse(loop.isRemovable)
+        assertFalse(loop.isWritable)
+        assertFalse(loop.delete())
+    }
+
+    @Test
+    fun ftpClientsCannotUseAPathWhoseSymbolicLinkCannotBeChecked() {
+        createTrashFixture()
+        File(base, "locked").mkdirs()
+        assumeTrue(link("locked/to-trash", "../.mfexplorer-trash/id1"))
+        val locked = File(base, "locked")
+        assumeTrue(locked.setExecutable(false, false) && locked.setReadable(false, false))
+        try {
+            assumeTrue("permissions are enforced", !locked.canExecute())
+
+            val hidden = ftp("/locked/to-trash/item/trashed.jpg")
+
+            assertFalse(hidden.isReadable)
+            assertFalse(hidden.isRemovable)
+            assertFalse(hidden.isWritable)
+        } finally {
+            locked.setReadable(true, false)
+            locked.setExecutable(true, false)
+        }
+    }
+
+    @Test
+    fun ftpClientsCanStillCreateFilesThatDoNotExistYet() {
+        // Guard: a path that does not exist yet is not refused by the check.
+        val newFile = ftp("/new.txt")
+
+        assertTrue(newFile.isWritable)
+        newFile.createOutputStream(0).use { it.write("n".toByteArray()) }
+        assertEquals("n", File(base, "new.txt").readText())
     }
 
     @Test

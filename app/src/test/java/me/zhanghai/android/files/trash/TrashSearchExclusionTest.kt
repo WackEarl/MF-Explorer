@@ -52,6 +52,8 @@ class TrashSearchExclusionTest {
         )
     }
 
+    // Guard: a search started inside the trash finds nothing. This already held before T-9,
+    // which only narrowed which folders count as trash.
     @Test
     fun searchStartedInsideTheTrashFindsNothing() {
         assertTrue(search("/.mfexplorer-trash", "report").isEmpty())

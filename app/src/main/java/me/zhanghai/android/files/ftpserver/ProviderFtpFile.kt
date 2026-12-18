@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ftpserver
 
 import java8.nio.file.LinkOption
+import java8.nio.file.NoSuchFileException
 import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
 import java8.nio.file.StandardOpenOption
@@ -66,7 +67,8 @@ class ProviderFtpFile(
     /**
      * Whether [path] leads into the trash through a symbolic link, for example a link outside
      * the trash that points into it. Such a path does not contain the trash name itself.
-     * If a link cannot be read, the path is treated as not in the trash, as before.
+     * If the links of the path cannot be resolved, for example because a link cannot be read
+     * or links form a loop, the path is treated as in the trash and refused.
      */
     private fun resolvesIntoTrash(): Boolean {
         if (!path.isAbsolute) {
@@ -75,9 +77,9 @@ class ProviderFtpFile(
         val resolved = try {
             resolveSymbolicLinks(path)
         } catch (e: IOException) {
-            return false
+            return true
         } catch (e: UnsupportedOperationException) {
-            return false
+            return true
         }
         return resolved != path && TrashLocations.isInTrash(resolved)
     }
@@ -326,7 +328,8 @@ private fun resolveSymbolicLinks(path: Path): Path {
         val isLink = try {
             next.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
                 .isSymbolicLink
-        } catch (e: IOException) {
+        } catch (e: NoSuchFileException) {
+            // Components that do not exist are kept as they are.
             false
         }
         if (!isLink) {

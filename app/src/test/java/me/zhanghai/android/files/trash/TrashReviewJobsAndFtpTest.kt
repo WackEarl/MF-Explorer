@@ -111,6 +111,7 @@ class TrashReviewJobsAndFtpTest {
         assertFalse(File(base, "moved.jpg").exists())
     }
 
+    // Guard: protecting the trash (T-3) must not restrict normal files.
     @Test
     fun ftpClientsCanStillChangeNormalFiles() {
         val photo = ftp("/photo.jpg")

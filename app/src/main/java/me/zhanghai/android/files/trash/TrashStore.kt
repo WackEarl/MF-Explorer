@@ -176,7 +176,7 @@ class TrashStore(
         val metadata = readMetadata(metadataFile)
         // A container without the item was left behind when the process ended between writing
         // the metadata and moving the item, or the item was restored.
-        val item = findItem(container, metadata?.first) ?: return null
+        val item = findItem(container, metadata) ?: return null
         val name = item.fileName.toString()
         val modified = try {
             container.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
@@ -185,8 +185,8 @@ class TrashStore(
             0L
         }
         return TrashEntry(
-            container, item, metadata?.first ?: name, metadata?.second,
-            metadata?.third ?: modified
+            container, item, metadata?.name ?: name, metadata?.originalRelativePath,
+            metadata?.deletedAtMillis ?: modified
         )
     }
 
@@ -195,53 +195,83 @@ class TrashStore(
      * of this feature kept the item directly in the container; they are read as well, so their
      * items stay visible and can be restored or deleted.
      */
-    private fun findItem(container: Path, metadataName: String?): Path? {
+    private fun findItem(container: Path, metadata: Metadata?): Path? {
         val children = try {
             container.newDirectoryStream().use { it.toList() }
         } catch (e: IOException) {
             return null
         }
-        val itemEntry = children.firstOrNull { it.fileName.toString() == ITEM_DIRECTORY_NAME }
+        val itemDirectory = children.firstOrNull { it.fileName.toString() == ITEM_DIRECTORY_NAME }
         val others = children.filter {
             val name = it.fileName.toString()
             name != METADATA_FILE_NAME && name != ITEM_DIRECTORY_NAME
         }
-        if (itemEntry != null && others.isEmpty()) {
-            val isDirectory = try {
-                itemEntry.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-                    .isDirectory
-            } catch (e: IOException) {
-                false
-            }
-            if (isDirectory) {
-                val inside = try {
-                    itemEntry.newDirectoryStream().use { it.toList() }
-                } catch (e: IOException) {
-                    emptyList()
-                }
-                // An old container of an item that is a folder named `item` holds that folder
-                // directly. Its metadata tells it apart from a new container whose item has
-                // another name. Without metadata the two cannot be told apart.
-                val oldFolderNamedItem = metadataName == ITEM_DIRECTORY_NAME &&
-                    inside.none { it.fileName.toString() == ITEM_DIRECTORY_NAME }
-                if (!oldFolderNamedItem) {
-                    return inside.firstOrNull()
-                }
+        if (metadata?.layout == LAYOUT_ITEM_DIRECTORY) {
+            // Written with the item in its own subfolder.
+            return if (itemDirectory != null && others.isEmpty()) {
+                childrenOf(itemDirectory).firstOrNull()
+            } else {
+                null
             }
         }
+        // Without the layout marker the container was written by an older build of this
+        // feature, or its metadata is lost.
+        if (itemDirectory != null && others.isEmpty() && isDirectory(itemDirectory)) {
+            val inside = childrenOf(itemDirectory)
+            if (inside.isEmpty()) {
+                // Left behind before the item was moved in, or after it was restored.
+                return null
+            }
+            val item = inside.singleOrNull()
+            // The subfolder of a new container holds exactly the item, under its original name.
+            // Builds that introduced the subfolder wrote no marker, so an unmarked container
+            // can still be new. Without metadata a single child is taken as that item.
+            if (item != null && (metadata == null || item.fileName.toString() == metadata.name)) {
+                return item
+            }
+            // Otherwise the directory "item" is an old item itself: an old folder named "item",
+            // also one that holds a child named "item". A new subfolder never holds more than
+            // the one item, and holds it under the name stored in the metadata.
+            return itemDirectory
+        }
         // Old layout: the item lies directly in the container.
-        return (others + listOfNotNull(itemEntry)).firstOrNull()
+        return (others + listOfNotNull(itemDirectory)).firstOrNull()
     }
 
-    private fun readMetadata(file: Path): Triple<String, String, Long>? =
+    private fun childrenOf(directory: Path): List<Path> =
+        try {
+            directory.newDirectoryStream().use { it.toList() }
+        } catch (e: IOException) {
+            emptyList()
+        }
+
+    private fun isDirectory(path: Path): Boolean =
+        try {
+            path.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                .isDirectory
+        } catch (e: IOException) {
+            false
+        }
+
+    private class Metadata(
+        val name: String,
+        val originalRelativePath: String,
+        val deletedAtMillis: Long,
+        /** [LAYOUT_ITEM_DIRECTORY] when the item is in its own subfolder, 0 when not marked. */
+        val layout: Int
+    )
+
+    private fun readMetadata(file: Path): Metadata? =
         try {
             val json = JSONObject(String(file.readAllBytes(), Charsets.UTF_8))
             val original = json.getString(KEY_ORIGINAL_PATH)
             if (!isSafeRelativePath(original)) {
                 null
             } else {
-                Triple(json.optString(KEY_NAME, original.substringAfterLast('/')), original,
-                    json.getLong(KEY_DELETED_AT))
+                Metadata(
+                    json.optString(KEY_NAME, original.substringAfterLast('/')), original,
+                    json.getLong(KEY_DELETED_AT), json.optInt(KEY_LAYOUT, 0)
+                )
             }
         } catch (e: IOException) {
             null
@@ -252,6 +282,7 @@ class TrashStore(
     private fun writeMetadata(container: Path, name: String, relative: String, deletedAt: Long) {
         val json = JSONObject()
             .put(KEY_VERSION, 1)
+            .put(KEY_LAYOUT, LAYOUT_ITEM_DIRECTORY)
             .put(KEY_NAME, name)
             .put(KEY_ORIGINAL_PATH, relative)
             .put(KEY_DELETED_AT, deletedAt)
@@ -365,6 +396,10 @@ class TrashStore(
         private const val KEY_NAME = "name"
         private const val KEY_ORIGINAL_PATH = "originalPath"
         private const val KEY_DELETED_AT = "deletedAt"
+        private const val KEY_LAYOUT = "layout"
+
+        /** The layout written by [KEY_LAYOUT]: the item is in the "item" subfolder. */
+        private const val LAYOUT_ITEM_DIRECTORY = 2
         private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 
         /** How long an empty container is kept before listing removes it. */

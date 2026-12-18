@@ -50,6 +50,15 @@ class JvmTestFileSystem(private val base: File, private val schemeName: String =
     FileSystem(), ByteStringListPathCreator {
     private val provider = Provider()
 
+    /** When set, writing a trash metadata file fails, as if the storage were full. */
+    var failMetadataWrites = false
+
+    /**
+     * For every move into the trash: whether the metadata of that entry was already written
+     * when the item was moved.
+     */
+    val metadataWrittenBeforeMove = mutableListOf<Boolean>()
+
     fun path(path: String): Path = JvmTestPath(this, path.toByteString())
 
     private fun real(path: Path): File = File(base, path.toString().trimStart('/'))
@@ -71,6 +80,9 @@ class JvmTestFileSystem(private val base: File, private val schemeName: String =
 
         override fun newOutputStream(path: Path, vararg options: OpenOption): OutputStream {
             val file = real(path)
+            if (failMetadataWrites && file.name == ".trashinfo.json") {
+                throw IOException("No space left for " + path)
+            }
             val optionsSet = options.toSet()
             if (file.exists() && StandardOpenOption.CREATE_NEW in optionsSet) {
                 throw FileAlreadyExistsException(path.toString())
@@ -122,6 +134,13 @@ class JvmTestFileSystem(private val base: File, private val schemeName: String =
         override fun move(source: Path, target: Path, vararg options: CopyOption) {
             val s = real(source)
             val t = real(target)
+            // Old layout: <trash>/<id>/<name>. New layout: <trash>/<id>/item/<name>.
+            val container = t.parentFile?.let {
+                if (it.name == "item") it.parentFile else it
+            }
+            if (container?.parentFile?.name == ".mfexplorer-trash") {
+                metadataWrittenBeforeMove += File(container, ".trashinfo.json").isFile
+            }
             if (!s.exists()) throw NoSuchFileException(source.toString())
             if (t.exists() && StandardCopyOption.REPLACE_EXISTING !in options) {
                 throw FileAlreadyExistsException(source.toString(), target.toString(), null)
@@ -206,7 +225,19 @@ class JvmTestFileSystem(private val base: File, private val schemeName: String =
     ): BasicFileAttributes {
         val noFollow = LinkOption.NOFOLLOW_LINKS in options
         val link = isSymbolicLink(file)
-        if (!file.exists() && !link) throw NoSuchFileException(path.toString())
+        if (!file.exists() && !link) {
+            // Like lstat on a device: a folder that cannot be searched hides its children
+            // with EACCES, not with ENOENT. File.exists() cannot tell the two apart.
+            var ancestor = file.parentFile
+            while (ancestor != null && !ancestor.exists()) {
+                ancestor = ancestor.parentFile
+            }
+            if (ancestor != null && (!ancestor.canExecute() || !ancestor.canRead() &&
+                    ancestor.list() == null)) {
+                throw AccessDeniedException(path.toString())
+            }
+            throw NoSuchFileException(path.toString())
+        }
         return object : BasicFileAttributes {
             override fun lastModifiedTime(): FileTime = FileTime.fromMillis(file.lastModified())
             override fun lastAccessTime(): FileTime = lastModifiedTime()
