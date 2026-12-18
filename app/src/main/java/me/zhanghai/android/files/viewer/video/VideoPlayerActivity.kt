@@ -26,7 +26,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.appcompat.widget.PopupMenu
-import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -48,6 +48,7 @@ import me.zhanghai.android.files.file.fileProviderPath
 import me.zhanghai.android.files.file.isFileProviderUri
 import me.zhanghai.android.files.provider.nfs.client.ClientException
 import me.zhanghai.android.files.util.findCauseByClass
+import me.zhanghai.android.files.util.getColorByAttr
 import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.mediumAnimTime
 import me.zhanghai.android.files.util.showToast
@@ -489,13 +490,17 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         tick()
     }
 
+    /** The highlight of an active control, from the brand palette of the theme. */
+    private val activeColor: Int
+        get() = getColorByAttr(R.attr.colorVideoPlayerActive)
+
     private fun updateSpeedButton() {
         binding.speedButton.text = PlaybackSpeeds.label(speed)
         binding.speedButton.setTextColor(
             if (speed == PlaybackSpeeds.NORMAL) {
                 Color.WHITE
             } else {
-                ContextCompat.getColor(this, R.color.video_player_active)
+                activeColor
             }
         )
     }
@@ -503,7 +508,11 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
     private fun updateLoopButton() {
         binding.loopButton.alpha = if (loop) 1f else INACTIVE_ALPHA
         binding.loopButton.setColorFilter(
-            if (loop) ContextCompat.getColor(this, R.color.video_player_active) else Color.WHITE
+            if (loop) activeColor else Color.WHITE
+        )
+        ViewCompat.setStateDescription(
+            binding.loopButton,
+            getString(if (loop) R.string.video_player_state_on else R.string.video_player_state_off)
         )
     }
 
@@ -523,8 +532,18 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
             if (abRepeat.phase == AbRepeat.Phase.OFF) {
                 Color.WHITE
             } else {
-                ContextCompat.getColor(this, R.color.video_player_active)
+                activeColor
             }
+        )
+        ViewCompat.setStateDescription(
+            button,
+            getString(
+                when (abRepeat.phase) {
+                    AbRepeat.Phase.OFF -> R.string.video_player_state_off
+                    AbRepeat.Phase.A_SET -> R.string.video_player_ab_state_a_set
+                    AbRepeat.Phase.ACTIVE -> R.string.video_player_state_on
+                }
+            )
         )
     }
 

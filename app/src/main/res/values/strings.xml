@@ -757,6 +757,9 @@
     <string name="video_player_ab_a_format">A %1$s</string>
     <string name="video_player_ab_ab_format">A-B %1$s–%2$s</string>
     <string name="video_player_ab_range_needs_length">B must be after A</string>
+    <string name="video_player_state_on">On</string>
+    <string name="video_player_state_off">Off</string>
+    <string name="video_player_ab_state_a_set">Start point set</string>
     <string name="video_player_brightness_format">Brightness %1$d%%</string>
     <string name="video_player_volume_format">Volume %1$d%%</string>
     <string name="video_player_cannot_open">Cannot open this video</string>
