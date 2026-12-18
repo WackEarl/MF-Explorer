@@ -869,4 +869,34 @@
 
     <string name="shortcut_downloads_title" translatable="false">@string/navigation_standard_directory_downloads</string>
     <string name="shortcut_ftp_server_title" translatable="false">@string/ftp_server_title</string>
+
+    <string name="batch_rename_title_format">Rename %1$d items</string>
+    <string name="batch_rename_mode_pattern">Pattern</string>
+    <string name="batch_rename_mode_search_replace">Search &amp; replace</string>
+    <string name="batch_rename_pattern">Pattern</string>
+    <string name="batch_rename_pattern_help">{name} name without extension, {ext} extension, {n} number, {n:3} number with 3 digits, {date} date modified</string>
+    <string name="batch_rename_start_number">Start number</string>
+    <string name="batch_rename_padding">Digits</string>
+    <string name="batch_rename_search">Search for</string>
+    <string name="batch_rename_replacement">Replace with</string>
+    <string name="batch_rename_regex">Regular expression</string>
+    <string name="batch_rename_ignore_case">Ignore case</string>
+    <string name="batch_rename_full_name">Search in the whole name, including extension</string>
+    <string name="batch_rename_preview">Preview</string>
+    <string name="batch_rename_preview_new_format">→ %1$s</string>
+    <string name="batch_rename_preview_description_format">%1$s will be renamed to %2$s</string>
+    <string name="batch_rename_preview_problem_description_format">%1$s to %2$s: %3$s</string>
+    <string name="batch_rename_problem_empty">Name is empty</string>
+    <string name="batch_rename_problem_invalid">Name contains \/ or is not allowed</string>
+    <string name="batch_rename_problem_duplicate">Same name as another item in this batch</string>
+    <string name="batch_rename_error_invalid_regex">Invalid regular expression</string>
+    <string name="batch_rename_error_invalid_pattern">Unknown placeholder; use {name}, {ext}, {n}, {n:3} or {date}</string>
+    <plurals name="batch_rename_error_count_format">
+        <item quantity="one">%1$d name cannot be used</item>
+        <item quantity="other">%1$d names cannot be used</item>
+    </plurals>
+    <plurals name="file_job_batch_rename_done_format">
+        <item quantity="one">%1$d item renamed</item>
+        <item quantity="other">%1$d items renamed</item>
+    </plurals>
 </resources>

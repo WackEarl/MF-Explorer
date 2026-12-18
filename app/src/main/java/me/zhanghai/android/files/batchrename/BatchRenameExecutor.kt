@@ -1,0 +1,311 @@
+/*
+ * Copyright (c) 2026 Hai Zhang <dreaming.in.code.zh@gmail.com>
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.batchrename
+
+import java.io.IOException
+
+/** One item to rename inside the folder [parent]. */
+class BatchRenameEntry(val parent: String, val from: String, val newName: String)
+
+/** The file operations the batch rename needs, abstracted so it can be unit tested. */
+interface BatchRenameFileSystem {
+    /** Whether [parent]/[name] exists (without following links). */
+    @Throws(IOException::class)
+    fun exists(parent: String, name: String): Boolean
+
+    /** Renames [parent]/[from] to [parent]/[to]; fails if the target exists. */
+    @Throws(IOException::class)
+    fun move(parent: String, from: String, to: String)
+
+    /** Whether [parent]/[name] is a folder (without following links). */
+    @Throws(IOException::class)
+    fun isDirectory(parent: String, name: String): Boolean
+
+    /** Deletes [parent]/[name]; folders with their content. */
+    @Throws(IOException::class)
+    fun delete(parent: String, name: String)
+}
+
+/** What the user decided for a name that is already taken. */
+sealed class BatchRenameConflictDecision {
+    /** Delete the existing file or folder and use its name. [all]: also for later conflicts. */
+    class Replace(val all: Boolean = false) : BatchRenameConflictDecision()
+    /** Rename to [name] instead. */
+    class Rename(val name: String) : BatchRenameConflictDecision()
+    /** Keep the item's current name. [all]: also for later conflicts. */
+    class Skip(val all: Boolean = false) : BatchRenameConflictDecision()
+    /** Stop the batch; items not renamed yet keep their current names. */
+    object Cancel : BatchRenameConflictDecision()
+}
+
+interface BatchRenameConflictHandler {
+    /**
+     * Asks about [parent]/[target] being taken by something outside this batch.
+     * [current] is the name the item has now (its temporary name).
+     */
+    @Throws(IOException::class)
+    fun onConflict(
+        parent: String,
+        source: String,
+        current: String,
+        target: String
+    ): BatchRenameConflictDecision
+
+    /** Reports a failed rename; returns true to retry. */
+    @Throws(IOException::class)
+    fun onError(parent: String, source: String, target: String, exception: IOException): Boolean
+}
+
+enum class BatchRenameOutcome {
+    RENAMED,
+    UNCHANGED,
+    SKIPPED,
+    FAILED,
+    NOT_RUN
+}
+
+class BatchRenameResult(
+    val outcomes: List<BatchRenameOutcome>,
+    val finalNames: List<String>,
+    val canceled: Boolean
+) {
+    val renamedCount: Int
+        get() = outcomes.count { it == BatchRenameOutcome.RENAMED }
+}
+
+/**
+ * Renames a batch safely:
+ * 1. Every item that changes is first moved to a unique temporary name. Afterwards none of the
+ *    original names of changing items is occupied by the batch, so swaps (a -> b, b -> a) and
+ *    chains (1 -> 2, 2 -> 3) cannot overwrite each other.
+ * 2. The temporary names are moved to the final names in an order where an item goes first once no
+ *    item of the batch still waits for its target or sits there.
+ * A final name taken by something outside the batch asks the conflict handler. An item that is
+ * skipped or fails goes back to its original name, or gets a numbered variant if another item of
+ * the batch took that name in the meantime.
+ */
+class BatchRenameExecutor(
+    private val fileSystem: BatchRenameFileSystem,
+    private val conflicts: BatchRenameConflictHandler,
+    private val temporaryName: (Int) -> String = { "mf-rename-$it-${System.nanoTime()}" },
+    private val checkInterrupted: () -> Unit = {}
+) {
+    private class Item(val index: Int, val entry: BatchRenameEntry) {
+        val parent = entry.parent
+        val from = entry.from
+        var current = entry.from
+        var target = entry.newName
+        var temporary: String? = null
+        var outcome = BatchRenameOutcome.NOT_RUN
+        val changed: Boolean
+            get() = from != entry.newName
+    }
+
+    private var replaceAll = false
+    private var skipAll = false
+    private var canceled = false
+
+    fun execute(entries: List<BatchRenameEntry>): BatchRenameResult {
+        val items = entries.mapIndexed { index, entry -> Item(index, entry) }
+        for (item in items) {
+            if (!item.changed) {
+                item.outcome = BatchRenameOutcome.UNCHANGED
+            }
+        }
+        try {
+            // Phase 1: park every changing item under a temporary name.
+            for (item in items.filter { it.changed }) {
+                checkInterrupted()
+                val temporary = freeTemporaryName(item)
+                if (moveWithRetry(item, item.from, temporary)) {
+                    item.temporary = temporary
+                    item.current = temporary
+                } else {
+                    item.outcome = BatchRenameOutcome.FAILED
+                }
+            }
+            // Phase 2: move to the final names, folder by folder.
+            for ((_, folderItems) in items.filter { it.temporary != null }.groupBy { it.parent }) {
+                placeFolder(folderItems, items)
+            }
+        } catch (e: IOException) {
+            if (!canceled && e !is java.io.InterruptedIOException) {
+                throw e
+            }
+            canceled = true
+        }
+        // Whatever is still parked goes back to its original name.
+        for (item in items.filter { it.temporary != null }) {
+            restore(item, items)
+        }
+        return BatchRenameResult(
+            items.map { it.outcome }, items.map { it.current }, canceled
+        )
+    }
+
+    private fun placeFolder(folderItems: List<Item>, all: List<Item>) {
+        val byIndex = folderItems.associateBy { it.index }
+        val requests = folderItems.map { RenameRequest(it.index, it.from, it.target) }
+        // Names kept by items of the batch in this folder that are not moving.
+        val kept = all.filter { it.parent == folderItems.first().parent && it.temporary == null }
+            .map { it.current }.toSet()
+        for (step in BatchRenameOrder.order(requests, kept)) {
+            checkInterrupted()
+            if (canceled) {
+                return
+            }
+            val (index, to) = when (step) {
+                is RenameStep.Rename -> step.index to step.to
+                is RenameStep.FromTemporary -> step.index to step.to
+                is RenameStep.ToTemporary -> continue
+            }
+            val item = byIndex.getValue(index)
+            if (item.temporary == null) {
+                continue
+            }
+            item.target = to
+            place(item, all)
+        }
+    }
+
+    private fun place(item: Item, all: List<Item>) {
+        var target = item.target
+        while (true) {
+            checkInterrupted()
+            val occupiedByOther = all.any {
+                it !== item && it.parent == item.parent && it.current == target
+            }
+            val exists = try {
+                fileSystem.exists(item.parent, target)
+            } catch (e: IOException) {
+                false
+            }
+            if (exists || occupiedByOther) {
+                val decision = if (replaceAll) {
+                    BatchRenameConflictDecision.Replace(true)
+                } else if (skipAll) {
+                    BatchRenameConflictDecision.Skip(true)
+                } else {
+                    conflicts.onConflict(item.parent, item.from, item.current, target)
+                }
+                when (decision) {
+                    is BatchRenameConflictDecision.Replace -> {
+                        if (decision.all) {
+                            replaceAll = true
+                        }
+                        try {
+                            if (fileSystem.isDirectory(item.parent, target)) {
+                                // Renaming cannot merge folders; never delete a folder's content.
+                                throw IOException("$target is a folder")
+                            }
+                            fileSystem.delete(item.parent, target)
+                        } catch (e: IOException) {
+                            if (conflicts.onError(item.parent, item.from, target, e)) {
+                                continue
+                            }
+                            item.outcome = BatchRenameOutcome.FAILED
+                            return
+                        }
+                    }
+                    is BatchRenameConflictDecision.Rename -> {
+                        if (BatchRenamePlanner.problemOf(decision.name) != null) {
+                            continue
+                        }
+                        target = decision.name
+                        continue
+                    }
+                    is BatchRenameConflictDecision.Skip -> {
+                        if (decision.all) {
+                            skipAll = true
+                        }
+                        item.outcome = BatchRenameOutcome.SKIPPED
+                        return
+                    }
+                    BatchRenameConflictDecision.Cancel -> {
+                        canceled = true
+                        return
+                    }
+                }
+            }
+            if (moveWithRetry(item, item.current, target)) {
+                item.current = target
+                item.temporary = null
+                item.outcome = BatchRenameOutcome.RENAMED
+            } else {
+                item.outcome = BatchRenameOutcome.FAILED
+            }
+            return
+        }
+    }
+
+    /** Moves a parked item back to its original name, or to a numbered variant if that is taken. */
+    private fun restore(item: Item, all: List<Item>) {
+        val temporary = item.temporary ?: return
+        var name = item.from
+        var counter = 1
+        while (true) {
+            val taken = all.any { it !== item && it.parent == item.parent && it.current == name } ||
+                try {
+                    fileSystem.exists(item.parent, name)
+                } catch (e: IOException) {
+                    false
+                }
+            if (!taken) {
+                break
+            }
+            name = numberedName(item, counter++)
+        }
+        try {
+            fileSystem.move(item.parent, temporary, name)
+            item.current = name
+            item.temporary = null
+        } catch (e: IOException) {
+            // Leave it under the temporary name rather than lose it; it stays visible.
+        }
+        if (item.outcome == BatchRenameOutcome.NOT_RUN) {
+            item.outcome = if (canceled) BatchRenameOutcome.NOT_RUN else BatchRenameOutcome.SKIPPED
+        }
+    }
+
+    private fun numberedName(item: Item, counter: Int): String {
+        val (base, extension) = BatchRenamePlanner.splitName(
+            BatchRenameItem(item.from, false, 0)
+        )
+        return if (extension.isEmpty()) "$base ($counter)" else "$base ($counter).$extension"
+    }
+
+    private fun freeTemporaryName(item: Item): String {
+        var counter = 0
+        while (true) {
+            val name = temporaryName(counter++)
+            val exists = try {
+                fileSystem.exists(item.parent, name)
+            } catch (e: IOException) {
+                false
+            }
+            if (!exists) {
+                return name
+            }
+        }
+    }
+
+    /** Returns false if the user gave up on this rename. */
+    private fun moveWithRetry(item: Item, from: String, to: String): Boolean {
+        while (true) {
+            checkInterrupted()
+            try {
+                fileSystem.move(item.parent, from, to)
+                return true
+            } catch (e: java.io.InterruptedIOException) {
+                throw e
+            } catch (e: IOException) {
+                if (!conflicts.onError(item.parent, from, to, e)) {
+                    return false
+                }
+            }
+        }
+    }
+}

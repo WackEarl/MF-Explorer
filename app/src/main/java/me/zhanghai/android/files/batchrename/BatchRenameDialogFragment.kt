@@ -1,0 +1,198 @@
+/*
+ * Copyright (c) 2026 Hai Zhang <dreaming.in.code.zh@gmail.com>
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.batchrename
+
+import android.app.Dialog
+import android.os.Bundle
+import android.view.LayoutInflater
+import androidx.appcompat.app.AppCompatDialogFragment
+import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
+import androidx.fragment.app.Fragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.parcelize.Parcelize
+import me.zhanghai.android.files.R
+import me.zhanghai.android.files.databinding.BatchRenameDialogBinding
+import me.zhanghai.android.files.databinding.BatchRenamePreviewItemBinding
+import me.zhanghai.android.files.filelist.FileItemSet
+import me.zhanghai.android.files.filelist.name
+import me.zhanghai.android.files.util.ParcelableArgs
+import me.zhanghai.android.files.util.args
+import me.zhanghai.android.files.util.putArgs
+import me.zhanghai.android.files.util.show
+
+/** Lets the user rename several selected files at once, with a live preview. */
+class BatchRenameDialogFragment : AppCompatDialogFragment() {
+    private val args by args<Args>()
+
+    private lateinit var binding: BatchRenameDialogBinding
+
+    private var previews: List<BatchRenamePreview> = emptyList()
+
+    private val listener: Listener
+        get() = requireParentFragment() as Listener
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        binding = BatchRenameDialogBinding.inflate(LayoutInflater.from(requireContext()))
+        if (savedInstanceState == null) {
+            binding.modeGroup.check(R.id.patternButton)
+            binding.patternEdit.setText(DEFAULT_PATTERN)
+            binding.startEdit.setText("1")
+            binding.paddingEdit.setText("")
+        }
+        binding.modeGroup.addOnButtonCheckedListener { _, _, _ -> updateModeVisibility() }
+        val watcher: (android.text.Editable?) -> Unit = { updatePreview() }
+        for (edit in listOf(
+            binding.patternEdit, binding.startEdit, binding.paddingEdit, binding.searchEdit,
+            binding.replacementEdit
+        )) {
+            edit.doAfterTextChanged(watcher)
+        }
+        for (check in listOf(binding.regexCheck, binding.ignoreCaseCheck, binding.fullNameCheck)) {
+            check.setOnCheckedChangeListener { _, _ -> updatePreview() }
+        }
+        updateModeVisibility()
+        val dialog = MaterialAlertDialogBuilder(requireContext(), theme)
+            .setTitle(getString(R.string.batch_rename_title_format, args.files.size))
+            .setView(binding.root)
+            .setPositiveButton(R.string.rename, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                rename()
+            }
+            updatePreview()
+        }
+        return dialog
+    }
+
+    private fun updateModeVisibility() {
+        val pattern = binding.modeGroup.checkedButtonId != R.id.searchReplaceButton
+        binding.patternContainer.isVisible = pattern
+        binding.searchReplaceContainer.isVisible = !pattern
+        updatePreview()
+    }
+
+    private fun readRules(): BatchRenameRules =
+        BatchRenameRules(
+            mode = if (binding.modeGroup.checkedButtonId == R.id.searchReplaceButton) {
+                BatchRenameMode.SEARCH_REPLACE
+            } else {
+                BatchRenameMode.PATTERN
+            },
+            pattern = binding.patternEdit.text?.toString().orEmpty(),
+            startNumber = binding.startEdit.text?.toString()?.trim()?.toIntOrNull() ?: 1,
+            padding = (binding.paddingEdit.text?.toString()?.trim()?.toIntOrNull() ?: 0)
+                .coerceIn(0, 20),
+            search = binding.searchEdit.text?.toString().orEmpty(),
+            replacement = binding.replacementEdit.text?.toString().orEmpty(),
+            regex = binding.regexCheck.isChecked,
+            ignoreCase = binding.ignoreCaseCheck.isChecked,
+            searchFullName = binding.fullNameCheck.isChecked
+        )
+
+    private fun updatePreview() {
+        val files = args.files.toList()
+        val items = files.map {
+            BatchRenameItem(
+                it.name, it.attributesNoFollowLinks.isDirectory,
+                it.attributes.lastModifiedTime().toMillis()
+            )
+        }
+        val parents = files.map { it.path.parent?.toString().orEmpty() }
+        val rules = readRules()
+        previews = BatchRenamePlanner.preview(items, parents, rules)
+        binding.patternLayout.error =
+            if (previews.any { it.problem == BatchRenameProblem.INVALID_PATTERN }) {
+                getString(R.string.batch_rename_error_invalid_pattern)
+            } else {
+                null
+            }
+        binding.searchLayout.error =
+            if (previews.any { it.problem == BatchRenameProblem.INVALID_REGEX }) {
+                getString(R.string.batch_rename_error_invalid_regex)
+            } else {
+                null
+            }
+        val list = binding.previewList
+        list.removeAllViews()
+        val inflater = LayoutInflater.from(list.context)
+        for (preview in previews) {
+            val item = BatchRenamePreviewItemBinding.inflate(inflater, list, false)
+            item.oldNameText.text = preview.oldName
+            item.newNameText.text = getString(R.string.batch_rename_preview_new_format, preview.newName)
+            val problem = preview.problem
+            if (problem != null) {
+                item.newNameText.setTextColor(errorColor)
+                item.problemText.isVisible = true
+                item.problemText.text = problemText(problem)
+            }
+            item.root.contentDescription = if (problem != null) {
+                getString(
+                    R.string.batch_rename_preview_problem_description_format, preview.oldName,
+                    preview.newName, problemText(problem)
+                )
+            } else {
+                getString(
+                    R.string.batch_rename_preview_description_format, preview.oldName,
+                    preview.newName
+                )
+            }
+            list.addView(item.root)
+        }
+        val errorCount = previews.count { it.problem != null }
+        binding.errorText.isVisible = errorCount > 0
+        binding.errorText.text = resources.getQuantityString(
+            R.plurals.batch_rename_error_count_format, errorCount, errorCount
+        )
+        val changed = previews.any { it.isChanged }
+        (dialog as? androidx.appcompat.app.AlertDialog)
+            ?.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.isEnabled =
+            errorCount == 0 && changed
+    }
+
+    private val errorColor: Int
+        get() = com.google.android.material.color.MaterialColors.getColor(
+            binding.root, androidx.appcompat.R.attr.colorError
+        )
+
+    private fun problemText(problem: BatchRenameProblem): String =
+        getString(
+            when (problem) {
+                BatchRenameProblem.EMPTY -> R.string.batch_rename_problem_empty
+                BatchRenameProblem.INVALID -> R.string.batch_rename_problem_invalid
+                BatchRenameProblem.DUPLICATE -> R.string.batch_rename_problem_duplicate
+                BatchRenameProblem.INVALID_REGEX -> R.string.batch_rename_error_invalid_regex
+                BatchRenameProblem.INVALID_PATTERN -> R.string.batch_rename_error_invalid_pattern
+            }
+        )
+
+    private fun rename() {
+        updatePreview()
+        if (previews.any { it.problem != null } || previews.none { it.isChanged }) {
+            return
+        }
+        val files = args.files.toList()
+        listener.batchRenameFiles(files.map { it.path }, previews.map { it.newName })
+        dismiss()
+    }
+
+    companion object {
+        const val DEFAULT_PATTERN = "{name}.{ext}"
+
+        fun show(files: FileItemSet, fragment: Fragment) {
+            BatchRenameDialogFragment().putArgs(Args(files)).show(fragment)
+        }
+    }
+
+    @Parcelize
+    class Args(val files: FileItemSet) : ParcelableArgs
+
+    interface Listener {
+        fun batchRenameFiles(paths: List<java8.nio.file.Path>, newNames: List<String>)
+    }
+}
