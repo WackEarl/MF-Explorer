@@ -5,6 +5,8 @@
 
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-parcelize'
+apply plugin: 'io.gitlab.arturbosch.detekt'
+apply plugin: 'jacoco'
 
 apply from: '../signing.gradle'
 
@@ -82,6 +84,12 @@ android {
     }
     testOptions {
         unitTests {
+            all {
+                jacoco {
+                    includeNoLocationClasses = true
+                    excludes = ['jdk.internal.*']
+                }
+            }
             // For Robolectric tests that inflate AppCompat views.
             includeAndroidResources = true
         }
@@ -245,3 +253,35 @@ tasks.configureEach { task ->
     }
 }
 
+
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+    baseline = file("$projectDir/detekt-baseline.xml")
+    parallel = true
+}
+
+jacoco {
+    toolVersion = '0.8.16'
+}
+
+tasks.register('jacocoTestReport', JacocoReport) {
+    dependsOn 'testDebugUnitTest'
+    reports {
+        xml.required = true
+        html.required = true
+    }
+    def excludes = [
+        '**/R.class', '**/R$*.class', '**/BuildConfig.*', '**/Manifest*.*',
+        '**/*Test*.*', 'android/**/*.*', '**/databinding/*Binding*.*'
+    ]
+    def kotlinClasses = fileTree(dir: "$buildDir/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes", excludes: excludes)
+    def kotlinClassesLegacy = fileTree(dir: "$buildDir/tmp/kotlin-classes/debug", excludes: excludes)
+    def javaClasses = fileTree(dir: "$buildDir/intermediates/javac/debug/compileDebugJavaWithJavac/classes", excludes: excludes)
+    classDirectories.setFrom(files([kotlinClasses, kotlinClassesLegacy, javaClasses]))
+    sourceDirectories.setFrom(files(['src/main/java']))
+    executionData.setFrom(fileTree(dir: buildDir, includes: [
+        'jacoco/testDebugUnitTest.exec',
+        'outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec'
+    ]))
+}

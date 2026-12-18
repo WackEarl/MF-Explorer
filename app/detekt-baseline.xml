@@ -1,0 +1,997 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:Client.kt$Client$values != null &amp;&amp; values.size &gt;= 11 &amp;&amp; values[0] == 0L &amp;&amp; values[1] != 0L</ID>
+    <ID>ComplexCondition:ExifThumbnail.kt$ExifThumbnail$content.left == 0 &amp;&amp; content.top == 0 &amp;&amp; content.right &gt;= width &amp;&amp; content.bottom &gt;= height</ID>
+    <ID>ComplexCondition:ExifThumbnail.kt$ExifThumbnail$thumbnailWidth &lt;= 0 || thumbnailHeight &lt;= 0 || imageWidth &lt;= 0 || imageHeight &lt;= 0</ID>
+    <ID>ComplexCondition:FailureLog.kt$this is CancellationException || this is InterruptedException || this is ClosedByInterruptException || // A socket timeout is an InterruptedIOException too, but not a cancellation. (this is InterruptedIOException &amp;&amp; this !is SocketTimeoutException)</ID>
+    <ID>ComplexCondition:FailureLog.kt$this is IOException &amp;&amp; (findCauseByClass&lt;ClientException&gt;() != null || findCauseByClass&lt;ConnectException&gt;() != null || findCauseByClass&lt;NoRouteToHostException&gt;() != null || findCauseByClass&lt;SocketTimeoutException&gt;() != null || findCauseByClass&lt;UnknownHostException&gt;() != null)</ID>
+    <ID>ComplexCondition:FileJobs.kt$(isMerge &amp;&amp; actionAllInfo.skipMerge) || (!isMerge &amp;&amp; actionAllInfo.skipReplace)</ID>
+    <ID>ComplexCondition:FtpFileSystemProvider.kt$FtpFileSystemProvider$openOptions.write || openOptions.create || openOptions.createNew || openOptions.noFollowLinks</ID>
+    <ID>ComplexCondition:SettingsTransfer.kt$SettingsTransfer$format != FORMAT || !json.has("preferences") || !json.has("pathPreferences") || !json.has("sftpHostKeys")</ID>
+    <ID>ComplexCondition:SmbFileSystemProvider.kt$SmbFileSystemProvider$sharePath == null || sharePath2 == null || sharePath.name != sharePath2.name || sharePath.path.isEmpty() || sharePath2.path.isEmpty()</ID>
+    <ID>ComplexCondition:ViewExtensions.kt$!(isLaidOut || force) || (!isVisible || alpha == 0f)</ID>
+    <ID>ComplexCondition:ViewExtensions.kt$!(isLaidOut || force) || (isVisible &amp;&amp; alpha == 1f)</ID>
+    <ID>ComplexCondition:ViewerLargeFileCache.kt$ViewerLargeFileCache$size &lt; minFileBytes || size &gt; maxBytes || size &gt; MAX_ARRAY_SIZE || !isEnabled()</ID>
+    <ID>ComplexCondition:WebDavFileSystemProvider.kt$WebDavFileSystemProvider$openOptions.write || openOptions.create || openOptions.createNew || openOptions.noFollowLinks</ID>
+    <ID>ConstructorParameterNaming:StructDirent.kt$StructDirent$val d_ino: Long</ID>
+    <ID>ConstructorParameterNaming:StructDirent.kt$StructDirent$val d_name: ByteString</ID>
+    <ID>ConstructorParameterNaming:StructDirent.kt$StructDirent$val d_off: Long</ID>
+    <ID>ConstructorParameterNaming:StructDirent.kt$StructDirent$val d_reclen: Int</ID>
+    <ID>ConstructorParameterNaming:StructDirent.kt$StructDirent$val d_type: Int</ID>
+    <ID>ConstructorParameterNaming:StructGroup.kt$StructGroup$val gr_gid: Int</ID>
+    <ID>ConstructorParameterNaming:StructGroup.kt$StructGroup$val gr_mem: Array&lt;ByteString&gt;?</ID>
+    <ID>ConstructorParameterNaming:StructGroup.kt$StructGroup$val gr_name: ByteString?</ID>
+    <ID>ConstructorParameterNaming:StructGroup.kt$StructGroup$val gr_passwd: ByteString?</ID>
+    <ID>ConstructorParameterNaming:StructMntent.kt$StructMntent$val mnt_dir: ByteString</ID>
+    <ID>ConstructorParameterNaming:StructMntent.kt$StructMntent$val mnt_freq: Int</ID>
+    <ID>ConstructorParameterNaming:StructMntent.kt$StructMntent$val mnt_fsname: ByteString</ID>
+    <ID>ConstructorParameterNaming:StructMntent.kt$StructMntent$val mnt_opts: ByteString</ID>
+    <ID>ConstructorParameterNaming:StructMntent.kt$StructMntent$val mnt_passno: Int</ID>
+    <ID>ConstructorParameterNaming:StructMntent.kt$StructMntent$val mnt_type: ByteString</ID>
+    <ID>ConstructorParameterNaming:StructPasswd.kt$StructPasswd$val pw_dir: ByteString?</ID>
+    <ID>ConstructorParameterNaming:StructPasswd.kt$StructPasswd$val pw_gecos: ByteString?</ID>
+    <ID>ConstructorParameterNaming:StructPasswd.kt$StructPasswd$val pw_gid: Int</ID>
+    <ID>ConstructorParameterNaming:StructPasswd.kt$StructPasswd$val pw_name: ByteString?</ID>
+    <ID>ConstructorParameterNaming:StructPasswd.kt$StructPasswd$val pw_shell: ByteString?</ID>
+    <ID>ConstructorParameterNaming:StructPasswd.kt$StructPasswd$val pw_uid: Int</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_atim: StructTimespec</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_blksize: Long</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_blocks: Long</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_ctim: StructTimespec</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_dev: Long</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_gid: Int</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_ino: Long</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_mode: Int</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_mtim: StructTimespec</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_nlink: Long</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_rdev: Long</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_size: Long</ID>
+    <ID>ConstructorParameterNaming:StructStat.kt$StructStat$val st_uid: Int</ID>
+    <ID>ConstructorParameterNaming:StructTimespec.kt$StructTimespec$val tv_nsec: Long</ID>
+    <ID>ConstructorParameterNaming:StructTimespec.kt$StructTimespec$val tv_sec: Long</ID>
+    <ID>CyclomaticComplexMethod:ArchiveReader.kt$ArchiveReader$@Throws(IOException::class) fun readEntries( file: Path, passwords: List&lt;String&gt;, rootPath: Path ): Pair&lt;Map&lt;Path, ReadArchive.Entry&gt;, Map&lt;Path, List&lt;Path&gt;&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:ClickableArrowKeyMovementMethod.kt$ClickableArrowKeyMovementMethod$private fun action(what: Int, view: TextView, text: Spannable): Boolean</ID>
+    <ID>CyclomaticComplexMethod:Client.kt$Client$@Throws(ClientException::class) fun copyFile( source: Path, target: Path, copyAttributes: Boolean, openReparsePoint: Boolean, intervalMillis: Long, listener: ((Long) -&gt; Unit)? )</ID>
+    <ID>CyclomaticComplexMethod:Client.kt$Client$@Throws(ClientException::class) fun getPathInformation(path: Path, openReparsePoint: Boolean): PathInformation</ID>
+    <ID>CyclomaticComplexMethod:ClientException.kt$ClientException$fun toFileSystemException(file: String?, other: String? = null): FileSystemException</ID>
+    <ID>CyclomaticComplexMethod:CollatorFileNameExtensions.kt$fun Collator.getCollationKeyForFileName(source: String): CollationKey</ID>
+    <ID>CyclomaticComplexMethod:EditFtpServerFragment.kt$EditFtpServerFragment$private fun getServerOrSetError(): FtpServer?</ID>
+    <ID>CyclomaticComplexMethod:EditNfsServerFragment.kt$EditNfsServerFragment$private fun getServerOrSetError(): NfsServer?</ID>
+    <ID>CyclomaticComplexMethod:EditSftpServerFragment.kt$EditSftpServerFragment$private fun getServerOrSetError(): SftpServer?</ID>
+    <ID>CyclomaticComplexMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
+    <ID>CyclomaticComplexMethod:EditSmbServerFragment.kt$EditSmbServerFragment$private fun getServerOrSetError(): SmbServer?</ID>
+    <ID>CyclomaticComplexMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$private fun getServerOrSetError(): WebDavServer?</ID>
+    <ID>CyclomaticComplexMethod:ExifThumbnail.kt$ExifThumbnail$fun decodeDetailed(source: BufferedSource, width: Int, height: Int, scale: Scale): Decoded</ID>
+    <ID>CyclomaticComplexMethod:ExifThumbnail.kt$ExifThumbnail$private fun Bitmap.cropBars(content: Rect): Bitmap?</ID>
+    <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
+    <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.delete( path: Path, transferInfo: TransferInfo?, actionAllInfo: ActionAllInfo, isDirectory: Boolean? = null )</ID>
+    <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.restoreSeLinuxContext( path: Path, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setGroup( path: Path, group: PosixGroup, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setMode( path: Path, mode: Set&lt;PosixFileModeBit&gt;, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setOwner( path: Path, owner: PosixUser, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setSeLinuxContext( path: Path, seLinuxContext: String, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>CyclomaticComplexMethod:FileJobs.kt$CopyFileJob$private fun getDuplicateCountInfo(fileName: ByteString, countEnd: Int): DuplicateCountInfo</ID>
+    <ID>CyclomaticComplexMethod:FileListAdapter.kt$FileListAdapter$override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: List&lt;Any&gt;)</ID>
+    <ID>CyclomaticComplexMethod:FileListFragment.kt$FileListFragment$override fun onActivityCreated(savedInstanceState: Bundle?)</ID>
+    <ID>CyclomaticComplexMethod:FileListFragment.kt$FileListFragment$override fun onOptionsItemSelected(item: MenuItem): Boolean</ID>
+    <ID>CyclomaticComplexMethod:FileListFragment.kt$FileListFragment$private fun onFileListChanged(stateful: Stateful&lt;List&lt;FileItem&gt;&gt;)</ID>
+    <ID>CyclomaticComplexMethod:FilePropertiesImageTabFragment.kt$FilePropertiesImageTabFragment$private fun onImageInfoChanged(stateful: Stateful&lt;ImageInfo&gt;)</ID>
+    <ID>CyclomaticComplexMethod:ForeignCopyMove.kt$ForeignCopyMove$@Throws(IOException::class) fun copy(source: Path, target: Path, vararg options: CopyOption)</ID>
+    <ID>CyclomaticComplexMethod:FtpFileSystemProvider.kt$FtpFileSystemProvider$@Throws(IOException::class) override fun newByteChannel( file: Path, options: Set&lt;OpenOption&gt;, vararg attributes: FileAttribute&lt;*&gt; ): SeekableByteChannel</ID>
+    <ID>CyclomaticComplexMethod:FtpFileSystemProvider.kt$FtpFileSystemProvider$@Throws(IOException::class) override fun newInputStream(file: Path, vararg options: OpenOption): InputStream</ID>
+    <ID>CyclomaticComplexMethod:ImageInfoLiveData.kt$ImageInfoLiveData$override fun loadValue()</ID>
+    <ID>CyclomaticComplexMethod:ImagePageLoader.kt$ImagePageLoader$fun loadImage(holder: Holder, path: Path)</ID>
+    <ID>CyclomaticComplexMethod:ImagePageLoader.kt$ImagePageLoader$private suspend fun loadNormalImage( holder: Holder, path: Path, imageInfo: ImageInfo, isCurrentBind: () -&gt; Boolean, timing: ViewerLoadTiming )</ID>
+    <ID>CyclomaticComplexMethod:LinuxCopyMove.kt$LinuxCopyMove$@Throws(IOException::class) fun copy(source: ByteString, target: ByteString, copyOptions: CopyOptions)</ID>
+    <ID>CyclomaticComplexMethod:LocalLinuxWatchService.kt$LocalLinuxWatchService.Poller$override fun run()</ID>
+    <ID>CyclomaticComplexMethod:LocaleConfigCompat.kt$LocaleConfigCompat.Api21Impl$@XmlRes private fun getLocaleConfigResourceId(context: Context): Int</ID>
+    <ID>CyclomaticComplexMethod:MimeTypeNameExtensions.kt$private fun MimeTypeIcon.getNameRes(mimeType: MimeType, hasExtension: Boolean): Int</ID>
+    <ID>CyclomaticComplexMethod:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, visiting: Set&lt;String&gt; )</ID>
+    <ID>CyclomaticComplexMethod:NfsErrorKind.kt$internal fun nfsErrorKind(errno: Int, message: String?): NfsErrorKind?</ID>
+    <ID>CyclomaticComplexMethod:OpenOptions.kt$fun Set&lt;OpenOption&gt;.toOpenOptions(): OpenOptions</ID>
+    <ID>CyclomaticComplexMethod:PathAttributesFetcher.kt$PathAttributesFetcher$private suspend fun fetchUntimed(): FetchResult?</ID>
+    <ID>CyclomaticComplexMethod:PersistentBarLayout.kt$PersistentBarLayout$override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)</ID>
+    <ID>CyclomaticComplexMethod:PersistentDrawerLayout.kt$PersistentDrawerLayout$override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)</ID>
+    <ID>CyclomaticComplexMethod:PollingWatchService.kt$PollingWatchService.Poller$override fun run()</ID>
+    <ID>CyclomaticComplexMethod:PosixFileMode.kt$fun Set&lt;PosixFileModeBit&gt;.toModeString(): String</ID>
+    <ID>CyclomaticComplexMethod:PreviousProcessExit.kt$PreviousProcessExit$fun reasonName(reason: Int): String</ID>
+    <ID>CyclomaticComplexMethod:SftpCopyMove.kt$SftpCopyMove$@Throws(IOException::class) fun copy(source: SftpPath, target: SftpPath, copyOptions: CopyOptions)</ID>
+    <ID>CyclomaticComplexMethod:SmbCopyMove.kt$SmbCopyMove$@Throws(IOException::class) fun copy(source: SmbPath, target: SmbPath, copyOptions: CopyOptions)</ID>
+    <ID>CyclomaticComplexMethod:StableUriParceler.kt$StableUriParceler$private fun readUri(parcel: Parcel): Uri?</ID>
+    <ID>CyclomaticComplexMethod:VideoFrameFetcher.kt$fun MediaMetadataRetriever.decodeVideoFrame(options: Options): DrawableResult</ID>
+    <ID>CyclomaticComplexMethod:ViewerLargeFileCache.kt$ViewerLargeFileCache$private fun read( key: String, size: Int, timing: ViewerLoadTiming?, open: (offset: Long) -&gt; InputStream ): ByteArray?</ID>
+    <ID>CyclomaticComplexMethod:ViewerLoadTiming.kt$ViewerLoadTiming$internal fun format(result: Result, error: Throwable?): String</ID>
+    <ID>CyclomaticComplexMethod:ViewerReadPriority.kt$ViewerReadPriority$@Throws(StaleDecoderException::class) fun acquireBlocking( path: Path, onQueued: ((Int) -&gt; Unit)? = null, isCurrent: () -&gt; Boolean = { true } ): Turn</ID>
+    <ID>CyclomaticComplexMethod:ViewerSwipeSimulationTest.kt$ViewerSwipeSimulationTest$@Test(timeout = 120_000) fun swipingOverTwelvePagesKeepsTheCurrentPageAndThumbnailsMoving()</ID>
+    <ID>CyclomaticComplexMethod:WalkFileTreeSearchable.kt$WalkFileTreeSearchable$@Throws(IOException::class) private fun walkFileTreeForSearch(start: Path, visitor: FileVisitor&lt;in Path&gt;): Path</ID>
+    <ID>CyclomaticComplexMethod:WebDavCopyMove.kt$WebDavCopyMove$@Throws(IOException::class) fun copy(source: WebDavPath, target: WebDavPath, copyOptions: CopyOptions)</ID>
+    <ID>CyclomaticComplexMethod:WebDavFileSystemProvider.kt$WebDavFileSystemProvider$@Throws(IOException::class) override fun newByteChannel( file: Path, options: Set&lt;OpenOption&gt;, vararg attributes: FileAttribute&lt;*&gt; ): SeekableByteChannel</ID>
+    <ID>CyclomaticComplexMethod:WebDavFileSystemProvider.kt$WebDavFileSystemProvider$@Throws(IOException::class) override fun newInputStream(file: Path, vararg options: OpenOption): InputStream</ID>
+    <ID>EmptyFunctionBlock:AbstractLocalCursor.kt$AbstractLocalCursor${}</ID>
+    <ID>EmptyFunctionBlock:ArchiveFileStore.kt$ArchiveFileStore${}</ID>
+    <ID>EmptyFunctionBlock:Client.kt$Client.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:ContentFileSystem.kt$ContentFileSystem${}</ID>
+    <ID>EmptyFunctionBlock:FileByteChannel.kt$FileByteChannel.ByteBufferChunkProvider${}</ID>
+    <ID>EmptyFunctionBlock:FileListFragment.kt$FileListFragment.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:FtpCopyMove.kt$FtpCopyMove.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:InMemoryFileSystem.kt$InMemoryFileSystem${}</ID>
+    <ID>EmptyFunctionBlock:LinuxFileSystem.kt$LinuxFileSystem${}</ID>
+    <ID>EmptyFunctionBlock:LoadRequestBuilderExtensions.kt$&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:LogSafeDecoderTest.kt$LogSafeDecoderTest.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:ProviderFileSystemView.kt$ProviderFileSystemView${}</ID>
+    <ID>EmptyFunctionBlock:RemoteFileSystemProvider.kt$RemoteFileSystemProvider.ParcelableAcceptAllFilter${}</ID>
+    <ID>EmptyFunctionBlock:StandardDirectoryListPreferenceFragment.kt$StandardDirectoryListPreferenceFragment${}</ID>
+    <ID>EmptyFunctionBlock:TestFileSystem.kt$TestFileSystem${}</ID>
+    <ID>EmptyFunctionBlock:TestRemoteFiles.kt$TestRemoteFiles.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:UnfilteredArrayAdapter.kt$UnfilteredArrayAdapter.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyWhileBlock:SmbClientIntegrationTest.kt$SmbClientIntegrationTest.Companion${}</ID>
+    <ID>ForbiddenComment:ArchiveReader.kt$ArchiveReader$// TODO: Will this actually happen?</ID>
+    <ID>ForbiddenComment:BackgroundActivityStarter.kt$BackgroundActivityStarter$// TODO: Only use new task when in background?</ID>
+    <ID>ForbiddenComment:Client.kt$Client$// TODO: Support noFollowLinks.</ID>
+    <ID>ForbiddenComment:ClientPool.kt$ClientPool$// FIXME: Disconnect clients based on time.</ID>
+    <ID>ForbiddenComment:DocumentFileSystemProvider.kt$DocumentFileSystemProvider$// TODO: Allow passing in a mime type?</ID>
+    <ID>ForbiddenComment:DocumentFileSystemProvider.kt$DocumentFileSystemProvider$// TODO: DocumentsContract.findDocumentPath()?</ID>
+    <ID>ForbiddenComment:DocumentFileSystemProvider.kt$DocumentFileSystemProvider$// TODO: Handle DocumentsContract.EXTRA_LOADING, EXTRA_INFO and EXTRA_ERROR.</ID>
+    <ID>ForbiddenComment:DocumentFileSystemProvider.kt$DocumentFileSystemProvider$// TODO: kotlinc: Type mismatch: inferred type is ParcelFileDescriptor? but</ID>
+    <ID>ForbiddenComment:DocumentResolver.kt$DocumentResolver$// TODO: kotlinc: Type mismatch: inferred type is String? but String was expected</ID>
+    <ID>ForbiddenComment:FileJob.kt$FileJob$// TODO: Toast</ID>
+    <ID>ForbiddenComment:FileJobs.kt$// TODO: Don't allow replace directory with file.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$// TODO: Make invalid file name, remount etc user actions as well.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$// TODO: Prompt invalid name.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$&lt;no name provided&gt;$// TODO: Prompt retry, skip, skip-all or abort.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$ArchiveFileJob.&lt;no name provided&gt;$// TODO: Prompt retry, skip, skip-all or abort.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$CopyFileJob.&lt;no name provided&gt;$// TODO: Prompt retry, skip, skip-all or abort.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$DeleteFileJob.&lt;no name provided&gt;$// TODO: Prompt retry, skip, skip-all or abort.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$MoveFileJob.&lt;no name provided&gt;$// TODO: Prompt retry, skip, skip-all or abort.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$RestoreFileSeLinuxContextJob.&lt;no name provided&gt;$// TODO: Prompt retry, skip, skip-all or abort.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$SetFileGroupJob.&lt;no name provided&gt;$// TODO: Prompt retry, skip, skip-all or abort.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$SetFileModeJob.&lt;no name provided&gt;$// TODO: Prompt retry, skip, skip-all or abort.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$SetFileOwnerJob.&lt;no name provided&gt;$// TODO: Prompt retry, skip, skip-all or abort.</ID>
+    <ID>ForbiddenComment:FileJobs.kt$SetFileSeLinuxContextJob.&lt;no name provided&gt;$// TODO: Prompt retry, skip, skip-all or abort.</ID>
+    <ID>ForbiddenComment:FileListLiveData.kt$FileListLiveData$// TODO: Ignoring such a file can be misleading and we need to support</ID>
+    <ID>ForbiddenComment:FileListViewModel.kt$FileListViewModel$// TODO: Use SavedStateHandle to save state.</ID>
+    <ID>ForbiddenComment:FileProvider.kt$FileProvider$// TODO: We should actually implement a DocumentsProvider since we are handling</ID>
+    <ID>ForbiddenComment:ImageViewerFragment.kt$ImageViewerFragment$// TODO: Show a toast.</ID>
+    <ID>ForbiddenComment:LinuxCopyMove.kt$LinuxCopyMove$// TODO: Allow u+rw temporarily if we are to copy xattrs.</ID>
+    <ID>ForbiddenComment:LinuxCopyMove.kt$LinuxCopyMove$// TODO: Change modified time last?</ID>
+    <ID>ForbiddenComment:LinuxDirectoryStream.kt$LinuxDirectoryStream$// TODO: Should return Iterator&lt;Path&gt;</ID>
+    <ID>ForbiddenComment:LinuxDirectoryStream.kt$LinuxDirectoryStream.PathIterator$// TODO: Try kotlin.sequences.iterator()?</ID>
+    <ID>ForbiddenComment:LocalLinuxFileSystemProvider.kt$LocalLinuxFileSystemProvider$// TODO: Should use euidaccess() but that's unavailable on Android.</ID>
+    <ID>ForbiddenComment:MimeTypeConversionExtensions.kt$// TODO: Add compat implementation as well.</ID>
+    <ID>ForbiddenComment:NavigationFragment.kt$NavigationFragment$// TODO: Needed?</ID>
+    <ID>ForbiddenComment:PasteState.kt$PasteState$// TODO: Make immutable?</ID>
+    <ID>ForbiddenComment:PathExtensions.kt$// TODO: Just use Files.readAllBytes(), if all our providers support</ID>
+    <ID>ForbiddenComment:PathIteratorDirectoryStream.kt$PathIteratorDirectoryStream$// TODO: Should return Iterator&lt;Path&gt;</ID>
+    <ID>ForbiddenComment:PollingWatchService.kt$PollingWatchService$// TODO: kotlinc: Type mismatch.</ID>
+    <ID>ForbiddenComment:ProviderFileSystemView.kt$ProviderFileSystemView$// TODO: Better way of determining if the provider is random accessible.</ID>
+    <ID>ForbiddenComment:ReadArchive.kt$ReadArchive$// TODO: There's no way to know if UID/GID is unset or root.</ID>
+    <ID>ForbiddenComment:RootableFileSystem.kt$RootableFileSystem$// TODO: Consider using root? But when?</ID>
+    <ID>ForbiddenComment:RootableFileSystem.kt$RootableFileSystem$// TODO: No need for this check?</ID>
+    <ID>ForbiddenComment:SettingLiveDatas.kt$EnumSettingLiveData$// TODO: kotlinc: Type argument is not within its bounds: should be subtype of 'Enum&lt;E&gt;'</ID>
+    <ID>ForbiddenComment:SmbCopyMove.kt$SmbCopyMove$// TODO: Change modified time last?</ID>
+    <ID>ForbiddenComment:SmbCopyMove.kt$SmbCopyMove$// TODO: Copy FileFullEaInformation.</ID>
+    <ID>ForbiddenComment:SmbCopyMove.kt$SmbCopyMove$// TODO: Copy SecurityDescriptor.</ID>
+    <ID>ForbiddenComment:SmbWatchService.kt$SmbWatchService.Notifier$// FIXME: We should cancel the CHANGE_NOTIFY request, but it currently crashes SMBJ.</ID>
+    <ID>ForbiddenComment:StaticAdapter.kt$StaticAdapter$// TODO: kotlinc: Reference has a nullable type '((Int) -&gt; Unit)?', use explicit</ID>
+    <ID>ForbiddenComment:StorageManagerCompat.kt$// TODO: Support other modes?</ID>
+    <ID>ForbiddenComment:Syscall.kt$Syscall$// FIXME: Platform SELinux class cannot accept byte array, so we have to use a string.</ID>
+    <ID>ForbiddenComment:TextEditorFragment.kt$TextEditorFragment$// TODO: Move reload-prevent here so that we can also handle save-as, etc. Or maybe just get</ID>
+    <ID>ForbiddenComment:TextEditorFragment.kt$TextEditorFragment$// TODO: Request storage permission if not granted.</ID>
+    <ID>ForbiddenComment:TextEditorFragment.kt$TextEditorFragment$// TODO: Show a toast.</ID>
+    <ID>ForbiddenComment:WebDavFileSystemProvider.kt$WebDavFileSystemProvider$// TODO: Convert to webdav(s) scheme?</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$fun migrateCreateArchiveTypeSetting1_1_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$internal fun upgradeAppTo1_1_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$internal fun upgradeAppTo1_2_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$internal fun upgradeAppTo1_3_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$internal fun upgradeAppTo1_4_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$internal fun upgradeAppTo1_5_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$internal fun upgradeAppTo1_6_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$internal fun upgradeAppTo1_7_2()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun addViewTypePathSetting1_6_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migrateBookmarkDirectoriesSetting1_1_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migrateBookmarkDirectoriesSetting1_4_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migrateDocumentManagerShortcutSetting1_7_2()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migrateFileSortOptionsSetting1_1_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migrateFileSortOptionsSetting1_1_0(sharedPreferences: SharedPreferences, key: String)</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migratePath1_1_0(oldParcel: Parcel, newParcel: Parcel)</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migratePath1_4_0(oldParcel: Parcel, newParcel: Parcel)</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migratePathSetting1_1_0(@StringRes keyRes: Int)</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migratePathSetting1_4_0(@StringRes keyRes: Int)</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migrateRootStrategySetting1_4_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migrateSftpServersSetting1_4_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migrateSftpServersSetting1_5_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migrateSmbServersSetting1_3_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migrateStandardDirectorySettingsSetting1_1_0()</ID>
+    <ID>FunctionNaming:AppUpgraders.kt$private fun migrateStoragesSetting1_2_0()</ID>
+    <ID>FunctionNaming:ArchiveReader.kt$ArchiveReader$private fun CacheSizeSeekableByteChannel(channel: SeekableByteChannel): SeekableByteChannel</ID>
+    <ID>FunctionNaming:DelegateSeekableByteChannel.kt$fun DelegateSeekableByteChannel(channel: SeekableByteChannel): SeekableByteChannel</ID>
+    <ID>FunctionNaming:DeviceStorage.kt$DeviceStorage$fun copy_( customName: String? = this.customName, isVisible: Boolean = this.isVisible ): DeviceStorage</ID>
+    <ID>FunctionNaming:LocalWatchService.kt$fun NotifyEntryModifiedSeekableByteChannel( channel: SeekableByteChannel, path: Path ) : SeekableByteChannel</ID>
+    <ID>FunctionNaming:SELinuxCompat.kt$SELinuxCompat$fun native_restorecon(pathname: String?, flags: Int): Boolean</ID>
+    <ID>FunctionNaming:Syscall.kt$Syscall$@Throws(SyscallException::class) external fun inotify_add_watch(fd: FileDescriptor, path: ByteString, mask: Int): Int</ID>
+    <ID>FunctionNaming:Syscall.kt$Syscall$@Throws(SyscallException::class) external fun inotify_get_events( buffer: ByteArray, offset: Int, length: Int ): Array&lt;StructInotifyEvent&gt;</ID>
+    <ID>FunctionNaming:Syscall.kt$Syscall$@Throws(SyscallException::class) external fun inotify_init1(flags: Int): FileDescriptor</ID>
+    <ID>FunctionNaming:Syscall.kt$Syscall$@Throws(SyscallException::class) external fun inotify_rm_watch(fd: FileDescriptor, wd: Int)</ID>
+    <ID>FunctionNaming:Syscall.kt$Syscall$@Throws(SyscallException::class) external fun ioctl_int(fd: FileDescriptor, request: Int, argument: Int32Ref?): Int</ID>
+    <ID>FunctionNaming:Syscall.kt$Syscall$@Throws(SyscallException::class) fun security_getenforce(): Boolean</ID>
+    <ID>FunctionNaming:Syscall.kt$Syscall$@Throws(SyscallException::class) fun selinux_android_restorecon(path: ByteString, flags: Int)</ID>
+    <ID>FunctionNaming:Syscall.kt$Syscall$@Throws(SyscallException::class) private external fun fcntl_int(fd: FileDescriptor, cmd: Int, arg: Int): Int</ID>
+    <ID>FunctionNaming:Syscall.kt$Syscall$@Throws(SyscallException::class) private external fun fcntl_void(fd: FileDescriptor, cmd: Int): Int</ID>
+    <ID>FunctionNaming:Syscall.kt$Syscall$fun is_selinux_enabled(): Boolean</ID>
+    <ID>InstanceOfCheckForException:Client.kt$Client$e is SMBApiException</ID>
+    <ID>InstanceOfCheckForException:FileJobs.kt$e is UserActionRequiredException</ID>
+    <ID>InstanceOfCheckForException:ImagePageLoader.kt$ImagePageLoader$e is CancellationException</ID>
+    <ID>InstanceOfCheckForException:ImagePageLoader.kt$ImagePageLoader$e is ViewerReadCancelledException</ID>
+    <ID>InstanceOfCheckForException:PathImageRegionDecoder.kt$PathImageRegionDecoder$e is IllegalStateException</ID>
+    <ID>InstanceOfCheckForException:PollingWatchService.kt$PollingWatchService.Poller$e is InterruptedException</ID>
+    <ID>InstanceOfCheckForException:PollingWatchService.kt$PollingWatchService.Poller$e is InterruptedIOException</ID>
+    <ID>InstanceOfCheckForException:SmbWatchService.kt$SmbWatchService.Notifier$e is InterruptedException</ID>
+    <ID>InstanceOfCheckForException:SmbWatchService.kt$SmbWatchService.Notifier$e is InterruptedIOException</ID>
+    <ID>IteratorNotThrowingNoSuchElementException:AddressExtensions.kt$&lt;no name provided&gt;$&lt;no name provided&gt; : Iterator</ID>
+    <ID>LargeClass:Client.kt$Client</ID>
+    <ID>LargeClass:FileListFragment.kt$FileListFragment : FragmentListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListener</ID>
+    <ID>LargeClass:ImageViewerAdapterTest.kt$ImageViewerAdapterTest</ID>
+    <ID>LongMethod:AppUpgraders.kt$private fun migrateDocumentManagerShortcutSetting1_7_2()</ID>
+    <ID>LongMethod:ClickableArrowKeyMovementMethod.kt$ClickableArrowKeyMovementMethod$private fun action(what: Int, view: TextView, text: Spannable): Boolean</ID>
+    <ID>LongMethod:Client.kt$Client$@Throws(ClientException::class) fun copyFile( source: Path, target: Path, copyAttributes: Boolean, openReparsePoint: Boolean, intervalMillis: Long, listener: ((Long) -&gt; Unit)? )</ID>
+    <ID>LongMethod:CollatorFileNameExtensions.kt$fun Collator.getCollationKeyForFileName(source: String): CollationKey</ID>
+    <ID>LongMethod:EditFtpServerFragment.kt$EditFtpServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:EditNfsServerFragment.kt$EditNfsServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:EditNfsServerFragment.kt$EditNfsServerFragment$private fun getServerOrSetError(): NfsServer?</ID>
+    <ID>LongMethod:EditSftpServerFragment.kt$EditSftpServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:EditSftpServerFragment.kt$EditSftpServerFragment$private fun getServerOrSetError(): SftpServer?</ID>
+    <ID>LongMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:EditSmbServerFragment.kt$EditSmbServerFragment$private fun getServerOrSetError(): SmbServer?</ID>
+    <ID>LongMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$private fun getServerOrSetError(): WebDavServer?</ID>
+    <ID>LongMethod:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment$override fun onCreateDialog(savedInstanceState: Bundle?): Dialog</ID>
+    <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
+    <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.delete( path: Path, transferInfo: TransferInfo?, actionAllInfo: ActionAllInfo, isDirectory: Boolean? = null )</ID>
+    <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.restoreSeLinuxContext( path: Path, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setGroup( path: Path, group: PosixGroup, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setMode( path: Path, mode: Set&lt;PosixFileModeBit&gt;, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setOwner( path: Path, owner: PosixUser, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setSeLinuxContext( path: Path, seLinuxContext: String, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>LongMethod:FileListAdapter.kt$FileListAdapter$override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: List&lt;Any&gt;)</ID>
+    <ID>LongMethod:FileListFragment.kt$FileListFragment$override fun onActivityCreated(savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:FileListFragment.kt$FileListFragment$override fun onOptionsItemSelected(item: MenuItem): Boolean</ID>
+    <ID>LongMethod:FileListFragment.kt$FileListFragment$private fun updateBottomToolbar()</ID>
+    <ID>LongMethod:FilePropertiesDialogFragment.kt$FilePropertiesDialogFragment$override fun onActivityCreated(savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:FilePropertiesImageTabFragment.kt$FilePropertiesImageTabFragment$private fun onImageInfoChanged(stateful: Stateful&lt;ImageInfo&gt;)</ID>
+    <ID>LongMethod:FilePropertiesVideoTabFragment.kt$FilePropertiesVideoTabFragment$private fun onVideoInfoChanged(stateful: Stateful&lt;VideoInfo&gt;)</ID>
+    <ID>LongMethod:ForeignCopyMove.kt$ForeignCopyMove$@Throws(IOException::class) fun copy(source: Path, target: Path, vararg options: CopyOption)</ID>
+    <ID>LongMethod:ImageInfoLiveData.kt$ImageInfoLiveData$override fun loadValue()</ID>
+    <ID>LongMethod:ImagePageLoader.kt$ImagePageLoader$fun loadImage(holder: Holder, path: Path)</ID>
+    <ID>LongMethod:ImagePageLoader.kt$ImagePageLoader$private suspend fun loadLargeImage( holder: Holder, path: Path, imageInfo: ImageInfo, // The bind of loadImage(). Reading holder.largeImageBind here would be wrong: the image // info was read in between, and a rebind in the meantime has replaced it. bind: Any? )</ID>
+    <ID>LongMethod:LinuxCopyMove.kt$LinuxCopyMove$@Throws(IOException::class) fun copy(source: ByteString, target: ByteString, copyOptions: CopyOptions)</ID>
+    <ID>LongMethod:LocalLinuxWatchService.kt$LocalLinuxWatchService.Poller$override fun run()</ID>
+    <ID>LongMethod:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, visiting: Set&lt;String&gt; )</ID>
+    <ID>LongMethod:PathAttributesFetcher.kt$PathAttributesFetcher$private suspend fun fetchUntimed(): FetchResult?</ID>
+    <ID>LongMethod:SftpCopyMove.kt$SftpCopyMove$@Throws(IOException::class) fun copy(source: SftpPath, target: SftpPath, copyOptions: CopyOptions)</ID>
+    <ID>LongMethod:SmbCopyMove.kt$SmbCopyMove$@Throws(IOException::class) fun copy(source: SmbPath, target: SmbPath, copyOptions: CopyOptions)</ID>
+    <ID>LongMethod:StableUriParceler.kt$StableUriParceler$private fun readUri(parcel: Parcel): Uri?</ID>
+    <ID>LongMethod:VideoFrameFetcher.kt$fun MediaMetadataRetriever.decodeVideoFrame(options: Options): DrawableResult</ID>
+    <ID>LongMethod:ViewerLargeFileCache.kt$ViewerLargeFileCache$private fun read( key: String, size: Int, timing: ViewerLoadTiming?, open: (offset: Long) -&gt; InputStream ): ByteArray?</ID>
+    <ID>LongMethod:ViewerLoadTiming.kt$ViewerLoadTiming$internal fun format(result: Result, error: Throwable?): String</ID>
+    <ID>LongMethod:WebDavCopyMove.kt$WebDavCopyMove$@Throws(IOException::class) fun copy(source: WebDavPath, target: WebDavPath, copyOptions: CopyOptions)</ID>
+    <ID>LongParameterList:ArchiveFileAttributes.kt$ArchiveFileAttributes$( override val lastModifiedTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val lastAccessTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val creationTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val type: PosixFileType, override val size: Long, override val fileKey: Parcelable, override val owner: PosixUser?, override val group: PosixGroup?, override val mode: Set&lt;PosixFileModeBit&gt;?, override val seLinuxContext: ByteString?, private val isEncrypted: Boolean, private val entryName: String )</ID>
+    <ID>LongParameterList:AudioInfo.kt$AudioInfo$( val title: String?, val artist: String?, val album: String?, val albumArtist: String?, val composer: String?, val discNumber: String?, val trackNumber: String?, val year: String?, val genre: String?, val duration: Duration?, val bitRate: Int?, val sampleRate: Int? )</ID>
+    <ID>LongParameterList:Client.kt$Client$( path: NfsPath, flags: Int, mode: Int, append: Boolean, deleteOnClose: Boolean, pipeline: Boolean = true )</ID>
+    <ID>LongParameterList:Client.kt$Client$( path: Path, desiredAccess: Set&lt;AccessMask&gt;, fileAttributes: Set&lt;FileAttributes&gt;, shareAccess: Set&lt;SMB2ShareAccess&gt;, createDisposition: SMB2CreateDisposition, createOptions: Set&lt;SMB2CreateOptions&gt;, isAppend: Boolean )</ID>
+    <ID>LongParameterList:Client.kt$Client$( source: Path, target: Path, copyAttributes: Boolean, openReparsePoint: Boolean, intervalMillis: Long, listener: ((Long) -&gt; Unit)? )</ID>
+    <ID>LongParameterList:CopyMoveScaffold.kt$( source: P, target: P, targetExists: Boolean, sourceSize: Long, copyOptions: CopyOptions, sameFile: () -&gt; Boolean = { source == target } )</ID>
+    <ID>LongParameterList:CopyMoveScaffoldTest.kt$CopyMoveScaffoldTest.FakeStreamCopy$( private val sourceBytes: ByteArray, val existingTarget: ByteArray? = null, private val failReadAfter: Int = -1, private val interruptAfter: Int = -1, private val failOpenTarget: Boolean = false, private val failCommit: Boolean = false, private val failSourceClose: Boolean = false, private val failTargetClose: Boolean = false, /** Like NFS: written bytes reach the store only when the target is closed. */ private val bufferUntilClose: Boolean = false, /** Bytes the store loses, like a short write that reported no error. */ private val lostBytes: Int = 0 )</ID>
+    <ID>LongParameterList:DavResourceCompat.kt$( buffer: ByteBuffer, offset: Long, ifETag: String? = null, ifScheduleTag: String? = null, ifNoneMatch: Boolean = false, callback: ResponseCallback )</ID>
+    <ID>LongParameterList:DiagnosticLines.kt$DiagnosticLines$( source: String, fileName: String?, millis: Long, from: ThumbnailFrom, ok: Boolean, wallClock: Long = System.currentTimeMillis() )</ID>
+    <ID>LongParameterList:ExifThumbnailTest.kt$ExifThumbnailTest$( width: Int, height: Int, orientation: Int?, thumbnailWidth: Int?, thumbnailHeight: Int?, noise: Boolean = false )</ID>
+    <ID>LongParameterList:FileExtensions.kt$( sourceOffset: Long, targetOffset: Long, length: Long, maxNumberOfChunks: Long, maxChunkSize: Long, maxRequestSize: Long )</ID>
+    <ID>LongParameterList:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment$( file: FileItem, iconImage: ImageView, thumbnailImage: ImageView, appIconBadgeImage: ImageView, badgeImage: ImageView, descriptionText: TextView )</ID>
+    <ID>LongParameterList:FileJobErrorDialogFragment.kt$FileJobErrorDialogFragment.Args$( val title: CharSequence, val message: CharSequence, val readOnlyFileStore: @WriteWith&lt;ParcelableParceler&gt; PosixFileStore?, val showAll: Boolean, val positiveButtonText: CharSequence?, val negativeButtonText: CharSequence?, val neutralButtonText: CharSequence?, val listener: @WriteWith&lt;ListenerParceler&gt;() (FileJobErrorAction, Boolean) -&gt; Unit )</ID>
+    <ID>LongParameterList:FileJobProgress.kt$FileJobProgress$( id: Int, title: CharSequence, text: CharSequence?, max: Int, progress: Int, indeterminate: Boolean, cancellable: Boolean )</ID>
+    <ID>LongParameterList:FileJobService.kt$FileJobService.Companion$( sources: List&lt;Path&gt;, archiveFile: Path, format: Int, filter: Int, password: String?, context: Context )</ID>
+    <ID>LongParameterList:FileJobs.kt$( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>LongParameterList:FileJobs.kt$( title: CharSequence, message: CharSequence, readOnlyFileStore: PosixFileStore?, showAll: Boolean, positiveButtonText: CharSequence?, negativeButtonText: CharSequence?, neutralButtonText: CharSequence? )</ID>
+    <ID>LongParameterList:FileJobs.kt$( title: CharSequence, text: CharSequence?, subText: CharSequence?, info: CharSequence?, max: Int, progress: Int, indeterminate: Boolean, showCancel: Boolean )</ID>
+    <ID>LongParameterList:FileJobs.kt$ActionAllInfo$( var skipCopyMoveIntoItself: Boolean = false, var skipCopyMoveOverItself: Boolean = false, var merge: Boolean = false, var replace: Boolean = false, var skipMerge: Boolean = false, var skipReplace: Boolean = false, var skipCopyMoveError: Boolean = false, var skipDeleteError: Boolean = false, var skipRestoreSeLinuxContextError: Boolean = false, var skipSetGroupError: Boolean = false, var skipSetOwnerError: Boolean = false, var skipSetModeError: Boolean = false, var skipSetSeLinuxContextError: Boolean = false )</ID>
+    <ID>LongParameterList:FileListAdapter.kt$FileListAdapter.ViewHolder$( root: View, val itemLayout: CheckableForegroundLinearLayout, val iconLayout: View, val iconImage: ImageView, val directoryThumbnailImage: ImageView?, val thumbnailOutlineView: View?, val thumbnailIconImage: ImageView?, val thumbnailImage: ImageView, val appIconBadgeImage: ImageView, val badgeImage: ImageView, val nameText: TextView, val descriptionText: TextView?, val menuButton: ImageButton )</ID>
+    <ID>LongParameterList:FileListFragment.kt$FileListFragment.Binding$( val root: View, val drawerLayout: DrawerLayout? = null, val persistentDrawerLayout: PersistentDrawerLayout? = null, val persistentBarLayout: PersistentBarLayout, val appBarLayout: CoordinatorAppBarLayout, val toolbar: Toolbar, val overlayToolbar: Toolbar, val tabBarLayout: View, val tabLayout: TabLayout, val addTabButton: View, val breadcrumbLayout: BreadcrumbLayout, val searchProgress: ProgressBar, val contentLayout: ViewGroup, val progress: ProgressBar, val errorText: TextView, val emptyView: View, val swipeRefreshLayout: SwipeRefreshLayout, val recyclerView: RecyclerView, val bottomBarLayout: ViewGroup, val bottomToolbar: Toolbar, val bottomCreateFileNameEdit: EditText, val speedDialView: SpeedDialView )</ID>
+    <ID>LongParameterList:FileListFragment.kt$FileListFragment.MenuBinding$( val menu: Menu, val searchItem: MenuItem, val fileJobsItem: MenuItem, val viewSortItem: MenuItem, val viewListItem: MenuItem, val viewGridItem: MenuItem, val sortByNameItem: MenuItem, val sortByTypeItem: MenuItem, val sortBySizeItem: MenuItem, val sortByLastModifiedItem: MenuItem, val sortOrderAscendingItem: MenuItem, val sortDirectoriesFirstItem: MenuItem, val resetFolderViewSortItem: MenuItem, val useViewSortAsDefaultItem: MenuItem, val selectAllItem: MenuItem, val showHiddenFilesItem: MenuItem, val newTabItem: MenuItem )</ID>
+    <ID>LongParameterList:ImageInfo.kt$ExifInfo$( val dateTimeOriginal: Instant?, val gpsCoordinates: Pair&lt;Double, Double&gt;?, val gpsAltitude: Double?, val make: String?, val model: String?, val fNumber: Double?, val shutterSpeedValue: Double?, val focalLength: Double?, val photographicSensitivity: Int?, val software: String?, val description: String?, val artist: String?, val copyright: String? )</ID>
+    <ID>LongParameterList:ImageInfo.kt$ImageInfo$( val attributes: BasicFileAttributes, val width: Int, val height: Int, val mimeType: MimeType, val largeImageOrientation: LargeImageOrientation, /** Whether the bounds came from [ImageInfoCache] instead of the file. */ val fromCache: Boolean = false, /** * The thumbnail embedded in the EXIF data of a JPEG for the large view, as Coil would show * it (EXIF orientation applied), read from the header bytes the info read anyway. A preview * while the image loads when no file list thumbnail is cached. Owned by the one load. */ val exifThumbnail: Bitmap? = null, /** * For the debug log: `WxH` of [exifThumbnail], `unusable` for an embedded thumbnail that * does not show the whole image, `absent` for none, null if not looked for. */ val exifThumbnailState: String? = null )</ID>
+    <ID>LongParameterList:ImagePageLoader.kt$ImagePageLoader$( holder: Holder, path: Path, imageInfo: ImageInfo, bind: Any, isCurrentBind: () -&gt; Boolean, timing: ViewerLoadTiming )</ID>
+    <ID>LongParameterList:ImagePageLoader.kt$ImagePageLoader$( private val lifecycleOwner: LifecycleOwner, private val loads: PageLoadController, private val views: PageLoadViews, private val preloadGate: NeighborPreloadGate, private val newLargeImageDecoder: (Path) -&gt; ImageRegionDecoder, private val largeImageDecodeTimeoutMillis: Long, private val readPriority: ViewerReadPriority, private val swipeWindow: ViewerSwipeWindow, private val storedThumbnails: StoredThumbnails, private val preloadInfoTimeoutMillis: Long, private val readImageInfo: suspend (Path) -&gt; ImageInfo )</ID>
+    <ID>LongParameterList:ImageViewerAdapter.kt$ImageViewerAdapter$( private val lifecycleOwner: LifecycleOwner, private val listener: (View) -&gt; Unit, private val preloadGate: NeighborPreloadGate, private val newLargeImageDecoder: (Path) -&gt; ImageRegionDecoder = { PathImageRegionDecoder(it) }, private val largeImageDecodeTimeoutMillis: Long = LARGE_IMAGE_DECODE_TIMEOUT_MILLIS, private val readPriority: ViewerReadPriority = ViewerReadPriority.shared, internal val swipeWindow: ViewerSwipeWindow = ViewerSwipeWindow.shared, private val loadTimeoutMillis: Long = LOAD_TIMEOUT_MILLIS, private val storedThumbnails: StoredThumbnails = StoredThumbnails.Default, private val preloadInfoTimeoutMillis: Long = PRELOAD_INFO_TIMEOUT_MILLIS, private val readImageInfo: suspend (Path) -&gt; ImageInfo = { // The stream is closed if the page leaves the window meanwhile. withContext(Dispatchers.IO) { it.loadImageInfo { stream -&gt; swipeWindow.cancellable(stream, swipeWindow.readFor(it)) } } } )</ID>
+    <ID>LongParameterList:LinuxFileAttributes.kt$LinuxFileAttributes$( override val lastModifiedTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val lastAccessTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val creationTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val type: PosixFileType, override val size: Long, override val fileKey: Parcelable, override val owner: PosixUser?, override val group: PosixGroup?, override val mode: Set&lt;PosixFileModeBit&gt;?, override val seLinuxContext: ByteString? )</ID>
+    <ID>LongParameterList:NavigationListAdapter.kt$NavigationListAdapter$( @StyleRes shapeAppearance: Int, @StyleRes shapeAppearanceOverlay: Int, fillColor: ColorStateList?, @Px insetStart: Int, @Px insetEnd: Int, @Px insetTop: Int, @Px insetBottom: Int, context: Context )</ID>
+    <ID>LongParameterList:NavigationListAdapter.kt$NavigationListAdapter.ViewAttributes$( @Px val itemHorizontalPadding: Int, @Px val itemVerticalPadding: Int, val itemBackground: Drawable?, val itemForeground: Drawable?, @Px val itemIconSize: Int, val itemIconTint: ColorStateList?, @Px val itemIconPadding: Int, @StyleRes val itemTextAppearance: Int, val itemTextColor: ColorStateList?, @StyleRes val itemSubtitleTextAppearance: Int, val itemSubtitleTextColor: ColorStateList?, @Px val itemSubtitleTextSize: Float, @Px val dividerInsetStart: Int, @Px val dividerInsetEnd: Int, @Px val dividerVerticalPadding: Int )</ID>
+    <ID>LongParameterList:NfsApi.kt$NfsApi$( context: Long, file: Long, buffer: ByteArray, length: Int, offset: Long, pipeline: Boolean )</ID>
+    <ID>LongParameterList:NfsApi.kt$NfsApi$( context: Long, path: ByteArray, atimeSec: Long, atimeNsec: Long, mtimeSec: Long, mtimeNsec: Long )</ID>
+    <ID>LongParameterList:NfsCopyMove.kt$NfsCopyMove$( source: NfsPath, target: NfsPath, sourceAttributes: NfsStat, sourceMode: Int, targetAttributes: NfsStat?, copyOptions: CopyOptions )</ID>
+    <ID>LongParameterList:NotificationTemplate.kt$NotificationChannelTemplate$( val id: String, @StringRes val nameRes: Int, val importance: Int, @StringRes val descriptionRes: Int? = null, val group: String? = null, val showBadge: Boolean? = null, val sound: Pair&lt;Uri, AudioAttributes&gt;? = null, val lightEnabled: Boolean? = null, val lightColor: Int? = null, val vibrationEnabled: Boolean? = null, val vibrationPattern: LongArray? = null, val bypassDnd: Boolean? = null, val lockscreenVisibility: Int? = null, val allowBubbles: Boolean? = null )</ID>
+    <ID>LongParameterList:NotificationTemplate.kt$NotificationTemplate$( val channelTemplate: NotificationChannelTemplate, @ColorRes val colorRes: Int? = null, @DrawableRes val smallIcon: Int? = null, @StringRes val contentTitleRes: Int? = null, @StringRes val contentTextRes: Int? = null, val ongoing: Boolean? = null, val onlyAlertOnce: Boolean? = null, val autoCancel: Boolean? = null, val category: String? = null, val priority: Int? = null )</ID>
+    <ID>LongParameterList:OpenOptions.kt$OpenOptions$( val read: Boolean, val write: Boolean, val append: Boolean, val truncateExisting: Boolean, val create: Boolean, val createNew: Boolean, val deleteOnClose: Boolean, val sparse: Boolean, val sync: Boolean, val dsync: Boolean, val noFollowLinks: Boolean )</ID>
+    <ID>LongParameterList:PathInformation.kt$FileInformation$( val creationTime: FileTime, val lastAccessTime: FileTime, val lastWriteTime: FileTime, val changeTime: FileTime, val endOfFile: Long, val fileAttributes: Long, val fileId: Long )</ID>
+    <ID>LongParameterList:ReadArchive.kt$ReadArchive.Entry$( val name: String, val isEncrypted: Boolean, val lastModifiedTime: FileTime?, val lastAccessTime: FileTime?, val creationTime: FileTime?, val type: PosixFileType, val size: Long, val owner: PosixUser?, val group: PosixGroup?, val mode: Set&lt;PosixFileModeBit&gt;, val symbolicLinkTarget: String? )</ID>
+    <ID>LongParameterList:RemoteThumbnailDiskCache.kt$RemoteThumbnailDiskCache$( path: Path, attributes: BasicFileAttributes, width: Int, height: Int, options: Options, imageLoader: ImageLoader )</ID>
+    <ID>LongParameterList:RootablePath.kt$( path1: Path, path2: Path, isAttributeAccess: Boolean, localObject: T, rootObject: T, block: T.() -&gt; R )</ID>
+    <ID>LongParameterList:SmbFileAttributes.kt$SmbFileAttributes$( override val lastModifiedTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val lastAccessTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val creationTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val type: BasicFileType, override val size: Long, override val fileKey: Parcelable, private val attributes: Long )</ID>
+    <ID>LongParameterList:SmbShareFileAttributes.kt$SmbShareFileAttributes$( override val lastModifiedTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val lastAccessTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val creationTime: @WriteWith&lt;FileTimeParceler&gt; FileTime, override val type: BasicFileType, override val size: Long, override val fileKey: Parcelable, private val totalSpace: Long?, private val usableSpace: Long?, private val unallocatedSpace: Long? )</ID>
+    <ID>LongParameterList:StructStat.kt$StructStat$( val st_dev: Long, /*dev_t*/ val st_ino: Long, /*ino_t*/ val st_mode: Int, /*mode_t*/ val st_nlink: Long, /*nlink_t*/ val st_uid: Int, /*uid_t*/ val st_gid: Int, /*gid_t*/ val st_rdev: Long, /*dev_t*/ val st_size: Long, /*off_t*/ val st_blksize: Long, /*blksize_t*/ val st_blocks: Long, /*blkcnt_t*/ val st_atim: StructTimespec, val st_mtim: StructTimespec, val st_ctim: StructTimespec )</ID>
+    <ID>LongParameterList:URIExtensions.kt$( scheme: String?, userInfo: String?, host: String?, port: Int, path: String?, query: String?, fragment: String? )</ID>
+    <ID>LongParameterList:ViewerLoadTiming.kt$ViewerLoadTiming$( path: Path, preload: Boolean, loadId: Int? = null, holderId: Int? = null, position: Int? = null, isCurrent: () -&gt; Boolean = { !preload }, selectedAt: () -&gt; Long? = { null } )</ID>
+    <ID>LongParameterList:ViewerLoadTiming.kt$ViewerLoadTiming$( private val fileName: () -&gt; String?, private val source: () -&gt; String, private val preload: Boolean, private val isCurrent: () -&gt; Boolean = { !preload }, private val enabled: Boolean = DebugLog.isEnabled, private val clock: () -&gt; Long = { System.nanoTime() / 1_000_000 }, private val wallClock: () -&gt; Long = System::currentTimeMillis, private val sink: (String) -&gt; Unit = DebugLog::write, private val loadId: Int? = null, private val holderId: Int? = null, private val position: Int? = null, /** When the page of this load was selected, on [clock], or null while it is not selected. */ private val selectedAt: () -&gt; Long? = { null } )</ID>
+    <ID>LongParameterList:WriteArchive.kt$WriteArchive.Entry$( name: String, lastModifiedTime: FileTime?, lastAccessTime: FileTime?, creationTime: FileTime?, type: PosixFileType, size: Long, owner: PosixUser?, group: PosixGroup?, mode: Set&lt;PosixFileModeBit&gt;, symbolicLinkTarget: String? )</ID>
+    <ID>LoopWithTooManyJumpStatements:AppUpgraders.kt$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ArchiveReader.kt$ArchiveReader$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ArchiveReader.kt$ArchiveReader$while</ID>
+    <ID>LoopWithTooManyJumpStatements:Client.kt$Client$for</ID>
+    <ID>LoopWithTooManyJumpStatements:Client.kt$Client$while</ID>
+    <ID>LoopWithTooManyJumpStatements:ClientPool.kt$ClientPool$while</ID>
+    <ID>LoopWithTooManyJumpStatements:FileJobs.kt$CopyFileJob$while</ID>
+    <ID>LoopWithTooManyJumpStatements:FileJobs.kt$do</ID>
+    <ID>LoopWithTooManyJumpStatements:LinuxDirectoryStream.kt$LinuxDirectoryStream.PathIterator$while</ID>
+    <ID>LoopWithTooManyJumpStatements:LocalLinuxWatchService.kt$LocalLinuxWatchService.Poller$while</ID>
+    <ID>LoopWithTooManyJumpStatements:LocaleConfigCompat.kt$LocaleConfigCompat.Api21Impl$do</ID>
+    <ID>LoopWithTooManyJumpStatements:LocaleConfigCompat.kt$LocaleConfigCompat.Api21Impl$while</ID>
+    <ID>LoopWithTooManyJumpStatements:PathSettingsKeys.kt$PathSettingsKeys$for</ID>
+    <ID>LoopWithTooManyJumpStatements:PollingWatchService.kt$PollingWatchService.Poller$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ThumbnailPlaceholder.kt$ThumbnailPlaceholder$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ViewerLargeFileCache.kt$ViewerLargeFileCache$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ViewerReadPriority.kt$ViewerReadPriority$while</ID>
+    <ID>LoopWithTooManyJumpStatements:WalkFileTreeSearchable.kt$WalkFileTreeSearchable$for</ID>
+    <ID>LoopWithTooManyJumpStatements:WalkFileTreeSearchable.kt$WalkFileTreeSearchable$while</ID>
+    <ID>LoopWithTooManyJumpStatements:WatchServicePathObservable.kt$WatchServicePathObservable.Poller$while</ID>
+    <ID>MagicNumber:ActivityCompat.kt$0xFF</ID>
+    <ID>MagicNumber:AppUpgraders.kt$3</ID>
+    <ID>MagicNumber:BaseColorPreference.kt$BaseColorPreference$0xFF</ID>
+    <ID>MagicNumber:ByteArrayExtensions.kt$10</ID>
+    <ID>MagicNumber:ByteArrayExtensions.kt$4</ID>
+    <ID>MagicNumber:ByteBufferInputStream.kt$ByteBufferInputStream$0xFF</ID>
+    <ID>MagicNumber:ByteStringBuilder.kt$ByteStringBuilder$16</ID>
+    <ID>MagicNumber:CheckableItemBackground.kt$CheckableItemBackground$0.12f</ID>
+    <ID>MagicNumber:Client.kt$Client$1000</ID>
+    <ID>MagicNumber:Client.kt$Client$11</ID>
+    <ID>MagicNumber:Client.kt$Client$1_000_000</ID>
+    <ID>MagicNumber:CollatorFileNameExtensions.kt$0xFF</ID>
+    <ID>MagicNumber:Color.kt$0x00FFFFFF</ID>
+    <ID>MagicNumber:Color.kt$24</ID>
+    <ID>MagicNumber:Constants.kt$Constants$0x1000</ID>
+    <ID>MagicNumber:ContextExtensions.kt$0.5f</ID>
+    <ID>MagicNumber:ContextExtensions.kt$600</ID>
+    <ID>MagicNumber:ContextExtensions.kt$960</ID>
+    <ID>MagicNumber:CoordinatorAppBarLayout.kt$CoordinatorAppBarLayout$0xFF</ID>
+    <ID>MagicNumber:Crc32MessageDigest.kt$Crc32MessageDigest$16</ID>
+    <ID>MagicNumber:Crc32MessageDigest.kt$Crc32MessageDigest$24</ID>
+    <ID>MagicNumber:Crc32MessageDigest.kt$Crc32MessageDigest$3</ID>
+    <ID>MagicNumber:Crc32MessageDigest.kt$Crc32MessageDigest$4</ID>
+    <ID>MagicNumber:Crc32MessageDigest.kt$Crc32MessageDigest$8</ID>
+    <ID>MagicNumber:CrossfadeSubtitleToolbar.kt$CrossfadeSubtitleToolbar.AnimatorListener$0.5</ID>
+    <ID>MagicNumber:DisabledAlphaImageView.kt$DisabledAlphaImageView$0xFF</ID>
+    <ID>MagicNumber:DiskEntryExtensions.kt$12</ID>
+    <ID>MagicNumber:DocumentsContractCompat.kt$DocumentsContractCompat$3</ID>
+    <ID>MagicNumber:DocumentsContractCompat.kt$DocumentsContractCompat$4</ID>
+    <ID>MagicNumber:DocumentsContractCompat.kt$DocumentsContractCompat$5</ID>
+    <ID>MagicNumber:EditNfsServerFragment.kt$EditNfsServerFragment$65535</ID>
+    <ID>MagicNumber:ExifInterfaceExtensions.kt$15</ID>
+    <ID>MagicNumber:ExifThumbnail.kt$ExifThumbnail$1000</ID>
+    <ID>MagicNumber:ExifThumbnail.kt$ExifThumbnail$114</ID>
+    <ID>MagicNumber:ExifThumbnail.kt$ExifThumbnail$270</ID>
+    <ID>MagicNumber:ExifThumbnail.kt$ExifThumbnail$299</ID>
+    <ID>MagicNumber:ExifThumbnail.kt$ExifThumbnail$587</ID>
+    <ID>MagicNumber:ExifThumbnail.kt$ExifThumbnail$90</ID>
+    <ID>MagicNumber:ExternalStorageUri.kt$4</ID>
+    <ID>MagicNumber:FTPClientCompat.kt$4096</ID>
+    <ID>MagicNumber:FileExtensions.kt$1024</ID>
+    <ID>MagicNumber:FileExtensions.kt$1024L</ID>
+    <ID>MagicNumber:FileExtensions.kt$16L</ID>
+    <ID>MagicNumber:FileExtensions.kt$24</ID>
+    <ID>MagicNumber:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment$90f</ID>
+    <ID>MagicNumber:FileJobs.kt$ScanInfo$100</ID>
+    <ID>MagicNumber:FileListAdapter.kt$FileListAdapter$12f</ID>
+    <ID>MagicNumber:FileListAdapter.kt$FileListAdapter$4f</ID>
+    <ID>MagicNumber:FileListAdapter.kt$FileListAdapter$96</ID>
+    <ID>MagicNumber:FileListFragment.kt$FileListFragment$180</ID>
+    <ID>MagicNumber:FilePropertiesAudioTabFragment.kt$FilePropertiesAudioTabFragment$1000</ID>
+    <ID>MagicNumber:FilePropertiesImageTabFragment.kt$FilePropertiesImageTabFragment$10.0</ID>
+    <ID>MagicNumber:FilePropertiesVideoTabFragment.kt$FilePropertiesVideoTabFragment$1000</ID>
+    <ID>MagicNumber:FileProvider.kt$FileProvider.ChannelCallback$3</ID>
+    <ID>MagicNumber:FileSize.kt$FileSize$900</ID>
+    <ID>MagicNumber:FixLayoutSearchView.kt$FixLayoutSearchView$12</ID>
+    <ID>MagicNumber:FullImageFallback.kt$FullImageFallback$4</ID>
+    <ID>MagicNumber:ImageInfo.kt$ImageInfo$0.5</ID>
+    <ID>MagicNumber:ImageInfo.kt$ImageInfo$2048</ID>
+    <ID>MagicNumber:ImageInfo.kt$ImageInfo$4</ID>
+    <ID>MagicNumber:ImageInfo.kt$ImageInfoCache.&lt;no name provided&gt;$0.75f</ID>
+    <ID>MagicNumber:ImageInfo.kt$ImageInfoCache.&lt;no name provided&gt;$16</ID>
+    <ID>MagicNumber:ImagePageLoader.kt$ImagePageLoader$300</ID>
+    <ID>MagicNumber:InetAddressExtensions.kt$0xff</ID>
+    <ID>MagicNumber:InetAddressExtensions.kt$16</ID>
+    <ID>MagicNumber:InetAddressExtensions.kt$24</ID>
+    <ID>MagicNumber:InetAddressExtensions.kt$8</ID>
+    <ID>MagicNumber:LanSmbServerListLiveData.kt$LanSmbServerListLiveData$100</ID>
+    <ID>MagicNumber:LanSmbServerListLiveData.kt$LanSmbServerListLiveData$255</ID>
+    <ID>MagicNumber:LanSmbServerListLiveData.kt$LanSmbServerListLiveData$3</ID>
+    <ID>MagicNumber:LanSmbServerListLiveData.kt$LanSmbServerListLiveData$60</ID>
+    <ID>MagicNumber:LanSmbServerListLiveData.kt$LanSmbServerListLiveData$99</ID>
+    <ID>MagicNumber:LicensesDialogExtensions.kt$0.08f</ID>
+    <ID>MagicNumber:LicensesDialogExtensions.kt$0x00FFFFFF</ID>
+    <ID>MagicNumber:LicensesDialogExtensions.kt$0xFF</ID>
+    <ID>MagicNumber:LocalLinuxWatchService.kt$LocalLinuxWatchService.Poller$1024</ID>
+    <ID>MagicNumber:LocalLinuxWatchService.kt$LocalLinuxWatchService.Poller$4</ID>
+    <ID>MagicNumber:MediaMetadataRetrieverCompat.kt$38</ID>
+    <ID>MagicNumber:NavigationItems.kt$3</ID>
+    <ID>MagicNumber:NfsCopyMove.kt$NfsCopyMove$40</ID>
+    <ID>MagicNumber:NfsErrorKind.kt$8</ID>
+    <ID>MagicNumber:NfsStat.kt$NfsStat$10</ID>
+    <ID>MagicNumber:NfsStat.kt$NfsStat$3</ID>
+    <ID>MagicNumber:NfsStat.kt$NfsStat$4</ID>
+    <ID>MagicNumber:NfsStat.kt$NfsStat$5</ID>
+    <ID>MagicNumber:NfsStat.kt$NfsStat$6</ID>
+    <ID>MagicNumber:NfsStat.kt$NfsStat$7</ID>
+    <ID>MagicNumber:NfsStat.kt$NfsStat$8</ID>
+    <ID>MagicNumber:NfsStat.kt$NfsStat$9</ID>
+    <ID>MagicNumber:NfsTimeouts.kt$NfsTimeouts$10</ID>
+    <ID>MagicNumber:NfsTimeouts.kt$NfsTimeouts$11</ID>
+    <ID>MagicNumber:NfsTimeouts.kt$NfsTimeouts$12</ID>
+    <ID>MagicNumber:NfsTimeouts.kt$NfsTimeouts$16</ID>
+    <ID>MagicNumber:NfsTimeouts.kt$NfsTimeouts$1_000L</ID>
+    <ID>MagicNumber:PathAttributesFetcher.kt$PathAttributesFetcher$1_000_000</ID>
+    <ID>MagicNumber:PathPreference.kt$PathPreference$0x0000FFFF</ID>
+    <ID>MagicNumber:PathSettingsKeys.kt$PathSettingsKeys$0xFF</ID>
+    <ID>MagicNumber:PathSettingsKeys.kt$PathSettingsKeys$4</ID>
+    <ID>MagicNumber:PendingDeleteStore.kt$PendingDeleteStore$3</ID>
+    <ID>MagicNumber:PendingDeleteStore.kt$PendingDeleteStore$4</ID>
+    <ID>MagicNumber:PendingDeleteStore.kt$PendingDeleteStore$5</ID>
+    <ID>MagicNumber:PendingDeleteStore.kt$PendingDeleteStore$6</ID>
+    <ID>MagicNumber:PersistentBarLayout.kt$PersistentBarLayout$300</ID>
+    <ID>MagicNumber:PersistentDrawerLayout.kt$PersistentDrawerLayout$300</ID>
+    <ID>MagicNumber:Protocol.kt$Protocol.DAV$80</ID>
+    <ID>MagicNumber:Protocol.kt$Protocol.DAVS$443</ID>
+    <ID>MagicNumber:ProviderFtpFile.kt$ProviderFtpFile$3</ID>
+    <ID>MagicNumber:RemoteThumbnailDiskCache.kt$RemoteThumbnailDiskCache$384</ID>
+    <ID>MagicNumber:RemoteThumbnailDiskCache.kt$RemoteThumbnailDiskCache$5</ID>
+    <ID>MagicNumber:RemoteThumbnailDiskCache.kt$RemoteThumbnailDiskCache$512</ID>
+    <ID>MagicNumber:RemoteThumbnailDiskCache.kt$RemoteThumbnailDiskCache.&lt;no name provided&gt;$0.75f</ID>
+    <ID>MagicNumber:RemoteThumbnailDiskCache.kt$RemoteThumbnailDiskCache.&lt;no name provided&gt;$16</ID>
+    <ID>MagicNumber:SettingsTransfer.kt$SettingsTransfer$8192</ID>
+    <ID>MagicNumber:ShareTypes.kt$ShareTypes.STYPE_CLUSTER_DFS$0x08000000</ID>
+    <ID>MagicNumber:ShareTypes.kt$ShareTypes.STYPE_CLUSTER_FS$0x02000000</ID>
+    <ID>MagicNumber:ShareTypes.kt$ShareTypes.STYPE_CLUSTER_SOFS$0x04000000</ID>
+    <ID>MagicNumber:ShareTypes.kt$ShareTypes.STYPE_IPC$0x00000003</ID>
+    <ID>MagicNumber:ShareTypes.kt$ShareTypes.STYPE_TEMPORARY$0x40000000</ID>
+    <ID>MagicNumber:ShortcutToken.kt$ShortcutToken$128</ID>
+    <ID>MagicNumber:ShortcutToken.kt$ShortcutToken$32</ID>
+    <ID>MagicNumber:StorageManagerCompat.kt$PipeWriter$1024</ID>
+    <ID>MagicNumber:StorageManagerCompat.kt$PipeWriter$4</ID>
+    <ID>MagicNumber:ThemedSpeedDialView.kt$ThemedSpeedDialView$0.87f</ID>
+    <ID>MagicNumber:ThemedSpeedDialView.kt$ThemedSpeedDialView$10000</ID>
+    <ID>MagicNumber:ThemedSpeedDialView.kt$ThemedSpeedDialView$16</ID>
+    <ID>MagicNumber:ThemedSpeedDialView.kt$ThemedSpeedDialView$20</ID>
+    <ID>MagicNumber:UriByteStringExtensions.kt$0x7F</ID>
+    <ID>MagicNumber:UriByteStringExtensions.kt$10</ID>
+    <ID>MagicNumber:UriByteStringExtensions.kt$15</ID>
+    <ID>MagicNumber:UriByteStringExtensions.kt$3</ID>
+    <ID>MagicNumber:UriByteStringExtensions.kt$4</ID>
+    <ID>MagicNumber:UriByteStringExtensions.kt$9</ID>
+    <ID>MagicNumber:VideoFrameFetcher.kt$270</ID>
+    <ID>MagicNumber:VideoFrameFetcher.kt$3.0</ID>
+    <ID>MagicNumber:VideoFrameFetcher.kt$90</ID>
+    <ID>MagicNumber:ViewerFileBytesCache.kt$ViewerFileBytesCache$0.75f</ID>
+    <ID>MagicNumber:ViewerFileBytesCache.kt$ViewerFileBytesCache$16</ID>
+    <ID>MagicNumber:ViewerFileBytesCache.kt$ViewerFileBytesCache.Companion$1024</ID>
+    <ID>MagicNumber:ViewerFileBytesCache.kt$ViewerFileBytesCache.Companion$32L</ID>
+    <ID>MagicNumber:ViewerFileBytesCache.kt$ViewerFileBytesCache.Companion$8</ID>
+    <ID>MagicNumber:ViewerLoadTiming.kt$ViewerLoadTiming$1_000_000</ID>
+    <ID>MagicNumber:ViewerLoadTiming.kt$ViewerLoadTiming.Companion$4</ID>
+    <ID>MagicNumber:ViewerLoadTiming.kt$ViewerLoadTiming.Companion$5</ID>
+    <ID>MagicNumber:ViewerReadPriority.kt$ViewerReadPriority$1_000_000</ID>
+    <ID>MaxLineLength:LocaleConfigCompat.kt$LocaleConfigCompat.Api21Impl$Log.w(TAG, "The resource file pointed to by the given resource ID isn't found.", LogRedaction.copyForLog(e))</ID>
+    <ID>MaxLineLength:OpenTabsDebugLogTest.kt$OpenTabsDebugLogTest$assertEquals(true, Regex("""^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}(Z|[+-]\d\d:\d\d) OpenTabs """).containsMatchIn(line))</ID>
+    <ID>MaxLineLength:PathImageRegionDecoderTest.kt$PathImageRegionDecoderTest$val decoder = PathImageRegionDecoder(path, regionDecoderFactory = { null }, open = { ByteArrayInputStream(jpeg) })</ID>
+    <ID>MaxLineLength:SELinuxCompat.kt$SELinuxCompat$/* * @see android.os.SELinux * @see &lt;a href="https://android.googlesource.com/platform/frameworks/base/+/jb-mr1-release/core/java/android/os/SELinux.java"&gt; * jb-mr1-release/SELinux.java&lt;/a&gt; * @see &lt;a href="https://android.googlesource.com/platform/prebuilts/runtime/+/master/appcompat/hiddenapi-light-greylist.txt"&gt; * hiddenapi-light-greylist.txt&lt;/a&gt; */</ID>
+    <ID>MaxLineLength:ViewerLargeFileCache.kt$ViewerLargeFileCache$*</ID>
+    <ID>MaxLineLength:ViewerSwipeSimulationTest.kt$ViewerSwipeSimulationTest$println("loads=$loadsPerPosition thumbs=$thumbs waitedMs=$waitedMs outside=$outside elapsed=${(System.nanoTime()-started)/1_000_000}")</ID>
+    <ID>MaxLineLength:ViewerSwipeSimulationTest.kt$ViewerSwipeSimulationTest.SlowChunkedStream$private</ID>
+    <ID>MemberNameEqualsClassName:Client.kt$Client$private val client = SMBClient()</ID>
+    <ID>MemberNameEqualsClassName:RemoteCallback.kt$RemoteCallback$private val remoteCallback: IRemoteCallback?</ID>
+    <ID>MemberNameEqualsClassName:RemoteInputStream.kt$RemoteInputStream$private val remoteInputStream: IRemoteInputStream?</ID>
+    <ID>MemberNameEqualsClassName:RemotePathObservable.kt$RemotePathObservable$private val remotePathObservable: IRemotePathObservable?</ID>
+    <ID>MemberNameEqualsClassName:WriteArchive.kt$WriteArchive.Entry$internal val entry = ArchiveEntry.new2(archive)</ID>
+    <ID>ModifierOrder:NfsNative.kt$NfsNative$override external</ID>
+    <ID>NestedBlockDepth:ByteStringListPath.kt$ByteStringListPath$override fun normalize(): T</ID>
+    <ID>NestedBlockDepth:ClickableArrowKeyMovementMethod.kt$ClickableArrowKeyMovementMethod$private fun action(what: Int, view: TextView, text: Spannable): Boolean</ID>
+    <ID>NestedBlockDepth:Client.kt$Client$@Throws(ClientException::class) fun copyFile( source: Path, target: Path, copyAttributes: Boolean, openReparsePoint: Boolean, intervalMillis: Long, listener: ((Long) -&gt; Unit)? )</ID>
+    <ID>NestedBlockDepth:Client.kt$Client$@Throws(ClientException::class) fun createSymbolicLink( path: Path, reparseData: SymbolicLinkReparseData, fileAttributes: Set&lt;FileAttributes&gt;? = null )</ID>
+    <ID>NestedBlockDepth:Client.kt$Client$private inline fun &lt;R&gt; use( authority: Authority, replay: Boolean = false, waiter: Boolean = false, block: (Mount) -&gt; R ): R</ID>
+    <ID>NestedBlockDepth:CollatorFileNameExtensions.kt$fun Collator.getCollationKeyForFileName(source: String): CollationKey</ID>
+    <ID>NestedBlockDepth:CoordinatorScrollingFrameLayout.kt$CoordinatorScrollingFrameLayout$override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)</ID>
+    <ID>NestedBlockDepth:CoordinatorScrollingLinearLayout.kt$CoordinatorScrollingLinearLayout$override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)</ID>
+    <ID>NestedBlockDepth:EditSftpServerFragment.kt$EditSftpServerFragment$private fun getServerOrSetError(): SftpServer?</ID>
+    <ID>NestedBlockDepth:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
+    <ID>NestedBlockDepth:ExternalStorageProviderHacks.kt$ExternalStorageProviderHacks$fun transformQueryResult(uri: Uri, cursor: Cursor): Cursor</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.create(path: Path, createDirectory: Boolean)</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.delete( path: Path, transferInfo: TransferInfo?, actionAllInfo: ActionAllInfo, isDirectory: Boolean? = null )</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.rename(path: Path, newPath: Path)</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.restoreSeLinuxContext( path: Path, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setGroup( path: Path, group: PosixGroup, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setMode( path: Path, mode: Set&lt;PosixFileModeBit&gt;, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setOwner( path: Path, owner: PosixUser, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setSeLinuxContext( path: Path, seLinuxContext: String, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.write(file: Path, content: ByteArray): Boolean</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$ArchiveFileJob$@Throws(IOException::class) override fun run()</ID>
+    <ID>NestedBlockDepth:FileListFragment.kt$FileListFragment$override fun onActivityCreated(savedInstanceState: Bundle?)</ID>
+    <ID>NestedBlockDepth:FileListFragment.kt$FileListFragment$private fun openFileWithIntent(file: FileItem, withChooser: Boolean)</ID>
+    <ID>NestedBlockDepth:InetAddressExtensions.kt$fun KClass&lt;InetAddress&gt;.getLocalAddress(): InetAddress?</ID>
+    <ID>NestedBlockDepth:LinuxCopyMove.kt$LinuxCopyMove$@Throws(IOException::class) fun copy(source: ByteString, target: ByteString, copyOptions: CopyOptions)</ID>
+    <ID>NestedBlockDepth:ListThumbnailRequestTest.kt$ListThumbnailRequestTest$@Test fun realCameraSamples()</ID>
+    <ID>NestedBlockDepth:LocalLinuxWatchService.kt$LocalLinuxWatchService.Poller$override fun run()</ID>
+    <ID>NestedBlockDepth:LocaleConfigCompat.kt$LocaleConfigCompat.Api21Impl$@XmlRes private fun getLocaleConfigResourceId(context: Context): Int</ID>
+    <ID>NestedBlockDepth:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, visiting: Set&lt;String&gt; )</ID>
+    <ID>NestedBlockDepth:PackageManagerCompat.kt$fun PackageManager.getPackageArchiveInfoCompat(archiveFilePath: String, flags: Int): PackageInfo?</ID>
+    <ID>NestedBlockDepth:PdfPageFetcher.kt$PdfPageFetcher$override suspend fun fetch(): FetchResult</ID>
+    <ID>NestedBlockDepth:PersistentBarLayout.kt$PersistentBarLayout$override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)</ID>
+    <ID>NestedBlockDepth:PersistentDrawerLayout.kt$PersistentDrawerLayout$override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)</ID>
+    <ID>NestedBlockDepth:PollingWatchService.kt$PollingWatchService.Poller$@Throws(IOException::class) private fun getFiles(): Map&lt;Path, BasicFileAttributes&gt;</ID>
+    <ID>NestedBlockDepth:PollingWatchService.kt$PollingWatchService.Poller$override fun run()</ID>
+    <ID>NestedBlockDepth:ProviderFtpFile.kt$ProviderFtpFile$@Throws(IOException::class) override fun createOutputStream(offset: Long): OutputStream</ID>
+    <ID>NestedBlockDepth:SettingsPreferenceFragment.kt$SettingsPreferenceFragment$private fun shareDebugLog()</ID>
+    <ID>NestedBlockDepth:SftpCopyMove.kt$SftpCopyMove$@Throws(IOException::class) fun copy(source: SftpPath, target: SftpPath, copyOptions: CopyOptions)</ID>
+    <ID>NestedBlockDepth:SmbCopyMove.kt$SmbCopyMove$@Throws(IOException::class) fun copy(source: SmbPath, target: SmbPath, copyOptions: CopyOptions)</ID>
+    <ID>NestedBlockDepth:SmbWatchService.kt$SmbWatchService.Notifier$override fun run()</ID>
+    <ID>NestedBlockDepth:StorageManagerCompat.kt$PipeWriter$override fun run()</ID>
+    <ID>NestedBlockDepth:ThemedSpeedDialView.kt$ThemedSpeedDialView$override fun addActionItem( actionItem: SpeedDialActionItem, position: Int, animate: Boolean ): FabWithLabelView?</ID>
+    <ID>NestedBlockDepth:ViewerLargeFileCache.kt$ViewerLargeFileCache$private fun read( key: String, size: Int, timing: ViewerLoadTiming?, open: (offset: Long) -&gt; InputStream ): ByteArray?</ID>
+    <ID>NestedBlockDepth:ViewerReadPriority.kt$ViewerReadPriority$@Throws(StaleDecoderException::class) fun acquireBlocking( path: Path, onQueued: ((Int) -&gt; Unit)? = null, isCurrent: () -&gt; Boolean = { true } ): Turn</ID>
+    <ID>NestedBlockDepth:ViewerSwipeSimulationTest.kt$ViewerSwipeSimulationTest$@Test(timeout = 120_000) fun swipingOverTwelvePagesKeepsTheCurrentPageAndThumbnailsMoving()</ID>
+    <ID>NestedBlockDepth:WalkFileTreeSearchable.kt$WalkFileTreeSearchable$@Throws(IOException::class) private fun walkFileTreeForSearch(start: Path, visitor: FileVisitor&lt;in Path&gt;): Path</ID>
+    <ID>NestedBlockDepth:WebDavCopyMove.kt$WebDavCopyMove$@Throws(IOException::class) fun copy(source: WebDavPath, target: WebDavPath, copyOptions: CopyOptions)</ID>
+    <ID>NewLineAtEndOfFile:Crc32MessageDigest.kt$me.zhanghai.android.files.fileproperties.checksum.Crc32MessageDigest.kt</ID>
+    <ID>NewLineAtEndOfFile:DelegateSchemeFileSystemProvider.kt$me.zhanghai.android.files.provider.common.DelegateSchemeFileSystemProvider.kt</ID>
+    <ID>ProtectedMemberInFinalClass:CreateArchiveDialogFragment.kt$CreateArchiveDialogFragment$Binding : Binding</ID>
+    <ID>ReturnCount:AndroidFileTypeDetector.kt$AndroidFileTypeDetector$fun getMimeType(path: Path, attributes: BasicFileAttributes): String</ID>
+    <ID>ReturnCount:ArchiveFileSystemProvider.kt$ArchiveFileSystemProvider$@Throws(IOException::class) override fun isSameFile(path: Path, path2: Path): Boolean</ID>
+    <ID>ReturnCount:ByteBufferInputStream.kt$ByteBufferInputStream$override fun read(bytes: ByteArray, offset: Int, length: Int): Int</ID>
+    <ID>ReturnCount:ByteString.kt$ByteString$fun startsWith(prefix: ByteString, startIndex: Int = 0): Boolean</ID>
+    <ID>ReturnCount:ByteStringListPath.kt$ByteStringListPath$override fun endsWith(other: Path): Boolean</ID>
+    <ID>ReturnCount:ByteStringListPath.kt$ByteStringListPath$override fun relativize(other: Path): T</ID>
+    <ID>ReturnCount:ByteStringListPath.kt$ByteStringListPath$override fun resolve(other: Path): T</ID>
+    <ID>ReturnCount:ByteStringListPath.kt$ByteStringListPath$override fun startsWith(other: Path): Boolean</ID>
+    <ID>ReturnCount:CallAttempt.kt$CallAttempt$fun onFailure(failure: ClientException, transport: Boolean, elapsedMillis: Long): Next</ID>
+    <ID>ReturnCount:ClickableArrowKeyMovementMethod.kt$ClickableArrowKeyMovementMethod$private fun action(what: Int, view: TextView, text: Spannable): Boolean</ID>
+    <ID>ReturnCount:Client.kt$Client$@Throws(ClientException::class) fun getPathInformation(path: Path, openReparsePoint: Boolean): PathInformation</ID>
+    <ID>ReturnCount:Client.kt$Client$private fun reap(mount: Mount)</ID>
+    <ID>ReturnCount:Client.kt$Client$private fun writeAt( mount: Mount, file: Long, buffer: ByteArray, length: Int, offset: Long ): Int</ID>
+    <ID>ReturnCount:ClientSessionTest.kt$ClientSessionTest.FakeNfs$override fun list( context: Long, path: ByteArray, names: ArrayList&lt;ByteArray&gt;, stats: ArrayList&lt;LongArray&gt; ): Int</ID>
+    <ID>ReturnCount:CollatorFileNameExtensions.kt$private fun ByteArray.unsignedCompareTo(other: ByteArray): Int</ID>
+    <ID>ReturnCount:CoordinatorScrollingFrameLayout.kt$CoordinatorScrollingFrameLayout$private fun findScrollingView(viewGroup: ViewGroup = this): View?</ID>
+    <ID>ReturnCount:CoordinatorScrollingLinearLayout.kt$CoordinatorScrollingLinearLayout$private fun findScrollingView(viewGroup: ViewGroup = this): View?</ID>
+    <ID>ReturnCount:CopyMoveScaffold.kt$@Throws(IOException::class) internal fun &lt;P : Any&gt; checkExistingTarget( source: P, target: P, targetExists: Boolean, sourceSize: Long, copyOptions: CopyOptions, sameFile: () -&gt; Boolean = { source == target } ): Boolean</ID>
+    <ID>ReturnCount:DocumentResolver.kt$DocumentResolver$@RequiresApi(Build.VERSION_CODES.N) @Throws(ResolverException::class) private fun copyApi24( sourcePath: Path, targetPath: Path, intervalMillis: Long, listener: ((Long) -&gt; Unit)? ): Uri</ID>
+    <ID>ReturnCount:DocumentResolver.kt$DocumentResolver$@RequiresApi(Build.VERSION_CODES.N) @Throws(ResolverException::class) private fun moveApi24( sourcePath: Path, targetPath: Path, moveOnly: Boolean, intervalMillis: Long, listener: ((Long) -&gt; Unit)? ): Uri</ID>
+    <ID>ReturnCount:ExifInterfaceExtensions.kt$@SuppressLint("RestrictedApi") fun ExifInterface.inferDateTimeOriginal(lastModifiedTime: Instant): Instant?</ID>
+    <ID>ReturnCount:ExifThumbnail.kt$ExifThumbnail$fun decodeDetailed(source: BufferedSource, width: Int, height: Int, scale: Scale): Decoded</ID>
+    <ID>ReturnCount:ExifThumbnail.kt$ExifThumbnail$internal fun contentRect( thumbnailWidth: Int, thumbnailHeight: Int, imageWidth: Int, imageHeight: Int ): Rect?</ID>
+    <ID>ReturnCount:ExifThumbnail.kt$ExifThumbnail$private fun Bitmap.cropBars(content: Rect): Bitmap?</ID>
+    <ID>ReturnCount:ExternalStorageProviderHacks.kt$ExternalStorageProviderHacks$fun transformQueryResult(uri: Uri, cursor: Cursor): Cursor</ID>
+    <ID>ReturnCount:FTPClientCompat.kt$@Throws(IOException::class) fun FTPClient.mlistFileCompat(pathname: String): FTPFile?</ID>
+    <ID>ReturnCount:FileByteChannel.kt$FileByteChannel$@Throws(IOException::class) override fun onRead(position: Long, size: Int): ByteBuffer</ID>
+    <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
+    <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.delete( path: Path, transferInfo: TransferInfo?, actionAllInfo: ActionAllInfo, isDirectory: Boolean? = null )</ID>
+    <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.restoreSeLinuxContext( path: Path, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setGroup( path: Path, group: PosixGroup, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setMode( path: Path, mode: Set&lt;PosixFileModeBit&gt;, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setOwner( path: Path, owner: PosixUser, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setSeLinuxContext( path: Path, seLinuxContext: String, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.walkFileTreeForSettingAttributes( start: Path, recursive: Boolean, visitor: FileVisitor&lt;in Path&gt; ): Path</ID>
+    <ID>ReturnCount:FileJobs.kt$private fun FileJob.getReadOnlyFileStore(path: Path, exception: IOException): PosixFileStore?</ID>
+    <ID>ReturnCount:FileListAdapter.kt$FileListAdapter$private fun relativeParentPath(path: Path): String?</ID>
+    <ID>ReturnCount:FileListAdapter.kt$FileListAdapter$private fun selectFileRange(file: FileItem)</ID>
+    <ID>ReturnCount:FileListFragment.kt$FileListFragment$fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean</ID>
+    <ID>ReturnCount:FileListFragment.kt$FileListFragment$override fun openFile(file: FileItem)</ID>
+    <ID>ReturnCount:FileListFragment.kt$FileListFragment$private fun revealPendingPath()</ID>
+    <ID>ReturnCount:FileListFragment.kt$FileListFragment.&lt;no name provided&gt;$override fun onTabSelected(tab: TabLayout.Tab)</ID>
+    <ID>ReturnCount:FileListViewModel.kt$FileListViewModel$fun closeTab(id: Long): Boolean</ID>
+    <ID>ReturnCount:FileListViewModel.kt$FileListViewModel$private fun saveLeavingScroll(scrollState: Parcelable?)</ID>
+    <ID>ReturnCount:FileListViewModel.kt$FileListViewModel.FileListSwitchMapLiveData$private fun updateSource()</ID>
+    <ID>ReturnCount:FileNameDialogFragment.kt$FileNameDialogFragment$override fun isNameValid(name: String): Boolean</ID>
+    <ID>ReturnCount:FilePropertiesBasicTabFragment.kt$FilePropertiesBasicTabFragment.&lt;no name provided&gt;$private fun visit( path: Path?, attributes: BasicFileAttributes?, exception: IOException? ): FileVisitResult</ID>
+    <ID>ReturnCount:FileRangeSelection.kt$FileRangeSelection$fun indices(itemCount: Int, anchorIndex: Int, targetIndex: Int): IntRange?</ID>
+    <ID>ReturnCount:FullImageFallback.kt$FullImageFallback$fun decodeRegion( image: FallbackImage, sourceRect: Rect, sampleSize: Int, config: Bitmap.Config ): Bitmap</ID>
+    <ID>ReturnCount:ImageInfo.kt$private fun readImageInfo( attributes: BasicFileAttributes, mimeType: MimeType, openForBounds: () -&gt; BufferedSource, openForOrientation: () -&gt; BufferedSource, // Only for a JPEG, whose EXIF sits in the header bytes read anyway. jpegSource: BufferedSource? ): ImageInfo</ID>
+    <ID>ReturnCount:ImageViewerAdapter.kt$ImageViewerAdapter$fun onPageSelected(position: Int)</ID>
+    <ID>ReturnCount:ImageViewerAdapter.kt$ImageViewerAdapter.ViewHolder$internal fun isCancelledRead(error: Throwable?): Boolean</ID>
+    <ID>ReturnCount:IncompleteFiles.kt$IncompleteFiles$fun &lt;T&gt; withoutPending(group: G, items: List&lt;T&gt;, keyOf: (T) -&gt; K): List&lt;T&gt;</ID>
+    <ID>ReturnCount:InetAddressExtensions.kt$fun KClass&lt;InetAddress&gt;.getLocalAddress(): InetAddress?</ID>
+    <ID>ReturnCount:LinuxDirectoryStream.kt$LinuxDirectoryStream.PathIterator$override fun hasNext(): Boolean</ID>
+    <ID>ReturnCount:LinuxDirectoryStream.kt$LinuxDirectoryStream.PathIterator$private fun getNextPathLocked(): Path?</ID>
+    <ID>ReturnCount:LinuxPath.kt$LinuxPath$private fun File.isAccessibleInStorageVolume( storageVolumeDirectory: File, isAttributeAccess: Boolean ): Boolean</ID>
+    <ID>ReturnCount:LocalLinuxFileSystemProvider.kt$LocalLinuxFileSystemProvider$@Throws(IOException::class) override fun isSameFile(path: Path, path2: Path): Boolean</ID>
+    <ID>ReturnCount:NfsCopyMove.kt$NfsCopyMove.&lt;no name provided&gt;$override fun rename(): Boolean</ID>
+    <ID>ReturnCount:NfsErrorKind.kt$internal fun nfsErrorKind(errno: Int, message: String?): NfsErrorKind?</ID>
+    <ID>ReturnCount:NfsNetworkWatcher.kt$NfsNetworkWatcher$@Synchronized fun start(context: Context)</ID>
+    <ID>ReturnCount:NfsPath.kt$NfsPath$override fun mountAbsoluteLink(target: ByteString): NfsPath?</ID>
+    <ID>ReturnCount:NfsTimeouts.kt$NfsTimeouts$fun abortOnNetworkLoss( host: String, localAddress: ByteArray?, remainingAddresses: List&lt;ByteArray&gt;? ): Boolean</ID>
+    <ID>ReturnCount:NfsTimeouts.kt$NfsTimeouts$private fun unmapIpv4(address: ByteArray): ByteArray</ID>
+    <ID>ReturnCount:OpenTabsPersistence.kt$OpenTabsPersistence$fun onEnabledChanged(): Boolean</ID>
+    <ID>ReturnCount:OpenTabsPersistence.kt$OpenTabsPersistence$fun save(paths: List&lt;Path&gt;, selectedIndex: Int, picking: Boolean): Boolean</ID>
+    <ID>ReturnCount:PageLoadController.kt$PageLoadController$fun keepsItsLoad(slot: LoadSlot, path: Path): Boolean</ID>
+    <ID>ReturnCount:PageLoadController.kt$PageLoadController$fun onSelected(state: PageLoadState, progressBytes: Long, hasScheduledCheck: Boolean): StallCheck</ID>
+    <ID>ReturnCount:PageLoadController.kt$PageLoadController$fun onStallCheck(path: Path, state: PageLoadState, progressBytes: Long): StallCheck</ID>
+    <ID>ReturnCount:PageLoadController.kt$PageLoadController$fun takeFailedForReload(path: Path, isLoadActive: () -&gt; Boolean): Boolean</ID>
+    <ID>ReturnCount:ParcelCompat.kt$fun &lt;E : Parcelable?, L : MutableList&lt;E&gt;&gt; Parcel.readParcelableListCompat( list: L, classLoader: ClassLoader? ): L</ID>
+    <ID>ReturnCount:PathAttributesFetcher.kt$PathAttributesFetcher$private suspend fun fetchUntimed(): FetchResult?</ID>
+    <ID>ReturnCount:PathDialogFragment.kt$PathDialogFragment$override fun isNameValid(name: String): Boolean</ID>
+    <ID>ReturnCount:PathDialogFragment.kt$PathDialogFragment$private fun String.toPathOrNull(): Path?</ID>
+    <ID>ReturnCount:PathExtensions.kt$fun Path.resolveForeign(other: Path): Path</ID>
+    <ID>ReturnCount:PathSettingsKeys.kt$PathSettingsKeys$fun canonicalUriForLegacySuffix(suffix: String): String?</ID>
+    <ID>ReturnCount:PathSettingsKeys.kt$PathSettingsKeys$private fun canonicalUriFromLegacyUri(suffix: String): String?</ID>
+    <ID>ReturnCount:PinnedShortcutMigration.kt$PinnedShortcutMigration$@SuppressLint("RestrictedApi") internal fun updated(context: Context, shortcut: ShortcutInfoCompat): ShortcutInfoCompat?</ID>
+    <ID>ReturnCount:ProviderFtpFile.kt$ProviderFtpFile$override fun isRemovable(): Boolean</ID>
+    <ID>ReturnCount:RemoteThumbnailDiskCache.kt$RemoteThumbnailDiskCache$fun entryToWrite(result: SuccessResult, size: Size): Pair&lt;String, Bitmap&gt;?</ID>
+    <ID>ReturnCount:RemoteThumbnailDiskCache.kt$RemoteThumbnailDiskCache$fun readStored( path: Path, attributes: BasicFileAttributes, width: Int, height: Int, options: Options, imageLoader: ImageLoader ): SourceResult?</ID>
+    <ID>ReturnCount:RemoteThumbnailDiskCache.kt$RemoteThumbnailDiskCache$fun thumbnailSize(size: Size): Pair&lt;Int, Int&gt;?</ID>
+    <ID>ReturnCount:RemoteThumbnailDiskCache.kt$RemoteThumbnailDiskCache$fun write(diskCache: DiskCache, key: String, bitmap: Bitmap): Boolean</ID>
+    <ID>ReturnCount:SetPrincipalDialogFragment.kt$SetPrincipalDialogFragment$private fun setPrincipal()</ID>
+    <ID>ReturnCount:SftpCopyMove.kt$SftpCopyMove.&lt;no name provided&gt;$override fun rename(): Boolean</ID>
+    <ID>ReturnCount:ShortcutToken.kt$ShortcutToken$fun verify(intent: Intent, path: Path): Boolean</ID>
+    <ID>ReturnCount:SmbFileSystemProvider.kt$SmbFileSystemProvider$override fun isSameFile(path: Path, path2: Path): Boolean</ID>
+    <ID>ReturnCount:TabLayoutScroll.kt$internal fun TabLayout.scrollTabIntoView(index: Int)</ID>
+    <ID>ReturnCount:ThrowableExtensions.kt$fun Throwable.toUserMessage(): String</ID>
+    <ID>ReturnCount:ThumbnailPlaceholder.kt$ThumbnailPlaceholder$@OptIn(ExperimentalCoilApi::class) fun storedThumbnail(diskCache: DiskCache?, path: Path): CachedThumbnail?</ID>
+    <ID>ReturnCount:TrailLiveData.kt$TrailLiveData$fun navigateUp(): Boolean</ID>
+    <ID>ReturnCount:ViewExtensions.kt$fun &lt;T : View&gt; View.findViewByClass(clazz: Class&lt;T&gt;): T?</ID>
+    <ID>ReturnCount:ViewerFileBytesCache.kt$ViewerFileBytesCache$@Throws(IOException::class) fun getOrRead(path: Path, attributes: BasicFileAttributes?, read: () -&gt; ByteArray): ByteArray</ID>
+    <ID>ReturnCount:ViewerLargeFileCache.kt$@Throws(IOException::class) internal fun Path.newInputStreamAt(offset: Long): InputStream</ID>
+    <ID>ReturnCount:ViewerLargeFileCache.kt$ViewerLargeFileCache$@Throws(IOException::class) fun readOrNull( path: Path, attributes: BasicFileAttributes?, timing: ViewerLoadTiming? = null, open: (offset: Long) -&gt; InputStream ): ByteArray?</ID>
+    <ID>ReturnCount:ViewerLargeFileCache.kt$ViewerLargeFileCache$private fun read( key: String, size: Int, timing: ViewerLoadTiming?, open: (offset: Long) -&gt; InputStream ): ByteArray?</ID>
+    <ID>ReturnCount:ViewerLoadTiming.kt$ViewerLoadTiming.Companion$fun extension(fileName: String?): String</ID>
+    <ID>ReturnCount:ViewerReadPriority.kt$ViewerReadPriority$fun release(turn: Turn)</ID>
+    <ID>ReturnCount:ViewerReadPriority.kt$ViewerReadPriority$private fun tryStartLocked(path: Path, waiter: Waiter): Turn?</ID>
+    <ID>ReturnCount:ViewerSwipeWindow.kt$ViewerSwipeWindow$fun readFor(path: Path): Read</ID>
+    <ID>ReturnCount:ViewerSwipeWindow.kt$ViewerSwipeWindow$private fun isInWindowLocked(path: Path): Boolean</ID>
+    <ID>ReturnCount:WalkFileTreeSearchable.kt$WalkFileTreeSearchable$private fun Path.followLink(): FollowedLink?</ID>
+    <ID>ReturnCount:WalkFileTreeSearchable.kt$WalkFileTreeSearchable$private fun Path.resolveSymbolicLink(): Path?</ID>
+    <ID>SpreadOperator:Client.kt$Client$( DavResource(getClient(path.authority), path.url), *FILE_PROPERTIES )</ID>
+    <ID>SpreadOperator:Client.kt$Client$(1, *FILE_PROPERTIES)</ID>
+    <ID>SpreadOperator:FileJobs.kt$(*options)</ID>
+    <ID>SpreadOperator:FileJobs.kt$(group, *options)</ID>
+    <ID>SpreadOperator:FileJobs.kt$(owner, *options)</ID>
+    <ID>SpreadOperator:FileJobs.kt$(seLinuxContext.toByteString(), *options)</ID>
+    <ID>SpreadOperator:FileJobs.kt$(target, *options)</ID>
+    <ID>SpreadOperator:FilePropertiesDialogFragment.kt$FilePropertiesDialogFragment$(childFragmentManager, *tabs)</ID>
+    <ID>SpreadOperator:ForeignCopyMove.kt$ForeignCopyMove$(BasicFileAttributes::class.java, *linkOptions)</ID>
+    <ID>SpreadOperator:ForeignCopyMove.kt$ForeignCopyMove.ForeignMove$(source, target, *copyOptions.toArray())</ID>
+    <ID>SpreadOperator:ForeignCopyMove.kt$ForeignCopyMove.ForeignStreamCopy$(*openOptions)</ID>
+    <ID>SpreadOperator:LazyReflection.kt$( getReflectedClass(declaringClassName), *getParameterTypes(parameterTypes) )</ID>
+    <ID>SpreadOperator:LazyReflection.kt$( getReflectedClass(declaringClassName), methodName, *getParameterTypes(parameterTypes) )</ID>
+    <ID>SpreadOperator:LazyReflection.kt$(declaringClass, *getParameterTypes(parameterTypes))</ID>
+    <ID>SpreadOperator:LazyReflection.kt$(declaringClass, methodName, *getParameterTypes(parameterTypes))</ID>
+    <ID>SpreadOperator:OpenOptions.kt$(*this)</ID>
+    <ID>SpreadOperator:PathAttributesFetcher.kt$PathAttributesFetcher$(*openOptions)</ID>
+    <ID>SpreadOperator:PathAttributesFetcher.kt$PathAttributesFetcher$(path, *openOptions)</ID>
+    <ID>SpreadOperator:RemoteFileSystemProviderInterface.kt$RemoteFileSystemProviderInterface$( // We have to explicitly specify the Class type here, or it will be resolved to the // String overload. path.value(), type.value&lt;Class&lt;BasicFileAttributes&gt;&gt;(), *options.value() )</ID>
+    <ID>SpreadOperator:RemoteFileSystemProviderInterface.kt$RemoteFileSystemProviderInterface$(directory.value(), *attributes.value)</ID>
+    <ID>SpreadOperator:RemoteFileSystemProviderInterface.kt$RemoteFileSystemProviderInterface$(file.value(), *options.value())</ID>
+    <ID>SpreadOperator:RemoteFileSystemProviderInterface.kt$RemoteFileSystemProviderInterface$(file.value(), options.value(), *attributes.value)</ID>
+    <ID>SpreadOperator:RemoteFileSystemProviderInterface.kt$RemoteFileSystemProviderInterface$(link.value(), target.value(), *attributes.value)</ID>
+    <ID>SpreadOperator:RemoteFileSystemProviderInterface.kt$RemoteFileSystemProviderInterface$(path.value(), *modes.value())</ID>
+    <ID>SpreadOperator:RemoteFileSystemProviderInterface.kt$RemoteFileSystemProviderInterface$(source.value(), target.value(), *options.value)</ID>
+    <ID>SwallowedException:AbstractFileByteChannel.kt$AbstractFileByteChannel.ReadBuffer$e: Exception</ID>
+    <ID>SwallowedException:ActivityResultLauncherExtensions.kt$e: ActivityNotFoundException</ID>
+    <ID>SwallowedException:Client.kt$Client$e: NegativeReplyCodeException</ID>
+    <ID>SwallowedException:Client.kt$Client$e: NotFoundException</ID>
+    <ID>SwallowedException:ClientSessionTest.kt$ClientSessionTest$e: ExecutionException</ID>
+    <ID>SwallowedException:ContextExtensions.kt$e: ActivityNotFoundException</ID>
+    <ID>SwallowedException:CopyMoveScaffold.kt$e: NoSuchFileException</ID>
+    <ID>SwallowedException:CopyMoveScaffoldTest.kt$CopyMoveScaffoldTest$e: IllegalStateException</ID>
+    <ID>SwallowedException:CopyMoveScaffoldTest.kt$CopyMoveScaffoldTest$e: InterruptedIOException</ID>
+    <ID>SwallowedException:CurrentBindDecoderTest.kt$CurrentBindDecoderTest$e: StaleDecoderException</ID>
+    <ID>SwallowedException:DebugLog.kt$DebugLog$t: Throwable</ID>
+    <ID>SwallowedException:DocumentResolver.kt$DocumentResolver$e: ResolverException</ID>
+    <ID>SwallowedException:DocumentResolver.kt$DocumentResolver$e: UnsupportedOperationException</ID>
+    <ID>SwallowedException:FileJobs.kt$MoveFileJob$e: IOException</ID>
+    <ID>SwallowedException:FileListAdapter.kt$FileListAdapter$e: Exception</ID>
+    <ID>SwallowedException:FilePropertiesImageTabFragment.kt$FilePropertiesImageTabFragment$e: Exception</ID>
+    <ID>SwallowedException:FilePropertiesVideoTabFragment.kt$FilePropertiesVideoTabFragment$e: Exception</ID>
+    <ID>SwallowedException:FileProvider.kt$FileProvider$e: UnsupportedOperationException</ID>
+    <ID>SwallowedException:ForeignCopyMove.kt$ForeignCopyMove.ForeignStreamCopy$e: FileAlreadyExistsException</ID>
+    <ID>SwallowedException:ForeignCopyMoveTest.kt$ForeignCopyMoveTest$e: FileAlreadyExistsException</ID>
+    <ID>SwallowedException:ForeignCopyMoveTest.kt$ForeignCopyMoveTest$e: IOException</ID>
+    <ID>SwallowedException:FragmentExtensions.kt$e: ActivityNotFoundException</ID>
+    <ID>SwallowedException:FutureExtensions.kt$&lt;no name provided&gt;$e: Exception</ID>
+    <ID>SwallowedException:InetAddressExtensions.kt$e: UnknownHostException</ID>
+    <ID>SwallowedException:LibSuFileServiceLauncher.kt$LibSuFileServiceLauncher$e: IOException</ID>
+    <ID>SwallowedException:LinuxDirectoryStream.kt$LinuxDirectoryStream.PathIterator$e: SyscallException</ID>
+    <ID>SwallowedException:LocaleConfigCompat.kt$LocaleConfigCompat.Api21Impl$e: FileNotFoundException</ID>
+    <ID>SwallowedException:NfsCopyMove.kt$NfsCopyMove$e: ClientException</ID>
+    <ID>SwallowedException:NfsNetworkWatcher.kt$NfsNetworkWatcher.Worker$e: RejectedExecutionException</ID>
+    <ID>SwallowedException:OpenFileActivity.kt$OpenFileActivity$e: RuntimeException</ID>
+    <ID>SwallowedException:ParcelableDirectoryStream.kt$ParcelableDirectoryStream$e: DirectoryIteratorException</ID>
+    <ID>SwallowedException:PathExtensions.kt$e: UnsupportedOperationException</ID>
+    <ID>SwallowedException:PathObserver.kt$PathObserver$e: UnsupportedOperationException</ID>
+    <ID>SwallowedException:PathSettingsKeys.kt$PathSettingsKeys$e: Exception</ID>
+    <ID>SwallowedException:PendingDeleteStore.kt$PendingDeleteStore$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:PinnedShortcutMigration.kt$PinnedShortcutMigration$e: RuntimeException</ID>
+    <ID>SwallowedException:PollingWatchService.kt$PollingWatchService.Poller$e: DirectoryIteratorException</ID>
+    <ID>SwallowedException:PreviousProcessExit.kt$PreviousProcessExit$e: Exception</ID>
+    <ID>SwallowedException:Resolver.kt$Resolver$e: ResolverException</ID>
+    <ID>SwallowedException:SettingsTransfer.kt$SettingsTransfer$e: Exception</ID>
+    <ID>SwallowedException:SettingsTransfer.kt$SettingsTransfer$e: JSONException</ID>
+    <ID>SwallowedException:SftpCopyMove.kt$SftpCopyMove$e: ClientException</ID>
+    <ID>SwallowedException:ShortcutToken.kt$ShortcutToken$e: Exception</ID>
+    <ID>SwallowedException:ShortcutToken.kt$ShortcutToken$e: RuntimeException</ID>
+    <ID>SwallowedException:SmbCopyMove.kt$SmbCopyMove$e: ClientException</ID>
+    <ID>SwallowedException:ThumbnailPlaceholder.kt$ThumbnailPlaceholder$e: IOException</ID>
+    <ID>SwallowedException:URIExtensions.kt$e: URISyntaxException</ID>
+    <ID>SwallowedException:ViewerBlockedReadCancelTest.kt$ViewerBlockedReadCancelTest$e: IOException</ID>
+    <ID>SwallowedException:ViewerLargeFileCache.kt$e: IOException</ID>
+    <ID>SwallowedException:ViewerLargeFileCache.kt$e: UnsupportedOperationException</ID>
+    <ID>SwallowedException:ViewerSwipeWindowTest.kt$ViewerSwipeWindowTest$e: IOException</ID>
+    <ID>SwallowedException:ViewerSwipeWindowTest.kt$ViewerSwipeWindowTest$e: ViewerReadCancelledException</ID>
+    <ID>SwallowedException:WalkFileTreeSearchable.kt$WalkFileTreeSearchable$e: IOException</ID>
+    <ID>SwallowedException:WalkFileTreeSearchable.kt$WalkFileTreeSearchable$e: RuntimeException</ID>
+    <ID>SwallowedException:WatchServicePathObservable.kt$WatchServicePathObservable.Poller$e: ClosedWatchServiceException</ID>
+    <ID>SwallowedException:WebDavCopyMove.kt$WebDavCopyMove$e: DavException</ID>
+    <ID>ThrowingExceptionFromFinally:LinuxCopyMove.kt$LinuxCopyMove$throw e.toFileSystemException(source.toString())</ID>
+    <ID>ThrowingExceptionFromFinally:LinuxCopyMove.kt$LinuxCopyMove$throw e.toFileSystemException(target.toString())</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:ByteString.kt$ByteString$IndexOutOfBoundsException()</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:ByteStringBuilder.kt$ByteStringBuilder$IndexOutOfBoundsException()</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:GeocoderExtensions.kt$NullPointerException()</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:InputStreamCompat.kt$&lt;no name provided&gt;$IndexOutOfBoundsException()</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:TextEditorViewModel.kt$TextEditorViewModel$Throwable()</ID>
+    <ID>ThrowsCount:AbstractFileByteChannel.kt$AbstractFileByteChannel.ReadBuffer$@Throws(IOException::class) private fun fillBuffer(future: Future&lt;ByteBuffer&gt;): Boolean</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) fun checkAccess(path: Path, desiredAccess: Set&lt;AccessMask&gt;, openReparsePoint: Boolean)</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) fun copyFile( source: Path, target: Path, copyAttributes: Boolean, openReparsePoint: Boolean, intervalMillis: Long, listener: ((Long) -&gt; Unit)? )</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) fun createDirectory(path: Path, fileAttributes: Set&lt;FileAttributes&gt;? = null)</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) fun createLink(path: Path, link: Path, openReparsePoint: Boolean)</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) fun createSymbolicLink( path: Path, reparseData: SymbolicLinkReparseData, fileAttributes: Set&lt;FileAttributes&gt;? = null )</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) fun delete(path: Path)</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) fun getPathInformation(path: Path, openReparsePoint: Boolean): PathInformation</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) fun openDirectoryIterator(path: Path): CloseableIterator&lt;Path&gt;</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) fun readSymbolicLink(path: Path): SymbolicLinkReparseData</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) fun rename(path: Path, newPath: Path)</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) fun setFileInformation( path: Path, openReparsePoint: Boolean, fileInformation: FileSettableInformation )</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) private fun getClient(authority: Authority): SFTPClient</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(ClientException::class) private fun getSession(authority: Authority): Session</ID>
+    <ID>ThrowsCount:Client.kt$Client$@Throws(IOException::class) private fun createClient(authority: Authority): FTPClient</ID>
+    <ID>ThrowsCount:Client.kt$Client$internal fun closeFile(path: Path, file: Long, deleteOnClose: Boolean)</ID>
+    <ID>ThrowsCount:Client.kt$Client$private inline fun &lt;R&gt; useExisting( file: Long, requireSession: Boolean = true, yieldToWaiters: Boolean = false, block: (Mount) -&gt; R ): R</ID>
+    <ID>ThrowsCount:CopyMoveScaffold.kt$private fun copyToTarget(copy: StreamCopy, inputStream: InputStream, copyOptions: CopyOptions)</ID>
+    <ID>ThrowsCount:DocumentCopyMove.kt$DocumentCopyMove$@Throws(IOException::class) fun copy(source: DocumentPath, target: DocumentPath, copyOptions: CopyOptions): Uri</ID>
+    <ID>ThrowsCount:DocumentCopyMove.kt$DocumentCopyMove$@Throws(IOException::class) fun move(source: DocumentPath, target: DocumentPath, copyOptions: CopyOptions): Uri</ID>
+    <ID>ThrowsCount:DocumentResolver.kt$DocumentResolver$@RequiresApi(Build.VERSION_CODES.N) @Throws(ResolverException::class) private fun copyApi24( sourcePath: Path, targetPath: Path, intervalMillis: Long, listener: ((Long) -&gt; Unit)? ): Uri</ID>
+    <ID>ThrowsCount:DocumentResolver.kt$DocumentResolver$@RequiresApi(Build.VERSION_CODES.N) @Throws(ResolverException::class) private fun moveApi24( sourcePath: Path, targetPath: Path, moveOnly: Boolean, intervalMillis: Long, listener: ((Long) -&gt; Unit)? ): Uri</ID>
+    <ID>ThrowsCount:FileByteChannel.kt$internal fun closeAfterFlush( flushWrite: () -&gt; Unit, closeFile: () -&gt; Unit, onHandleClosed: () -&gt; Unit )</ID>
+    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.archive( file: Path, writer: ArchiveWriter, entryName: Path, archiveFile: Path, transferInfo: TransferInfo )</ID>
+    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
+    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.create(path: Path, createDirectory: Boolean)</ID>
+    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.delete( path: Path, transferInfo: TransferInfo?, actionAllInfo: ActionAllInfo, isDirectory: Boolean? = null )</ID>
+    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.rename(path: Path, newPath: Path)</ID>
+    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.restoreSeLinuxContext( path: Path, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setGroup( path: Path, group: PosixGroup, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setMode( path: Path, mode: Set&lt;PosixFileModeBit&gt;, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setOwner( path: Path, owner: PosixUser, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setSeLinuxContext( path: Path, seLinuxContext: String, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
+    <ID>ThrowsCount:ForeignCopyMove.kt$ForeignCopyMove$@Throws(IOException::class) fun copy(source: Path, target: Path, vararg options: CopyOption)</ID>
+    <ID>ThrowsCount:FtpCopyMove.kt$FtpCopyMove$@Throws(IOException::class) fun copy(source: FtpPath, target: FtpPath, copyOptions: CopyOptions)</ID>
+    <ID>ThrowsCount:FtpCopyMove.kt$FtpCopyMove$@Throws(IOException::class) fun move(source: FtpPath, target: FtpPath, copyOptions: CopyOptions)</ID>
+    <ID>ThrowsCount:FutureExtensions.kt$&lt;no name provided&gt;$@Throws(ExecutionException::class, InterruptedException::class, TimeoutException::class) private inline fun transformGet(get: () -&gt; T): R</ID>
+    <ID>ThrowsCount:HostKeys.kt$HostKeys$internal fun replaceText(text: String?)</ID>
+    <ID>ThrowsCount:LibSuFileServiceLauncher.kt$LibSuFileServiceLauncher$@Throws(RemoteFileSystemException::class) fun launchService(): IRemoteFileService</ID>
+    <ID>ThrowsCount:LinuxCopyMove.kt$LinuxCopyMove$@Throws(IOException::class) fun copy(source: ByteString, target: ByteString, copyOptions: CopyOptions)</ID>
+    <ID>ThrowsCount:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, visiting: Set&lt;String&gt; )</ID>
+    <ID>ThrowsCount:NfsCopyMove.kt$NfsCopyMove$private fun copyFollowed( source: NfsPath, target: NfsPath, targetAttributes: NfsStat?, copyOptions: CopyOptions, visiting: Set&lt;String&gt; )</ID>
+    <ID>ThrowsCount:OpenOptionsArchiveExtensions.kt$internal fun OpenOptions.checkForArchive()</ID>
+    <ID>ThrowsCount:OpenOptionsFtpExtensions.kt$internal fun OpenOptions.checkForFtp()</ID>
+    <ID>ThrowsCount:OpenOptionsWebDavExtensions.kt$internal fun OpenOptions.checkForWebDav()</ID>
+    <ID>ThrowsCount:PathImageRegionDecoder.kt$PathImageRegionDecoder$private fun decodeWithCurrent(sRect: Rect, sampleSize: Int): Bitmap?</ID>
+    <ID>ThrowsCount:PathImageRegionDecoder.kt$PathImageRegionDecoder$private fun switchToFallback()</ID>
+    <ID>ThrowsCount:SettingsTransfer.kt$SettingsTransfer$private fun parse(text: String): JSONObject</ID>
+    <ID>ThrowsCount:SftpCopyMove.kt$SftpCopyMove$@Throws(IOException::class) fun copy(source: SftpPath, target: SftpPath, copyOptions: CopyOptions)</ID>
+    <ID>ThrowsCount:SftpCopyMove.kt$SftpCopyMove$@Throws(IOException::class) fun move(source: SftpPath, target: SftpPath, copyOptions: CopyOptions)</ID>
+    <ID>ThrowsCount:ShizukuFileServiceLauncher.kt$ShizukuFileServiceLauncher$@Throws(RemoteFileSystemException::class) fun launchService(): IRemoteFileService</ID>
+    <ID>ThrowsCount:SmbCopyMove.kt$SmbCopyMove$@Throws(IOException::class) fun copy(source: SmbPath, target: SmbPath, copyOptions: CopyOptions)</ID>
+    <ID>ThrowsCount:SmbCopyMove.kt$SmbCopyMove$@Throws(IOException::class) fun move(source: SmbPath, target: SmbPath, copyOptions: CopyOptions)</ID>
+    <ID>ThrowsCount:WebDavCopyMove.kt$WebDavCopyMove$@Throws(IOException::class) fun copy(source: WebDavPath, target: WebDavPath, copyOptions: CopyOptions)</ID>
+    <ID>TooGenericExceptionCaught:AbstractFileByteChannel.kt$AbstractFileByteChannel.ReadBuffer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ApkInfoLiveData.kt$ApkInfoLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AppUpgraders.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ArchiveReader.kt$ArchiveReader$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AudioInfoLiveData.kt$AudioInfoLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AutoCloseableExtensions.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChecksumInfoLiveData.kt$ChecksumInfoLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:Client.kt$Client$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:CopyMoveScaffold.kt$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:CrossfadeSubtitleToolbar.kt$CrossfadeSubtitleToolbar$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CurrentBindDecoder.kt$CurrentBindDecoder$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DebugLog.kt$DebugLog$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DebugLog.kt$DebugLog$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:DocumentResolver.kt$DocumentResolver$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DocumentUri.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:EditFtpServerViewModel.kt$EditFtpServerViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:EditNfsServerViewModel.kt$EditNfsServerViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:EditSftpServerViewModel.kt$EditSftpServerViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:EditSmbServerViewModel.kt$EditSmbServerViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:EditWebDavServerViewModel.kt$EditWebDavServerViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ExifThumbnail.kt$ExifThumbnail$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FileByteChannel.kt$FileByteChannel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FileJob.kt$FileJob$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FileJobErrorViewModel.kt$FileJobErrorViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FileListAdapter.kt$FileListAdapter$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FileListLiveData.kt$FileListLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FileLiveData.kt$FileLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FilePropertiesImageTabFragment.kt$FilePropertiesImageTabFragment$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FilePropertiesVideoTabFragment.kt$FilePropertiesVideoTabFragment$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FtpServerService.kt$FtpServerService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:FutureExtensions.kt$&lt;no name provided&gt;$e2: Exception</ID>
+    <ID>TooGenericExceptionCaught:FutureExtensions.kt$&lt;no name provided&gt;$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:IInterfaceExtensions.kt$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:ImageInfo.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ImageInfoLiveData.kt$ImageInfoLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ImagePageLoader.kt$ImagePageLoader$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LanSmbServerListLiveData.kt$LanSmbServerListLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LocalLinuxWatchService.kt$LocalLinuxWatchService.Poller$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LocalLinuxWatchService.kt$LocalLinuxWatchService.Poller$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:LocaleConfigCompat.kt$LocaleConfigCompat.Api21Impl$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LogSafeDecoder.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MediaScanner.kt$MediaScanner$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:NetworkAvailableObserver.kt$NetworkAvailableObserver$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:NfsNetworkWatcher.kt$NfsNetworkWatcher$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:NfsThumbnailReads.kt$NfsThumbnailReads$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:OpenFileActivity.kt$OpenFileActivity$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:PathAttributesFetcher.kt$PathAttributesFetcher$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PathAttributesFetcher.kt$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:PathDialogFragment.kt$PathDialogFragment$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PathImageRegionDecoder.kt$PathImageRegionDecoder$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PathSettingsKeys.kt$PathSettingsKeys$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PdfViewerActivity.kt$PdfViewerActivity$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:PermissionListLiveData.kt$PermissionListLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PinnedShortcutMigration.kt$PinnedShortcutMigration$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:PollingWatchService.kt$PollingWatchService.Poller$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PreviousProcessExit.kt$PreviousProcessExit$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PrincipalListLiveData.kt$PrincipalListLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RemoteImageDiskCacheInterceptor.kt$RemoteImageDiskCacheInterceptor$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:Resolver.kt$Resolver$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SearchFileListLiveData.kt$SearchFileListLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SettingLiveDatas.kt$ParcelValueSettingLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SettingsPreferenceFragment.kt$SettingsPreferenceFragment$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SettingsTransfer.kt$SettingsTransfer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ShortcutToken.kt$ShortcutToken$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ShortcutToken.kt$ShortcutToken$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:SmbWatchService.kt$SmbWatchService.Notifier$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:StorageManagerCompat.kt$PipeWriter$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:StorageManagerCompat.kt$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:TextEditorViewModel.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:VideoInfoLiveData.kt$VideoInfoLiveData$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ViewerReadPriority.kt$ViewerReadPriority$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:WalkFileTreeSearchable.kt$WalkFileTreeSearchable$e: RuntimeException</ID>
+    <ID>TooGenericExceptionThrown:ImageViewerAdapterTest.kt$ImageViewerAdapterTest.UndecodableDecoder$throw RuntimeException("Cannot decode region of r12-large.heic")</ID>
+    <ID>TooGenericExceptionThrown:PathImageRegionDecoder.kt$PathImageRegionDecoder$throw RuntimeException("Cannot decode a region of the image")</ID>
+    <ID>TooGenericExceptionThrown:PathImageRegionDecoderTest.kt$PathImageRegionDecoderTest$throw RuntimeException("tile failed")</ID>
+    <ID>TooManyFunctions:AbstractFileByteChannel.kt$AbstractFileByteChannel : ForceableChannelSeekableByteChannel</ID>
+    <ID>TooManyFunctions:AbstractLocalCursor.kt$AbstractLocalCursor : Cursor</ID>
+    <ID>TooManyFunctions:AppUpgraders.kt$me.zhanghai.android.files.app.AppUpgraders.kt</ID>
+    <ID>TooManyFunctions:ArchiveFileSystem.kt$ArchiveFileSystem : FileSystemByteStringListPathCreatorParcelable</ID>
+    <ID>TooManyFunctions:ArchiveFileSystemProvider.kt$ArchiveFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TooManyFunctions:ByteString.kt$ByteString : ComparableParcelable</ID>
+    <ID>TooManyFunctions:ByteString.kt$me.zhanghai.android.files.provider.common.ByteString.kt</ID>
+    <ID>TooManyFunctions:ByteStringListPath.kt$ByteStringListPath&lt;T : ByteStringListPath&lt;T&gt;&gt; : AbstractPathParcelable</ID>
+    <ID>TooManyFunctions:ByteStringPath.kt$ByteStringPath : ParcelablePath</ID>
+    <ID>TooManyFunctions:Client.kt$Client</ID>
+    <ID>TooManyFunctions:CollectionExtensions.kt$me.zhanghai.android.files.util.CollectionExtensions.kt</ID>
+    <ID>TooManyFunctions:ContentFileSystem.kt$ContentFileSystem : FileSystemByteStringListPathCreatorParcelable</ID>
+    <ID>TooManyFunctions:ContentFileSystemProvider.kt$ContentFileSystemProvider : FileSystemProviderPathObservableProvider</ID>
+    <ID>TooManyFunctions:ContentPath.kt$ContentPath : ByteStringListPath</ID>
+    <ID>TooManyFunctions:ContextExtensions.kt$me.zhanghai.android.files.util.ContextExtensions.kt</ID>
+    <ID>TooManyFunctions:CovariantPath.kt$CovariantPath&lt;T : CovariantPath&lt;T&gt;&gt; : Path</ID>
+    <ID>TooManyFunctions:DelegateFileChannel.kt$DelegateFileChannel : FileChannel</ID>
+    <ID>TooManyFunctions:DelegateSchemeFileSystemProvider.kt$DelegateSchemeFileSystemProvider : FileSystemProvider</ID>
+    <ID>TooManyFunctions:DocumentFileSystem.kt$DocumentFileSystem : FileSystemByteStringListPathCreatorParcelable</ID>
+    <ID>TooManyFunctions:DocumentFileSystemProvider.kt$DocumentFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TooManyFunctions:DocumentResolver.kt$DocumentResolver</ID>
+    <ID>TooManyFunctions:EditFtpServerFragment.kt$EditFtpServerFragment : Fragment</ID>
+    <ID>TooManyFunctions:EditNfsServerFragment.kt$EditNfsServerFragment : Fragment</ID>
+    <ID>TooManyFunctions:EditSftpServerFragment.kt$EditSftpServerFragment : Fragment</ID>
+    <ID>TooManyFunctions:EditWebDavServerFragment.kt$EditWebDavServerFragment : Fragment</ID>
+    <ID>TooManyFunctions:FileByteChannel.kt$FileByteChannel : AbstractFileByteChannel</ID>
+    <ID>TooManyFunctions:FileJobService.kt$FileJobService$Companion</ID>
+    <ID>TooManyFunctions:FileJobs.kt$me.zhanghai.android.files.filejob.FileJobs.kt</ID>
+    <ID>TooManyFunctions:FileListAdapter.kt$FileListAdapter : AnimatedListAdapterPopupTextProvider</ID>
+    <ID>TooManyFunctions:FileListAdapter.kt$FileListAdapter$Listener</ID>
+    <ID>TooManyFunctions:FileListFragment.kt$FileListFragment : FragmentListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListener</ID>
+    <ID>TooManyFunctions:FileListViewModel.kt$FileListViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:FileProvider.kt$FileProvider : ContentProvider</ID>
+    <ID>TooManyFunctions:FilesAcceptAllFilter.kt$StubFileSystem : FileSystem</ID>
+    <ID>TooManyFunctions:FilesAcceptAllFilter.kt$StubFileSystemProvider : FileSystemProvider</ID>
+    <ID>TooManyFunctions:FilesAcceptAllFilter.kt$StubPath : Path</ID>
+    <ID>TooManyFunctions:FragmentExtensions.kt$me.zhanghai.android.files.util.FragmentExtensions.kt</ID>
+    <ID>TooManyFunctions:FtpFileSystem.kt$FtpFileSystem : FileSystemByteStringListPathCreatorParcelable</ID>
+    <ID>TooManyFunctions:FtpFileSystemProvider.kt$FtpFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TooManyFunctions:ImagePageLoader.kt$ImagePageLoader</ID>
+    <ID>TooManyFunctions:ImageViewerAdapter.kt$ImageViewerAdapter : SimpleAdapterPageLoadViews</ID>
+    <ID>TooManyFunctions:ImageViewerFragment.kt$ImageViewerFragment : FragmentListener</ID>
+    <ID>TooManyFunctions:IntentExtensions.kt$me.zhanghai.android.files.util.IntentExtensions.kt</ID>
+    <ID>TooManyFunctions:LazyReflection.kt$me.zhanghai.android.files.util.LazyReflection.kt</ID>
+    <ID>TooManyFunctions:LinuxPath.kt$LinuxPath : ByteStringListPathRootablePath</ID>
+    <ID>TooManyFunctions:LocalLinuxFileStore.kt$LocalLinuxFileStore : PosixFileStoreParcelable</ID>
+    <ID>TooManyFunctions:LocalLinuxFileSystem.kt$LocalLinuxFileSystem : FileSystemByteStringListPathCreator</ID>
+    <ID>TooManyFunctions:LocalLinuxFileSystemProvider.kt$LocalLinuxFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TooManyFunctions:MaterialPreferenceDialogFragmentCompat.kt$MaterialPreferenceDialogFragmentCompat : AppCompatDialogFragmentOnClickListener</ID>
+    <ID>TooManyFunctions:MountTable.kt$MountTable&lt;A : Any, M : MountTable.State&lt;A&gt;&gt;</ID>
+    <ID>TooManyFunctions:NfsApi.kt$NfsApi</ID>
+    <ID>TooManyFunctions:NfsFileSystem.kt$NfsFileSystem : FileSystemByteStringListPathCreatorParcelable</ID>
+    <ID>TooManyFunctions:NfsFileSystemProvider.kt$NfsFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TooManyFunctions:NfsNative.kt$NfsNative : NfsApi</ID>
+    <ID>TooManyFunctions:NfsPath.kt$NfsPath : ByteStringListPathPathMountAbsoluteLink</ID>
+    <ID>TooManyFunctions:PageLoadController.kt$PageLoadController</ID>
+    <ID>TooManyFunctions:ParcelableArgs.kt$me.zhanghai.android.files.util.ParcelableArgs.kt</ID>
+    <ID>TooManyFunctions:PathExtensions.kt$me.zhanghai.android.files.provider.common.PathExtensions.kt</ID>
+    <ID>TooManyFunctions:PersistentBarLayout.kt$PersistentBarLayout : ViewGroup</ID>
+    <ID>TooManyFunctions:PersistentDrawerLayout.kt$PersistentDrawerLayout : ViewGroup</ID>
+    <ID>TooManyFunctions:PosixFileAttributes.kt$PosixFileAttributes : PosixFileAttributes</ID>
+    <ID>TooManyFunctions:ProviderFtpFile.kt$ProviderFtpFile : ComparableFtpFile</ID>
+    <ID>TooManyFunctions:RemoteFileSystemProvider.kt$RemoteFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TooManyFunctions:RemoteFileSystemProviderInterface.kt$RemoteFileSystemProviderInterface : Stub</ID>
+    <ID>TooManyFunctions:RemoteSeekableByteChannel.kt$RemoteSeekableByteChannel : ForceableChannelSeekableByteChannelParcelable</ID>
+    <ID>TooManyFunctions:Resolver.kt$Resolver</ID>
+    <ID>TooManyFunctions:RootFileSystem.kt$RootFileSystem : RemoteFileSystem</ID>
+    <ID>TooManyFunctions:RootableFileSystem.kt$RootableFileSystem : FileSystemParcelable</ID>
+    <ID>TooManyFunctions:RootableFileSystemProvider.kt$RootableFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TooManyFunctions:RootablePosixFileStore.kt$RootablePosixFileStore : PosixFileStoreParcelable</ID>
+    <ID>TooManyFunctions:SELinuxCompat.kt$SELinuxCompat</ID>
+    <ID>TooManyFunctions:SettingsTransfer.kt$SettingsTransfer</ID>
+    <ID>TooManyFunctions:SftpFileSystem.kt$SftpFileSystem : FileSystemByteStringListPathCreatorParcelable</ID>
+    <ID>TooManyFunctions:SftpFileSystemProvider.kt$SftpFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TooManyFunctions:ShortcutToken.kt$ShortcutToken</ID>
+    <ID>TooManyFunctions:SimpleAdapter.kt$SimpleAdapter&lt;T, VH : RecyclerView.ViewHolder&gt; : Adapter</ID>
+    <ID>TooManyFunctions:SmbFileSystem.kt$SmbFileSystem : FileSystemByteStringListPathCreatorParcelable</ID>
+    <ID>TooManyFunctions:SmbFileSystemProvider.kt$SmbFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TooManyFunctions:Syscall.kt$Syscall</ID>
+    <ID>TooManyFunctions:TextEditorFragment.kt$TextEditorFragment : FragmentListenerListener</ID>
+    <ID>TooManyFunctions:ViewExtensions.kt$me.zhanghai.android.files.util.ViewExtensions.kt</ID>
+    <ID>TooManyFunctions:ViewerLoadTiming.kt$ViewerLoadTiming</ID>
+    <ID>TooManyFunctions:ViewerReadPriority.kt$ViewerReadPriority</ID>
+    <ID>TooManyFunctions:WebDavFileSystem.kt$WebDavFileSystem : FileSystemByteStringListPathCreatorParcelable</ID>
+    <ID>TooManyFunctions:WebDavFileSystemProvider.kt$WebDavFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TopLevelPropertyNaming:NavigationItems.kt$private const val relativePathSeparator = ":"</ID>
+    <ID>TopLevelPropertyNaming:TileServiceCompat.kt$private const val WindowManager_LayoutParams_TYPE_QS_DIALOG = WindowManager.LayoutParams.FIRST_SYSTEM_WINDOW + 35</ID>
+    <ID>UnusedParameter:Client.kt$Client$file: String</ID>
+    <ID>UnusedParameter:Client.kt$Client$noFollowLinks: Boolean</ID>
+    <ID>UnusedParameter:Client.kt$Client$path: Path</ID>
+    <ID>UnusedParameter:ClientSessionTest.kt$ClientSessionTest.FakeNfs$context: Long</ID>
+    <ID>UnusedParameter:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment$dialog: DialogInterface</ID>
+    <ID>UnusedParameter:FileJobErrorDialogFragment.kt$FileJobErrorDialogFragment$dialog: DialogInterface</ID>
+    <ID>UnusedParameter:FileListFragment.kt$FileListFragment$pasteState: PasteState</ID>
+    <ID>UnusedParameter:FileListFragment.kt$FileListFragment$path: Path</ID>
+    <ID>UnusedParameter:FileListFragment.kt$FileListFragment$pathSpecific: Boolean</ID>
+    <ID>UnusedParameter:FileListFragment.kt$FileListFragment$showHiddenFiles: Boolean</ID>
+    <ID>UnusedParameter:NavigationFragment.kt$NavigationFragment$path: Path</ID>
+    <ID>UnusedParameter:NfsCopyMove.kt$NfsCopyMove$sourceAttributes: NfsStat</ID>
+    <ID>UnusedParameter:SettingsPreferenceFragment.kt$SettingsPreferenceFragment$blackNightMode: Boolean</ID>
+    <ID>UnusedParameter:SettingsPreferenceFragment.kt$SettingsPreferenceFragment$isMaterialDesign3: Boolean</ID>
+    <ID>UnusedParameter:SettingsPreferenceFragment.kt$SettingsPreferenceFragment$nightMode: NightMode</ID>
+    <ID>UnusedParameter:SettingsPreferenceFragment.kt$SettingsPreferenceFragment$themeColor: ThemeColor</ID>
+    <ID>UnusedParameter:TextEditorFragment.kt$TextEditorFragment$changed: Boolean</ID>
+    <ID>UnusedParameter:TextEditorFragment.kt$TextEditorFragment$encoding: Charset</ID>
+    <ID>UnusedParameter:ViewerSwipeSimulationTest.kt$ViewerSwipeSimulationTest$position: Int</ID>
+    <ID>UnusedPrivateMember:ViewerLoadTimingTest.kt$ViewerLoadTimingTest$private fun path(name: String): Path</ID>
+    <ID>UnusedPrivateProperty:StorageVolumeCompat.kt$private val getPathFileMethod by lazyReflectedMethod(storageVolumeClass, "getPathFile")</ID>
+    <ID>UnusedPrivateProperty:ViewerHolderChurnTest.kt$ViewerHolderChurnTest$p</ID>
+    <ID>UseCheckOrError:NfsNetworkWatcherTest.kt$NfsNetworkWatcherTest.Recorder$throw IllegalStateException("boom")</ID>
+    <ID>UseCheckOrError:ParcelableArgs.kt$throw IllegalStateException("Activity $this has null intent extras")</ID>
+    <ID>UseCheckOrError:ParcelableArgs.kt$throw IllegalStateException("Fragment $this has null arguments")</ID>
+    <ID>UseCheckOrError:PathImageRegionDecoder.kt$PathImageRegionDecoder$throw IllegalStateException( "Cannot decode region after decoder has been recycled" )</ID>
+    <ID>UseCheckOrError:PathImageRegionDecoder.kt$PathImageRegionDecoder$throw IllegalStateException("Cannot decode region after decoder has been recycled")</ID>
+    <ID>UseCheckOrError:SettingsTransfer.kt$SettingsTransfer$throw IllegalStateException("Cannot export ${value.javaClass.name}")</ID>
+    <ID>UseCheckOrError:ShortcutToken.kt$ShortcutToken$throw IllegalStateException("Keystore unavailable")</ID>
+    <ID>UseCheckOrError:ShortcutToken.kt$ShortcutToken$throw IllegalStateException("Wrapped key without IV")</ID>
+    <ID>UseRequire:PersistentBarLayout.kt$PersistentBarLayout$throw IllegalArgumentException( "BarLayout must be measured with MeasureSpec.EXACTLY" )</ID>
+    <ID>UseRequire:PersistentDrawerLayout.kt$PersistentDrawerLayout$throw IllegalArgumentException( "DrawerLayout must be measured with MeasureSpec.EXACTLY" )</ID>
+    <ID>VariableNaming:StructStat.kt$StructStat$val st_atime: Long /*time_t*/ get() = st_atim.tv_sec</ID>
+    <ID>VariableNaming:StructStat.kt$StructStat$val st_ctime: Long /*time_t*/ get() = st_ctim.tv_sec</ID>
+    <ID>VariableNaming:StructStat.kt$StructStat$val st_mtime: Long /*time_t*/ get() = st_mtim.tv_sec</ID>
+  </CurrentIssues>
+</SmellBaseline>

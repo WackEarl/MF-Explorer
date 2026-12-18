@@ -34,8 +34,10 @@ jobs:
         restore-keys: robolectric-
     - name: Run host NFS pipeline tests
       run: ./gradlew :app:testPipeDepth
-    - name: Run unit tests
-      run: ./gradlew testDebugUnitTest
+    - name: Run detekt static analysis
+      run: ./gradlew :app:detekt
+    - name: Run unit tests and JaCoCo coverage report
+      run: ./gradlew testDebugUnitTest :app:jacocoTestReport
     - name: Build with Gradle
       run: ./gradlew assembleDebug lintVitalRelease
     - name: Upload unit test report
@@ -46,6 +48,13 @@ jobs:
         path: |
           app/build/reports/tests/testDebugUnitTest/
           app/build/test-results/testDebugUnitTest/
+        if-no-files-found: ignore
+        retention-days: 10
+    - name: Upload JaCoCo coverage report
+      uses: actions/upload-artifact@v7
+      with:
+        name: jacoco-coverage-report
+        path: app/build/reports/jacoco/jacocoTestReport/
         if-no-files-found: ignore
         retention-days: 10
     - name: Upload artifact
