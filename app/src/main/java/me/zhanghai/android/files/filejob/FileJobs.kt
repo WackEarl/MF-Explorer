@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.filejob
 
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -95,6 +96,10 @@ import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOwnImageViewerComponent
 import me.zhanghai.android.files.util.setOwnPdfViewerComponent
+import me.zhanghai.android.files.BuildConfig
+import me.zhanghai.android.files.file.isPdf
+import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnPdfViewer
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.toEnumSet
 import me.zhanghai.android.files.util.toUserMessage
@@ -1497,10 +1502,20 @@ class OpenFileJob(
                 .setOwnPdfViewerComponent(mimeType, withChooser)
                 .let {
                     if (withChooser) {
-                        it.withChooser(
-                            OpenFileAsDialogActivity::class.createIntent()
-                                .putArgs(OpenFileAsDialogFragment.Args(file))
-                        )
+                        val openAs = OpenFileAsDialogActivity::class.createIntent()
+                            .putArgs(OpenFileAsDialogFragment.Args(file))
+                        if (mimeType.isPdf) {
+                            it.chooserWithOwnPdfViewer(
+                                Intent(it).setComponent(
+                                    ComponentName(
+                                        BuildConfig.APPLICATION_ID, INTERNAL_PDF_VIEWER_CLASS_NAME
+                                    )
+                                ),
+                                openAs
+                            )
+                        } else {
+                            it.withChooser(openAs)
+                        }
                     } else {
                         it
                     }

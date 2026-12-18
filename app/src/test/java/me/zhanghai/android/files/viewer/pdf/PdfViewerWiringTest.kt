@@ -69,7 +69,7 @@ class PdfViewerWiringTest {
             .map { it.activityInfo.name }
 
         // "Save as" matches every type as well.
-        assertTrue(names.toString(), PdfViewerActivity::class.java.name in names)
+        assertTrue(names.toString(), "me.zhanghai.android.files.viewer.pdf.PdfViewerActivityExternal" in names)
     }
 
     /**
@@ -88,11 +88,14 @@ class PdfViewerWiringTest {
 
     @Test
     fun pdfViewerActivityIsExportedForOtherApps() {
-        val activity = context.packageManager.getActivityInfo(
-            ComponentName(context.packageName, PdfViewerActivity::class.java.name), 0
+        val alias = context.packageManager.getActivityInfo(
+            ComponentName(
+                context.packageName,
+                "me.zhanghai.android.files.viewer.pdf.PdfViewerActivityExternal"
+            ), 0
         )
 
-        assertTrue(activity.exported)
+        assertTrue(alias.exported)
     }
 
     @Test

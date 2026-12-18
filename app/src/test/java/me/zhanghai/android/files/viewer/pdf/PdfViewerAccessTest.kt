@@ -5,13 +5,16 @@
 
 package me.zhanghai.android.files.viewer.pdf
 
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.view.Menu
-import android.view.MenuItem
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.util.EXTERNAL_PDF_VIEWER_CLASS_NAME
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -20,8 +23,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * The PDF viewer is exported so that other apps can open a PDF with it. Another app must not get
- * it to show a file that the other app cannot read itself.
+ * Other apps reach the PDF viewer through its exported alias, and must not get it to show a file
+ * that they cannot read themselves. This app starts the viewer through its own component, which
+ * is not exported.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -31,64 +35,75 @@ class PdfViewerAccessTest {
         Uri.parse("content://${context.packageName}.file_provider/file%3A%2F%2F%2Fdata%2Fa.pdf")
     private val foreignProviderUri = Uri.parse("content://com.example.provider/doc/1")
     private val fileUri = Uri.parse("file:///storage/emulated/0/a.pdf")
+    private val external = ComponentName(context.packageName, EXTERNAL_PDF_VIEWER_CLASS_NAME)
+    private val internal = ComponentName(context, PdfViewerActivity::class.java)
 
-    private val noGrant: (Uri) -> Boolean = { false }
-    private val grant: (Uri) -> Boolean = { true }
+    @Before
+    fun setUp() {
+        Class.forName("me.zhanghai.android.files.app.AppProviderKt")
+            .getDeclaredField("application")
+            .apply { isAccessible = true }
+            .set(null, context)
+        if (!me.zhanghai.android.files.provider.FileSystemProviders.isInstalled) {
+            me.zhanghai.android.files.provider.FileSystemProviders.install()
+        }
+    }
+
+    private fun started(component: ComponentName, uri: Uri): PdfViewerActivity {
+        val intent = Intent(Intent.ACTION_VIEW).setComponent(component)
+            .setDataAndType(uri, "application/pdf")
+        return Robolectric.buildActivity(PdfViewerActivity::class.java, intent).create().get()
+    }
 
     @Test
     fun anotherAppCannotOpenAFileUri() {
-        assertFalse(isPdfDocumentUriAllowed(fileUri, launchedByThisApp = false, noGrant))
+        assertFalse(isPdfDocumentUriAllowedFromOtherApp(fileUri))
     }
 
     @Test
-    fun anotherAppCannotOpenAUriOfThisAppsFileProviderWithoutAGrant() {
-        assertFalse(isPdfDocumentUriAllowed(ownProviderUri, launchedByThisApp = false, noGrant))
-    }
-
-    @Test
-    fun anotherAppCanOpenAUriOfThisAppsFileProviderItWasGranted() {
-        assertTrue(isPdfDocumentUriAllowed(ownProviderUri, launchedByThisApp = false, grant))
+    fun anotherAppCannotOpenAUriOfThisAppsFileProvider() {
+        assertFalse(isPdfDocumentUriAllowedFromOtherApp(ownProviderUri))
     }
 
     @Test
     fun anotherAppCanOpenAUriOfItsOwnProvider() {
-        assertTrue(isPdfDocumentUriAllowed(foreignProviderUri, launchedByThisApp = false, noGrant))
+        assertTrue(isPdfDocumentUriAllowedFromOtherApp(foreignProviderUri))
     }
 
     @Test
-    fun thisAppCanOpenFileAndOwnProviderUris() {
-        assertTrue(isPdfDocumentUriAllowed(fileUri, launchedByThisApp = true, noGrant))
-        assertTrue(isPdfDocumentUriAllowed(ownProviderUri, launchedByThisApp = true, noGrant))
+    fun theExportedAliasRefusesAFileUri() {
+        assertTrue(started(external, fileUri).isFinishing)
     }
 
     @Test
-    fun aCallFromOutsideTheAppWithAFileUriFinishesTheViewer() {
-        Class.forName("me.zhanghai.android.files.app.AppProviderKt")
-            .getDeclaredField("application")
-            .apply { isAccessible = true }
-            .set(null, context)
-        if (!me.zhanghai.android.files.provider.FileSystemProviders.isInstalled) {
-            me.zhanghai.android.files.provider.FileSystemProviders.install()
-        }
-        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(fileUri, "application/pdf")
+    fun theExportedAliasRefusesAUriOfThisAppsFileProvider() {
+        assertTrue(started(external, ownProviderUri).isFinishing)
+    }
 
-        // Robolectric does not start the activity as this app, like a call from another app.
-        val activity = Robolectric.buildActivity(PdfViewerActivity::class.java, intent).create().get()
+    @Test
+    fun theExportedAliasOpensAUriOfAnotherAppsProvider() {
+        assertFalse(started(external, foreignProviderUri).isFinishing)
+    }
 
-        assertTrue(activity.isFinishing)
+    @Test
+    fun theInternalComponentIsTrustedForOwnProviderAndFileUris() {
+        assertFalse(started(internal, ownProviderUri).isFinishing)
+        assertFalse(started(internal, fileUri).isFinishing)
+    }
+
+    @Test
+    fun theInternalComponentsAreNotExportedAndTheAliasIs() {
+        val pm = context.packageManager
+        assertFalse(pm.getActivityInfo(internal, 0).exported)
+        val alias = pm.getActivityInfo(external, PackageManager.GET_META_DATA)
+        assertTrue(alias.exported)
+        assertTrue(alias.targetActivity == PdfViewerActivity::class.java.name)
     }
 
     @Test
     fun theSearchAvailabilityIsSavedForARecreatedViewer() {
-        Class.forName("me.zhanghai.android.files.app.AppProviderKt")
-            .getDeclaredField("application")
-            .apply { isAccessible = true }
-            .set(null, context)
-        if (!me.zhanghai.android.files.provider.FileSystemProviders.isInstalled) {
-            me.zhanghai.android.files.provider.FileSystemProviders.install()
-        }
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(Uri.parse("content://com.example.provider/doc/1"), "application/pdf")
+        val intent = Intent(Intent.ACTION_VIEW).setComponent(internal)
+            .setDataAndType(foreignProviderUri, "application/pdf")
         val activity = Robolectric.buildActivity(PdfViewerActivity::class.java, intent).create().get()
         activity.onDocumentLoaded(isSearchAvailable = true)
 
@@ -100,7 +115,6 @@ class PdfViewerAccessTest {
 
         assertTrue(state.getBoolean("search_available"))
 
-        // A new activity with the saved state, before the library reports the document again.
         val restored = Robolectric.buildActivity(PdfViewerActivity::class.java, intent)
             .create(state).get()
         val menu: Menu = restored.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu

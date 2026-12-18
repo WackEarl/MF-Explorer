@@ -6,7 +6,6 @@
 package me.zhanghai.android.files.viewer.pdf
 
 import android.content.ComponentName
-import android.content.pm.PackageManager
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
@@ -22,8 +21,7 @@ import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.extraPath
-import me.zhanghai.android.files.util.isLaunchedByThisApp
-import me.zhanghai.android.files.util.launchedFromUidCompat
+import me.zhanghai.android.files.util.EXTERNAL_PDF_VIEWER_CLASS_NAME
 import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
@@ -49,7 +47,7 @@ class PdfViewerActivity : AppActivity() {
         // their own values.
         theme.applyStyle(R.style.ThemeOverlay_MaterialFiles_PdfViewer, false)
 
-        val uri = intent.pdfDocumentUri?.takeIf { isPdfDocumentUriAllowed(it) }
+        val uri = intent.pdfDocumentUri?.takeIf { isStartedInternally() || isPdfDocumentUriAllowedFromOtherApp(it) }
         if (uri == null) {
             showToast(R.string.pdf_viewer_cannot_open)
             finish()
@@ -78,22 +76,11 @@ class PdfViewerActivity : AppActivity() {
     }
 
     /**
-     * Whether this viewer may open [uri]. Another app may start this exported activity, so it
-     * must not get this app to show a file that it cannot read itself with this app's access to
-     * all files. Such a call gets no `file:` URI, which has no access check at all, and no URI of
-     * this app's own file provider unless the caller was granted read access to it. A URI of
-     * another app's provider is opened through that provider, which checks the grant. A call from
-     * this app may open anything this app can read.
+     * Whether this viewer was started through its own component, which only this app can start
+     * because it is not exported. A start through the exported alias comes from another app.
      */
-    private fun isPdfDocumentUriAllowed(uri: Uri): Boolean =
-        isPdfDocumentUriAllowed(uri, isLaunchedByThisApp()) { callerHasReadGrant(it) }
-
-    private fun callerHasReadGrant(uri: Uri): Boolean {
-        val callerUid = launchedFromUidCompat()
-        return callerUid >= 0 && checkUriPermission(
-            uri, -1, callerUid, Intent.FLAG_GRANT_READ_URI_PERMISSION
-        ) == PackageManager.PERMISSION_GRANTED
-    }
+    private fun isStartedInternally(): Boolean =
+        intent.component?.className == PdfViewerActivity::class.java.name
 
     /**
      * Called by the fragment when the document has loaded, and again after a configuration change.
@@ -133,7 +120,9 @@ class PdfViewerActivity : AppActivity() {
             }
             R.id.action_open_with -> {
                 documentUri?.let {
-                    startActivitySafe(it.createOpenPdfWithIntent(ownViewerComponent()))
+                    startActivitySafe(
+                        it.createOpenPdfWithIntent(ownViewerComponent(), externalViewerComponent())
+                    )
                 }
                 true
             }
@@ -141,6 +130,8 @@ class PdfViewerActivity : AppActivity() {
         }
 
     private fun ownViewerComponent() = ComponentName(this, PdfViewerActivity::class.java)
+
+    private fun externalViewerComponent() = ComponentName(packageName, EXTERNAL_PDF_VIEWER_CLASS_NAME)
 
     private fun queryDisplayName(uri: Uri): String? =
         try {
@@ -174,31 +165,21 @@ val Intent.pdfDocumentUri: Uri?
  * for what the AndroidX viewer cannot do on a device without SDK extension 13, such as opening an
  * encrypted document, and for a document it fails to load.
  */
-fun Uri.createOpenPdfWithIntent(ownViewer: ComponentName): Intent =
+fun Uri.createOpenPdfWithIntent(vararg ownViewers: ComponentName): Intent =
     Intent.createChooser(createViewIntent(MimeType.PDF), null)
-        .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ownViewer))
+        .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, ownViewers)
 
 private const val FAILURE_LOG_TAG = "PdfViewerActivity"
 
 /**
- * Whether the PDF viewer may open [uri] for a call from this app ([launchedByThisApp]) or from
- * another app. Another app may start the exported viewer, so it must not get this app to show a
- * file that it cannot read itself, using this app's access to all files. Such a call gets no
- * `file:` URI, which has no access check at all, and no URI of this app's own file provider
- * unless the caller was granted read access to it ([callerHasReadGrant]). A URI of another app's
- * provider is opened through that provider, which checks the grant. A call from this app may
- * open anything this app can read.
+ * Whether the PDF viewer may open [uri] for a call from another app, which starts it through its
+ * exported alias. Another app must not get this app to show a file that it cannot read itself,
+ * using this app's access to all files. It gets no `file:` URI, which has no access check at all,
+ * and no URI of this app's own file provider: the caller of such a start cannot be identified
+ * reliably, so its grant cannot be checked. A URI of another app's provider is opened through
+ * that provider, which checks the grant. A start by this app itself goes through the
+ * non-exported component and may open anything this app can read.
  */
-internal fun isPdfDocumentUriAllowed(
-    uri: Uri,
-    launchedByThisApp: Boolean,
-    callerHasReadGrant: (Uri) -> Boolean
-): Boolean {
-    if (launchedByThisApp) {
-        return true
-    }
-    if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
-        return false
-    }
-    return uri.authority != BuildConfig.FILE_PROVIDIER_AUTHORITY || callerHasReadGrant(uri)
-}
+internal fun isPdfDocumentUriAllowedFromOtherApp(uri: Uri): Boolean =
+    uri.scheme == ContentResolver.SCHEME_CONTENT &&
+        uri.authority != BuildConfig.FILE_PROVIDIER_AUTHORITY
