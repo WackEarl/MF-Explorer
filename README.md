@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h3 align="center">File manager for network storage</h3>
+<h3 align="center">Your network media, everywhere</h3>
 
 <p align="center">
   An open source Android file manager for local files and network shares over SFTP, SMB, FTP, FTPS, WebDAV and NFSv3,<br>
