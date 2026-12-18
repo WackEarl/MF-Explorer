@@ -216,7 +216,9 @@ class TrashCosmeticFindingsTest {
 
         val listed = store.list().associateBy { it.container.fileName.toString() }
 
-        assertTrue(listed.getValue("mid1").item.toString().endsWith("/mid1/item/item"))
+        // Such a container looks exactly like an old folder named "item" whose only child is
+        // named "item". With metadata that names "item" it is read as that old folder (N3-1).
+        assertTrue(listed.getValue("mid1").item.toString().endsWith("/mid1/item"))
         assertTrue(listed.getValue("mid2").item.toString().endsWith("/mid2/item/a.txt"))
     }
 
@@ -266,6 +268,85 @@ class TrashCosmeticFindingsTest {
         store.list()
 
         assertTrue(File(container, "other.txt").isFile)
+    }
+
+    // N3-1
+
+    @Test
+    fun anOldFolderNamedItemWhoseOnlyChildIsNamedItemIsTheItemItself() {
+        for ((id, metadata) in listOf("old7" to true, "old8" to false)) {
+            val item = File(base, ".mfexplorer-trash/$id/item")
+            File(item, "item").mkdirs()
+            File(item, "item/deep.txt").writeText("deep")
+            if (metadata) {
+                File(base, ".mfexplorer-trash/$id/.trashinfo.json")
+                    .writeText("""{"name":"item","originalPath":"docs/item","deletedAt":5}""")
+            }
+        }
+
+        val listed = store.list().associateBy { it.container.fileName.toString() }
+
+        // Without metadata the folder cannot be told apart from the subfolder of an unmarked
+        // entry of the build with the item subfolder, which keeps its reading.
+        assertTrue(listed.getValue("old7").item.toString(), listed.getValue("old7").item.toString().endsWith("/old7/item"))
+        assertTrue(listed.getValue("old8").item.toString().endsWith("/old8/item/item"))
+    }
+
+    @Test
+    fun restoringAnOldFolderNamedItemWhoseOnlyChildIsNamedItemBringsBackTheWholeFolder() {
+        val item = File(base, ".mfexplorer-trash/old7/item")
+        File(item, "item").mkdirs()
+        File(item, "item/deep.txt").writeText("deep")
+        File(base, ".mfexplorer-trash/old7/.trashinfo.json")
+            .writeText("""{"name":"item","originalPath":"docs/item","deletedAt":5}""")
+        val entry = store.list().single()
+
+        val target = (store.prepareRestore(entry) as TrashStore.RestoreTarget.Ready).target
+        NioFiles.move(real(entry.item).toPath(), real(target).toPath())
+        store.removeRestoredContainer(entry)
+
+        assertTrue(File(base, "docs/item/item/deep.txt").isFile)
+        assertFalse(File(base, ".mfexplorer-trash/old7").exists())
+    }
+
+    // N3-2
+
+    private fun emptyOldFolderNamedItem(id: String, metadata: String?, ageMillis: Long): File {
+        val container = File(base, ".mfexplorer-trash/$id")
+        File(container, "item").mkdirs()
+        if (metadata != null) {
+            File(container, ".trashinfo.json").writeText(metadata)
+        }
+        container.setLastModified(now - ageMillis)
+        return container
+    }
+
+    @Test
+    fun anOldEmptyFolderNamedItemIsListedAndNotRemovedAsALeftover() {
+        val old = emptyOldFolderNamedItem(
+            "empty1", """{"name":"item","originalPath":"docs/item","deletedAt":5}""", 2 * DAY
+        )
+
+        val listed = store.list().single()
+
+        assertEquals("item", listed.name)
+        assertEquals("docs/item", listed.originalRelativePath)
+        assertTrue(listed.item.toString(), listed.item.toString().endsWith("/empty1/item"))
+        assertTrue(old.isDirectory)
+        assertTrue(File(old, "item").isDirectory)
+    }
+
+    @Test
+    fun aStaleEmptyItemSubfolderIsStillRemovedWhenTheMetadataNamesAnotherItem() {
+        val stale = emptyOldFolderNamedItem(
+            "empty2", """{"name":"a.txt","originalPath":"a.txt","deletedAt":1}""", 2 * DAY
+        )
+        val lost = emptyOldFolderNamedItem("empty3", null, 2 * DAY)
+
+        assertTrue(store.list().isEmpty())
+
+        assertFalse(stale.exists())
+        assertFalse(lost.exists())
     }
 
     // N-3

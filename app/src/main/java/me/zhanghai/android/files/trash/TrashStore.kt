@@ -219,14 +219,24 @@ class TrashStore(
         if (itemDirectory != null && others.isEmpty() && isDirectory(itemDirectory)) {
             val inside = childrenOf(itemDirectory)
             if (inside.isEmpty()) {
-                // Left behind before the item was moved in, or after it was restored.
-                return null
+                // An old empty folder named "item" lies directly in the container and is the
+                // item itself. Otherwise the empty subfolder was left behind before the item
+                // was moved in, or after it was restored.
+                return if (metadata?.name == ITEM_DIRECTORY_NAME) itemDirectory else null
             }
             val item = inside.singleOrNull()
             // The subfolder of a new container holds exactly the item, under its original name.
             // Builds that introduced the subfolder wrote no marker, so an unmarked container
             // can still be new. Without metadata a single child is taken as that item.
-            if (item != null && (metadata == null || item.fileName.toString() == metadata.name)) {
+            // An old folder named "item" whose only child is named "item" looks exactly like an
+            // unmarked new container whose item is named "item". With metadata that names
+            // "item", the folder is read as the old item; without metadata it is read from the
+            // subfolder.
+            val oldFolderNamedItem = metadata?.name == ITEM_DIRECTORY_NAME &&
+                item?.fileName?.toString() == ITEM_DIRECTORY_NAME
+            if (item != null && !oldFolderNamedItem &&
+                (metadata == null || item.fileName.toString() == metadata.name)
+            ) {
                 return item
             }
             // Otherwise the directory "item" is an old item itself: an old folder named "item",
