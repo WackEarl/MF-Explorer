@@ -5,7 +5,10 @@
 
 package me.zhanghai.android.files.ftpserver
 
+import java8.nio.file.LinkOption
+import java8.nio.file.NoSuchFileException
 import java8.nio.file.Path
+import java8.nio.file.attribute.BasicFileAttributes
 import java8.nio.file.StandardOpenOption
 import java8.nio.file.attribute.FileTime
 import java8.nio.file.attribute.PosixFileAttributeView
@@ -16,6 +19,7 @@ import me.zhanghai.android.files.provider.common.getFileAttributeView
 import me.zhanghai.android.files.provider.common.getLastModifiedTime
 import me.zhanghai.android.files.provider.common.getOwner
 import me.zhanghai.android.files.provider.common.isDirectory
+import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.provider.common.isReadable
 import me.zhanghai.android.files.provider.common.isRegularFile
 import me.zhanghai.android.files.provider.common.isWritable
@@ -24,6 +28,8 @@ import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.provider.common.newDirectoryStream
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.newOutputStream
+import me.zhanghai.android.files.provider.common.readAttributes
+import me.zhanghai.android.files.provider.common.readSymbolicLink
 import me.zhanghai.android.files.provider.common.setLastModifiedTime
 import me.zhanghai.android.files.provider.common.size
 import org.apache.ftpserver.ftplet.FtpFile
@@ -52,15 +58,44 @@ class ProviderFtpFile(
 
     override fun isHidden(): Boolean = false
 
-    override fun isDirectory(): Boolean = path.isDirectory()
+    override fun isDirectory(): Boolean = !isTrash && path.isDirectory()
 
-    override fun isFile(): Boolean = path.isRegularFile()
+    /** The trash folder and everything in it is not visible to FTP clients. */
+    private val isTrash: Boolean
+        get() = TrashLocations.isInTrash(path) || resolvesIntoTrash()
 
-    override fun doesExist(): Boolean = path.exists()
+    /**
+     * Whether [path] leads into the trash through a symbolic link, for example a link outside
+     * the trash that points into it. Such a path does not contain the trash name itself.
+     * If the links of the path cannot be resolved, for example because a link cannot be read
+     * or links form a loop, the path is treated as in the trash and refused.
+     */
+    private fun resolvesIntoTrash(): Boolean {
+        if (!path.isAbsolute) {
+            return false
+        }
+        val resolved = try {
+            resolveSymbolicLinks(path)
+        } catch (e: IOException) {
+            return true
+        } catch (e: UnsupportedOperationException) {
+            return true
+        }
+        return resolved != path && TrashLocations.isInTrash(resolved)
+    }
 
-    override fun isReadable(): Boolean = path.isReadable
+    override fun isFile(): Boolean = !isTrash && path.isRegularFile()
+
+    override fun doesExist(): Boolean = !isTrash && path.exists()
+
+    override fun isReadable(): Boolean = !isTrash && path.isReadable
 
     override fun isWritable(): Boolean {
+        // The trash is not only hidden but also protected: clients that know its fixed name
+        // must not write, rename or delete anything in it.
+        if (isTrash) {
+            return false
+        }
         if (user.authorize(WriteRequest(absolutePath)) == null) {
             return false
         }
@@ -68,6 +103,9 @@ class ProviderFtpFile(
     }
 
     override fun isRemovable(): Boolean {
+        if (isTrash) {
+            return false
+        }
         if (relativePath.nameCount == 1 && relativePath.getName(0).toString().isEmpty()) {
             return false
         }
@@ -161,6 +199,9 @@ class ProviderFtpFile(
         }
 
     override fun move(destination: FtpFile): Boolean {
+        if ((destination as ProviderFtpFile).isTrash) {
+            return false
+        }
         if (!(isRemovable && destination.isWritable)) {
             return false
         }
@@ -181,9 +222,10 @@ class ProviderFtpFile(
             e.logFailure(FAILURE_LOG_TAG, "Failure in listFiles")
             return null
         }
-        return directoryStream.map {
-            ProviderFtpFile(path.resolve(it), relativePath.resolve(it), user)
-        }.sorted()
+        return directoryStream
+            .filterNot { TrashLocations.isTrashDirectory(path.resolve(it)) }
+            .map { ProviderFtpFile(path.resolve(it), relativePath.resolve(it), user) }
+            .sorted()
     }
 
     @Throws(IOException::class)
@@ -220,6 +262,9 @@ class ProviderFtpFile(
 
     @Throws(IOException::class)
     override fun createInputStream(offset: Long): InputStream {
+        if (isTrash) {
+            throw IOException("Not found: $absolutePath")
+        }
         return if (offset == 0L) {
             path.newInputStream()
         } else {
@@ -255,3 +300,52 @@ class ProviderFtpFile(
 }
 
 private const val FAILURE_LOG_TAG = "ProviderFtpFile"
+
+private const val MAX_SYMBOLIC_LINKS = 40
+
+/**
+ * [path] with every symbolic link in it replaced by its target, also links in the middle of the
+ * path. Components that do not exist are kept as they are.
+ */
+@Throws(IOException::class)
+private fun resolveSymbolicLinks(path: Path): Path {
+    val pending = ArrayDeque<String>()
+    for (index in 0 until path.nameCount) {
+        pending.addLast(path.getName(index).toString())
+    }
+    var resolved: Path = path.root ?: path
+    var links = 0
+    while (pending.isNotEmpty()) {
+        val name = pending.removeFirst()
+        if (name.isEmpty() || name == ".") {
+            continue
+        }
+        if (name == "..") {
+            resolved = resolved.parent ?: resolved
+            continue
+        }
+        val next = resolved.resolve(name)
+        val isLink = try {
+            next.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                .isSymbolicLink
+        } catch (e: NoSuchFileException) {
+            // Components that do not exist are kept as they are.
+            false
+        }
+        if (!isLink) {
+            resolved = next
+            continue
+        }
+        if (++links > MAX_SYMBOLIC_LINKS) {
+            throw IOException("Too many symbolic links: $path")
+        }
+        val target = next.readSymbolicLink()
+        if (target.isAbsolute) {
+            resolved = target.root ?: resolved
+        }
+        for (index in target.nameCount - 1 downTo 0) {
+            pending.addFirst(target.getName(index).toString())
+        }
+    }
+    return resolved
+}

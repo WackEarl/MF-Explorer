@@ -36,6 +36,7 @@ import com.rapid7.client.dcerpc.mssrvs.ServerService
 import com.rapid7.client.dcerpc.transport.SMBTransportFactories
 import java8.nio.channels.SeekableByteChannel
 import jcifs.context.SingletonContext
+import me.zhanghai.android.files.provider.common.AuthorityLocks
 import me.zhanghai.android.files.provider.common.CloseableIterator
 import me.zhanghai.android.files.provider.common.copyTo
 import me.zhanghai.android.files.provider.common.newInputStream
@@ -48,6 +49,7 @@ import java.io.IOException
 import java.net.Inet4Address
 import java.net.UnknownHostException
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.WeakHashMap
 import java.util.concurrent.Future
 import me.zhanghai.android.files.util.logFailure
@@ -56,21 +58,28 @@ object Client {
     @Volatile
     lateinit var authenticator: Authenticator
 
-    private val client = SMBClient()
+    // SMBJ keeps one lock for all connections of an SMBClient and holds it while it connects and
+    // negotiates. Each new session therefore gets its own SMBClient, so that a server that does not
+    // answer only holds up callers of that server.
+    private fun newClient() = SMBClient()
 
     // A server that requires encryption rejects a client that never offers it. Same defaults as
-    // client, plus encryptData, and only used when the plain session setup fails.
-    private val encryptedClient = SMBClient(SmbConfig.builder().withEncryptData(true).build())
+    // newClient, plus encryptData, and only used when the plain session setup fails.
+    private fun newEncryptedClient() = SMBClient(SmbConfig.builder().withEncryptData(true).build())
 
     // SMBJ authenticates an anonymous user with a real NTLM null session, which has no session key.
     // Samba doesn't flag that session as null or guest, so SMBJ then fails deriving the SMB 3
     // signing key (https://github.com/hierynomus/smbj/issues/792). A null session can't sign or
     // encrypt anyway, so only offer SMB 2 for it.
-    private val anonymousClient = SMBClient(
+    private fun newAnonymousClient() = SMBClient(
         SmbConfig.builder().withDialects(SMB2Dialect.SMB_2_1, SMB2Dialect.SMB_2_0_2).build()
     )
 
-    private val sessions = mutableMapOf<Authority, Session>()
+    private val sessions = ConcurrentHashMap<Authority, Session>()
+
+    // Resolving, connecting and authenticating happen under the lock of that server only, so that
+    // a server that does not answer does not block the others.
+    private val sessionLocks = AuthorityLocks<Authority>()
 
     private val directoryFileInformationCache =
         Collections.synchronizedMap(WeakHashMap<Path, FileInformation>())
@@ -605,45 +614,43 @@ object Client {
     }
 
     @Throws(ClientException::class)
-    private fun getSession(authority: Authority): Session {
-        synchronized(sessions) {
-            val existing = sessions[authority]
-            if (existing != null) {
-                if (existing.connection.isConnected) {
-                    return existing
-                }
-                existing.closeSafe()
-                existing.connection.closeSafe()
-                sessions -= authority
+    private fun getSession(authority: Authority): Session = sessionLocks.withLock(authority) {
+        val existing = sessions[authority]
+        if (existing != null) {
+            if (existing.connection.isConnected) {
+                return existing
             }
-            val password = authenticator.getPassword(authority)
-                ?: throw ClientException("No password found for $authority")
-            val hostAddress = resolveHostName(authority.host)
-            val isAnonymous = authority.username.isEmpty() && password.isEmpty()
-            val session = if (isAnonymous) {
-                try {
-                    authenticate(anonymousClient, authority, hostAddress, password)
-                } catch (e: SMBRuntimeException) {
+            existing.closeSafe()
+            existing.connection.closeSafe()
+            sessions -= authority
+        }
+        val password = authenticator.getPassword(authority)
+            ?: throw ClientException("No password found for $authority")
+        val hostAddress = resolveHostName(authority.host)
+        val isAnonymous = authority.username.isEmpty() && password.isEmpty()
+        val session = if (isAnonymous) {
+            try {
+                authenticate(newAnonymousClient(), authority, hostAddress, password)
+            } catch (e: SMBRuntimeException) {
+                throw ClientException(e)
+            }
+        } else {
+            try {
+                authenticate(newClient(), authority, hostAddress, password)
+            } catch (e: SMBRuntimeException) {
+                if (e.isCredentialFailure()) {
                     throw ClientException(e)
                 }
-            } else {
+                // Not a rejected account: the server may require an encrypted session.
                 try {
-                    authenticate(client, authority, hostAddress, password)
-                } catch (e: SMBRuntimeException) {
-                    if (e.isCredentialFailure()) {
-                        throw ClientException(e)
-                    }
-                    // Not a rejected account: the server may require an encrypted session.
-                    try {
-                        authenticate(encryptedClient, authority, hostAddress, password)
-                    } catch (e2: SMBRuntimeException) {
-                        throw ClientException(e2).apply { addSuppressed(e) }
-                    }
+                    authenticate(newEncryptedClient(), authority, hostAddress, password)
+                } catch (e2: SMBRuntimeException) {
+                    throw ClientException(e2).apply { addSuppressed(e) }
                 }
             }
-            sessions[authority] = session
-            return session
         }
+        sessions[authority] = session
+        session
     }
 
     @Throws(ClientException::class)
