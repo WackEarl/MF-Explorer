@@ -67,6 +67,7 @@ import me.zhanghai.android.files.databinding.FileListFragmentIncludeBinding
 import me.zhanghai.android.files.databinding.FileListFragmentSpeedDialIncludeBinding
 import me.zhanghai.android.files.databinding.FileListTabBinding
 import me.zhanghai.android.files.batchrename.BatchRenameDialogFragment
+import me.zhanghai.android.files.batchrename.BatchRenameTrash
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeTypeOrNull
@@ -1307,7 +1308,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             val isCurrentPathReadOnly = viewModel.currentPath.fileSystem.isReadOnly
             menu.findItem(R.id.action_archive).isVisible = !isCurrentPathReadOnly
             menu.findItem(R.id.action_batch_rename).isVisible =
-                files.size >= 2 && !isAnyFileReadOnly && files.none { it.path.isArchivePath }
+                files.size >= 2 && !isAnyFileReadOnly && files.none { it.path.isArchivePath } &&
+                    !isInTrash(viewModel.currentPath) && files.none { isInTrash(it.path) }
         }
         if (!overlayActionMode.isActive) {
             binding.appBarLayout.setExpanded(true)
@@ -2179,3 +2181,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
     }
 }
+
+/** Whether [path] is the trash folder or lies inside one; batch rename is not offered there. */
+private fun isInTrash(path: java8.nio.file.Path): Boolean =
+    BatchRenameTrash.isTrashRelated((0 until path.nameCount).map { path.getName(it).toString() })

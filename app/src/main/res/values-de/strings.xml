@@ -764,4 +764,21 @@
     </plurals>
     <string name="batch_rename_conflict_title_format">„%1$s“ existiert bereits</string>
     <string name="batch_rename_conflict_message_format">Ein Element mit demselben Namen existiert bereits in „%1$s“. Es kann hier nicht ersetzt werden; anderen Namen wählen oder überspringen.</string>
+    <string name="batch_rename_problem_too_long">Name ist länger als 255 Byte</string>
+    <plurals name="file_job_batch_rename_skipped_format">
+        <item quantity="one">%1$d übersprungen</item>
+        <item quantity="other">%1$d übersprungen</item>
+    </plurals>
+    <plurals name="file_job_batch_rename_failed_format">
+        <item quantity="one">%1$d fehlgeschlagen</item>
+        <item quantity="other">%1$d fehlgeschlagen</item>
+    </plurals>
+    <plurals name="file_job_batch_rename_not_run_format">
+        <item quantity="one">%1$d nicht umbenannt</item>
+        <item quantity="other">%1$d nicht umbenannt</item>
+    </plurals>
+    <string name="file_job_batch_rename_canceled">Umbenennen abgebrochen</string>
+    <string name="file_job_batch_rename_leftover_format">Noch unter temporärem Namen: %1$s</string>
+    <string name="batch_rename_conflict_existing_name">Vorhanden</string>
+    <string name="batch_rename_conflict_renaming_name">Umbenennen von</string>
 </resources>

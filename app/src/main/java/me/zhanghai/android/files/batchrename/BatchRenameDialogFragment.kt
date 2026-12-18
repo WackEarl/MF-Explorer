@@ -19,6 +19,9 @@ import me.zhanghai.android.files.databinding.BatchRenameDialogBinding
 import me.zhanghai.android.files.databinding.BatchRenamePreviewItemBinding
 import me.zhanghai.android.files.filelist.FileItemSet
 import me.zhanghai.android.files.filelist.name
+import me.zhanghai.android.files.provider.document.isDocumentPath
+import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.provider.smb.isSmbPath
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.args
 import me.zhanghai.android.files.util.putArgs
@@ -105,7 +108,11 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
         }
         val parents = files.map { it.path.parent?.toString().orEmpty() }
         val rules = readRules()
-        previews = BatchRenamePlanner.preview(items, parents, rules)
+        previews = BatchRenamePlanner.preview(
+            items, parents, rules,
+            caseInsensitiveDuplicates = files.any { it.path.isCaseInsensitiveStorage() },
+            restrictedCharacters = files.any { it.path.hasRestrictedCharacters() }
+        )
         binding.patternLayout.error =
             if (previews.any { it.problem == BatchRenameProblem.INVALID_PATTERN }) {
                 getString(R.string.batch_rename_error_invalid_pattern)
@@ -166,6 +173,7 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
                 BatchRenameProblem.EMPTY -> R.string.batch_rename_problem_empty
                 BatchRenameProblem.INVALID -> R.string.batch_rename_problem_invalid
                 BatchRenameProblem.DUPLICATE -> R.string.batch_rename_problem_duplicate
+                BatchRenameProblem.TOO_LONG -> R.string.batch_rename_problem_too_long
                 BatchRenameProblem.INVALID_REGEX -> R.string.batch_rename_error_invalid_regex
                 BatchRenameProblem.INVALID_PATTERN -> R.string.batch_rename_error_invalid_pattern
             }
@@ -196,3 +204,9 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
         fun batchRenameFiles(paths: List<java8.nio.file.Path>, newNames: List<String>)
     }
 }
+
+private fun java8.nio.file.Path.isCaseInsensitiveStorage(): Boolean =
+    BatchRenameStorageRules.isCaseInsensitive(isLinuxPath, isSmbPath, isDocumentPath, toString())
+
+private fun java8.nio.file.Path.hasRestrictedCharacters(): Boolean =
+    BatchRenameStorageRules.hasRestrictedCharacters(isLinuxPath, isSmbPath, isDocumentPath, toString())

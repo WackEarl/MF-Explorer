@@ -77,7 +77,11 @@ enum class BatchRenameOutcome {
 class BatchRenameResult(
     val outcomes: List<BatchRenameOutcome>,
     val finalNames: List<String>,
-    val canceled: Boolean
+    val canceled: Boolean,
+    /** Temporary names of items that could not be put back, e.g. after an error. */
+    val leftoverTemporaryNames: List<String> = emptyList(),
+    /** An unexpected error that stopped the batch; the parked items were put back first. */
+    val error: Exception? = null
 ) {
     val renamedCount: Int
         get() = outcomes.count { it == BatchRenameOutcome.RENAMED }
@@ -97,7 +101,7 @@ class BatchRenameResult(
 class BatchRenameExecutor(
     private val fileSystem: BatchRenameFileSystem,
     private val conflicts: BatchRenameConflictHandler,
-    private val temporaryName: (Int) -> String = { "mf-rename-$it-${System.nanoTime()}" },
+    private val temporaryName: ((Int) -> String)? = null,
     private val checkInterrupted: () -> Unit = {}
 ) {
     private class Item(val index: Int, val entry: BatchRenameEntry) {
@@ -115,6 +119,11 @@ class BatchRenameExecutor(
     private var skipAll = false
     private var canceled = false
 
+    /**
+     * Runs the batch. Never throws for errors of the file system or the conflict handler: an
+     * unexpected error is returned in [BatchRenameResult.error] after every parked item was put
+     * back, so that the caller can report both the error and any item left under a temporary name.
+     */
     fun execute(entries: List<BatchRenameEntry>): BatchRenameResult {
         val items = entries.mapIndexed { index, entry -> Item(index, entry) }
         for (item in items) {
@@ -122,6 +131,7 @@ class BatchRenameExecutor(
                 item.outcome = BatchRenameOutcome.UNCHANGED
             }
         }
+        var error: Exception? = null
         try {
             // Phase 1: park every changing item under a temporary name.
             for (item in items.filter { it.changed }) {
@@ -138,18 +148,21 @@ class BatchRenameExecutor(
             for ((_, folderItems) in items.filter { it.temporary != null }.groupBy { it.parent }) {
                 placeFolder(folderItems, items)
             }
-        } catch (e: IOException) {
+        } catch (e: Exception) {
             if (!canceled && e !is java.io.InterruptedIOException) {
-                throw e
+                error = e
+            } else {
+                canceled = true
             }
-            canceled = true
-        }
-        // Whatever is still parked goes back to its original name.
-        for (item in items.filter { it.temporary != null }) {
-            restore(item, items)
+        } finally {
+            // Whatever is still parked goes back to its original name, also after an error.
+            for (item in items.filter { it.temporary != null }) {
+                restore(item, items)
+            }
         }
         return BatchRenameResult(
-            items.map { it.outcome }, items.map { it.current }, canceled
+            items.map { it.outcome }, items.map { it.current }, canceled,
+            items.filter { it.temporary != null }.map { it.current }, error
         )
     }
 
@@ -268,7 +281,7 @@ class BatchRenameExecutor(
             if (!taken) {
                 break
             }
-            name = numberedName(item, counter++)
+            name = numberedName(item, item.from, counter++)
         }
         try {
             fileSystem.move(item.parent, temporary, name)
@@ -291,10 +304,9 @@ class BatchRenameExecutor(
 
     /** A free numbered variant of [target], e.g. "a (1).txt", for the conflict dialog. */
     private fun suggestedName(item: Item, target: String, all: List<Item>): String {
-        val named = Item(item.index, BatchRenameEntry(item.parent, target, target))
         var counter = 1
         while (true) {
-            val name = numberedName(named, counter++)
+            val name = numberedName(item, target, counter++)
             val taken = all.any { it !== item && it.parent == item.parent && it.current == name } ||
                 try {
                     fileSystem.exists(item.parent, name)
@@ -307,9 +319,15 @@ class BatchRenameExecutor(
         }
     }
 
-    private fun numberedName(item: Item, counter: Int): String {
+    private fun numberedName(item: Item, name: String, counter: Int): String {
+        // Folders have no extension: "Fotos.2024" becomes "Fotos.2024 (1)".
+        val isDirectory = try {
+            fileSystem.isDirectory(item.parent, item.current)
+        } catch (e: IOException) {
+            false
+        }
         val (base, extension) = BatchRenamePlanner.splitName(
-            BatchRenameItem(item.from, false, 0)
+            BatchRenameItem(name, isDirectory, 0)
         )
         return if (extension.isEmpty()) "$base ($counter)" else "$base ($counter).$extension"
     }
@@ -317,7 +335,8 @@ class BatchRenameExecutor(
     private fun freeTemporaryName(item: Item): String {
         var counter = 0
         while (true) {
-            val name = temporaryName(counter++)
+            val name = temporaryName?.invoke(counter) ?: defaultTemporaryName(item, counter)
+            counter++
             val exists = try {
                 fileSystem.exists(item.parent, name)
             } catch (e: IOException) {
@@ -327,6 +346,21 @@ class BatchRenameExecutor(
                 return name
             }
         }
+    }
+
+    /**
+     * "mf-rename-<number>-<original name>", so that an item left behind when the process dies can
+     * still be recognised by its original name. Shortened if it would exceed 255 bytes.
+     */
+    private fun defaultTemporaryName(item: Item, counter: Int): String {
+        val prefix = "mf-rename-$counter-${System.nanoTime()}-"
+        var original = item.from
+        while (original.isNotEmpty() &&
+            (prefix + original).toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES
+        ) {
+            original = original.dropLast(1)
+        }
+        return prefix + original
     }
 
     /** Returns false if the user gave up on this rename. */
@@ -346,3 +380,5 @@ class BatchRenameExecutor(
         }
     }
 }
+
+private const val MAX_NAME_BYTES = 255

@@ -112,6 +112,11 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                     binding.sourceAppIconBadgeImage, binding.sourceBadgeImage,
                     binding.sourceDescriptionText
                 )
+                if (!allowReplace) {
+                    // Nothing is replaced here: label the existing item and the one to rename.
+                    binding.targetNameText.setText(R.string.batch_rename_conflict_existing_name)
+                    binding.sourceNameText.setText(R.string.batch_rename_conflict_renaming_name)
+                }
                 binding.showNameLayout.setOnClickListener {
                     val visible = !binding.nameLayout.isVisible
                     binding.showNameArrowImage.animate()

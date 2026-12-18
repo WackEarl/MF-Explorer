@@ -16,6 +16,7 @@ import me.zhanghai.android.files.batchrename.BatchRenameConflictHandler
 import me.zhanghai.android.files.batchrename.BatchRenameEntry
 import me.zhanghai.android.files.batchrename.BatchRenameExecutor
 import me.zhanghai.android.files.batchrename.BatchRenameFileSystem
+import me.zhanghai.android.files.batchrename.BatchRenameSummary
 import me.zhanghai.android.files.file.loadFileItem
 import me.zhanghai.android.files.provider.common.delete
 import me.zhanghai.android.files.provider.common.exists
@@ -44,15 +45,51 @@ class BatchRenameFileJob(
             fileSystem, JobConflicts(parents), checkInterrupted = { throwIfInterrupted() }
         )
         val result = executor.execute(entries)
-        if (result.renamedCount > 0) {
-            showToast(
+        val summary = BatchRenameSummary.of(result)
+        when {
+            summary.isPlainSuccess -> showToast(
                 service.getQuantityString(
-                    R.plurals.file_job_batch_rename_done_format, result.renamedCount,
-                    result.renamedCount
+                    R.plurals.file_job_batch_rename_done_format, summary.renamed, summary.renamed
                 ),
                 Toast.LENGTH_SHORT
             )
+            !summary.isEmpty -> showToast(summaryText(summary), Toast.LENGTH_LONG)
         }
+        // Report the unexpected error after the summary, so leftover temporary names are named.
+        result.error?.let { throw it }
+    }
+
+    private fun summaryText(summary: BatchRenameSummary): String {
+        val parts = mutableListOf<String>()
+        if (summary.canceled) {
+            parts += getString(R.string.file_job_batch_rename_canceled)
+        }
+        if (summary.renamed > 0 || parts.isEmpty()) {
+            parts += service.getQuantityString(
+                R.plurals.file_job_batch_rename_done_format, summary.renamed, summary.renamed
+            )
+        }
+        if (summary.skipped > 0) {
+            parts += service.getQuantityString(
+                R.plurals.file_job_batch_rename_skipped_format, summary.skipped, summary.skipped
+            )
+        }
+        if (summary.failed > 0) {
+            parts += service.getQuantityString(
+                R.plurals.file_job_batch_rename_failed_format, summary.failed, summary.failed
+            )
+        }
+        if (summary.notRun > 0) {
+            parts += service.getQuantityString(
+                R.plurals.file_job_batch_rename_not_run_format, summary.notRun, summary.notRun
+            )
+        }
+        if (summary.leftovers.isNotEmpty()) {
+            parts += getString(
+                R.string.file_job_batch_rename_leftover_format, summary.leftovers.joinToString(", ")
+            )
+        }
+        return parts.joinToString(", ")
     }
 
     private class JobFileSystem(private val parents: Map<String, Path>) : BatchRenameFileSystem {

@@ -239,22 +239,19 @@ class BatchRenamePlannerTest {
         assertTrue(swap.all { it.problem == null })
     }
 
+    // M-11: a real swap a -> b, b -> a produced by the rules is not a duplicate.
     @Test
     fun swapIsNotADuplicate() {
-        val items = listOf(file("a.txt"), file("b.txt"))
-        // a -> tmp, handled by pattern? Use regex on full name mapping via replacement.
+        val items = listOf(file("ab.txt"), file("ba.txt"))
         val previews = preview(
             items,
             BatchRenameRules(
-                mode = BatchRenameMode.SEARCH_REPLACE, search = "(.+)\\.txt", regex = true,
-                replacement = "$1.txt", searchFullName = true
+                mode = BatchRenameMode.SEARCH_REPLACE, search = "^(.)(.)\\.txt$", regex = true,
+                replacement = "$2$1.txt", searchFullName = true
             )
         )
+        assertEquals(listOf("ba.txt", "ab.txt"), previews.map { it.newName })
         assertTrue(previews.all { it.problem == null })
-        val renamed = listOf(
-            BatchRenamePreview("a", "b", null), BatchRenamePreview("b", "a", null)
-        )
-        assertEquals(2, renamed.size)
     }
 
     @Test
@@ -268,5 +265,81 @@ class BatchRenamePlannerTest {
             items, listOf("/x", "/y"), BatchRenameRules(pattern = "c.txt"), zone
         )
         assertTrue(differentFolders.all { it.problem == null })
+    }
+
+    // M-5: on case-insensitive storages names that differ only in case are duplicates.
+    @Test
+    fun duplicatesDifferingOnlyInCaseAreReportedOnCaseInsensitiveStorage() {
+        val items = listOf(file("x.txt"), file("y.txt"))
+        val rules = search("x", "A")
+        val sensitive = BatchRenamePlanner.preview(
+            items, listOf("/dir", "/dir"), rules, zone, caseInsensitiveDuplicates = false
+        )
+        // x -> A.txt, y keeps y.txt: no duplicate on a case-sensitive storage.
+        val items2 = listOf(file("x.txt"), file("a.txt"))
+        val insensitive = BatchRenamePlanner.preview(
+            items2, listOf("/dir", "/dir"), rules, zone, caseInsensitiveDuplicates = true
+        )
+        assertEquals(BatchRenameProblem.DUPLICATE, insensitive[0].problem)
+        val exact = BatchRenamePlanner.preview(
+            items2, listOf("/dir", "/dir"), rules, zone, caseInsensitiveDuplicates = false
+        )
+        assertNull(exact[0].problem)
+        assertEquals(2, sensitive.size)
+    }
+
+    @Test
+    fun caseInsensitiveSwapIsNotADuplicate() {
+        val items = listOf(file("A.txt"), file("b.txt"))
+        val previews = BatchRenamePlanner.preview(
+            items, listOf("/dir", "/dir"),
+            BatchRenameRules(
+                mode = BatchRenameMode.SEARCH_REPLACE, search = "^(.)\\.txt$", regex = true,
+                replacement = "$1.txt", searchFullName = true
+            ),
+            zone, caseInsensitiveDuplicates = true
+        )
+        assertTrue(previews.all { it.problem == null })
+        val swap = BatchRenamePlanner.preview(
+            listOf(file("Ab.txt"), file("ba.txt")), listOf("/dir", "/dir"),
+            BatchRenameRules(
+                mode = BatchRenameMode.SEARCH_REPLACE, search = "^(.)(.)\\.txt$", regex = true,
+                replacement = "$2$1.txt", searchFullName = true
+            ),
+            zone, caseInsensitiveDuplicates = true
+        )
+        assertEquals(listOf("bA.txt", "ab.txt"), swap.map { it.newName })
+        assertTrue(swap.all { it.problem == null })
+    }
+
+    // M-7: names the storage cannot take are reported in the preview.
+    @Test
+    fun tooLongNamesAreReported() {
+        val items = listOf(file("a.txt"))
+        val long = "x".repeat(252)
+        assertEquals(
+            BatchRenameProblem.TOO_LONG,
+            preview(items, search("a", long)).single().problem
+        )
+        // 255 bytes are fine, also with multi-byte characters counted as bytes.
+        assertNull(preview(items, search("a", "x".repeat(251))).single().problem)
+        assertEquals(
+            BatchRenameProblem.TOO_LONG,
+            preview(items, search("a", "\u00e4".repeat(126))).single().problem
+        )
+    }
+
+    @Test
+    fun restrictedCharactersAndTrailingDotOrSpaceAreReported() {
+        val items = listOf(file("a.txt"))
+        fun problem(newBase: String, restricted: Boolean) = BatchRenamePlanner.preview(
+            items, listOf("/dir"), search("a.txt", newBase, fullName = true), zone,
+            restrictedCharacters = restricted
+        ).single().problem
+        for (name in listOf("a:b", "a?b", "a*b", "a|b", "a<b", "a>b", "a\"b", "a\\\\b", "a.", "a ")) {
+            assertEquals(name, BatchRenameProblem.INVALID, problem(name, true))
+            assertNull(name, problem(name, false))
+        }
+        assertNull(problem("a-b_c.txt", true))
     }
 }

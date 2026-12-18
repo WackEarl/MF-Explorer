@@ -901,4 +901,21 @@
     </plurals>
     <string name="batch_rename_conflict_title_format">“%1$s” already exists</string>
     <string name="batch_rename_conflict_message_format">An item with the same name already exists in “%1$s”. It cannot be replaced here; choose another name or skip.</string>
+    <string name="batch_rename_problem_too_long">Name is longer than 255 bytes</string>
+    <plurals name="file_job_batch_rename_skipped_format">
+        <item quantity="one">%1$d skipped</item>
+        <item quantity="other">%1$d skipped</item>
+    </plurals>
+    <plurals name="file_job_batch_rename_failed_format">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <plurals name="file_job_batch_rename_not_run_format">
+        <item quantity="one">%1$d not renamed</item>
+        <item quantity="other">%1$d not renamed</item>
+    </plurals>
+    <string name="file_job_batch_rename_canceled">Renaming canceled</string>
+    <string name="file_job_batch_rename_leftover_format">Still under a temporary name: %1$s</string>
+    <string name="batch_rename_conflict_existing_name">Existing</string>
+    <string name="batch_rename_conflict_renaming_name">Renaming</string>
 </resources>

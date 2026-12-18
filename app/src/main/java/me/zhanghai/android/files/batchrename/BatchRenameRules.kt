@@ -42,6 +42,7 @@ enum class BatchRenameProblem {
     EMPTY,
     INVALID,
     DUPLICATE,
+    TOO_LONG,
     INVALID_REGEX,
     INVALID_PATTERN
 }
@@ -65,12 +66,17 @@ object BatchRenamePlanner {
     /**
      * The previews in the order of [items]. [parentOf] tells which folder an item is in, so that
      * items in different folders (from search results) may get the same name.
+     * [caseInsensitiveDuplicates]: names that differ only in case count as the same name.
+     * [restrictedCharacters]: characters that FAT-like storages and SMB reject, and a trailing dot
+     * or space, are reported as invalid.
      */
     fun preview(
         items: List<BatchRenameItem>,
         parents: List<String> = List(items.size) { "" },
         rules: BatchRenameRules,
-        zone: ZoneId = ZoneId.systemDefault()
+        zone: ZoneId = ZoneId.systemDefault(),
+        caseInsensitiveDuplicates: Boolean = false,
+        restrictedCharacters: Boolean = false
     ): List<BatchRenamePreview> {
         val names = mutableListOf<String>()
         var globalProblem: BatchRenameProblem? = null
@@ -100,13 +106,15 @@ object BatchRenamePlanner {
                 }
             }
         }
-        val targets = names.indices.groupBy { parents[it] to names[it] }
+        fun key(name: String) = if (caseInsensitiveDuplicates) name.lowercase() else name
+        val targets = names.indices.groupBy { parents[it] to key(names[it]) }
         // A name is also taken when another item of the batch keeps it.
         return items.indices.map { index ->
             val newName = names[index]
-            val problem = globalProblem ?: problemOf(newName) ?: run {
-                val sameTarget = targets.getValue(parents[index] to newName)
-                if (sameTarget.size > 1 && newName != items[index].name) {
+            val problem = globalProblem ?: problemOf(newName, restrictedCharacters) ?: run {
+                val sameTarget = targets.getValue(parents[index] to key(newName))
+                // Another item of the batch gets this name or keeps it.
+                if (sameTarget.any { it != index } && newName != items[index].name) {
                     BatchRenameProblem.DUPLICATE
                 } else {
                     null
@@ -116,11 +124,16 @@ object BatchRenamePlanner {
         }
     }
 
-    fun problemOf(name: String): BatchRenameProblem? =
+    fun problemOf(name: String, restrictedCharacters: Boolean = false): BatchRenameProblem? =
         when {
             name.isEmpty() -> BatchRenameProblem.EMPTY
             name == "." || name == ".." || '/' in name || '\u0000' in name ->
                 BatchRenameProblem.INVALID
+            restrictedCharacters &&
+                (name.any { it in RESTRICTED_CHARACTERS } || name.endsWith('.') ||
+                    name.endsWith(' ')) ->
+                BatchRenameProblem.INVALID
+            name.toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES -> BatchRenameProblem.TOO_LONG
             else -> null
         }
 
@@ -202,4 +215,7 @@ object BatchRenamePlanner {
             "$replaced.$extension"
         }
     }
+
+    private const val MAX_NAME_BYTES = 255
+    private const val RESTRICTED_CHARACTERS = "\\:*?\"<>|"
 }

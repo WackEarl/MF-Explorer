@@ -284,4 +284,122 @@ class BatchRenameExecutorTest {
         assertEquals(mapOf("z.txt" to "content of a.txt"), listing())
         assertEquals("other", java.io.File(dir().parentFile, "other/z.txt").readText())
     }
+
+    // M-1: an unexpected error in the middle of the batch must not leave temporary names behind.
+    @Test
+    fun unexpectedErrorInConflictDialogRestoresParkedItems() {
+        setUp("a.txt", "b.txt", "taken.txt")
+        val conflicts = object : BatchRenameConflictHandler {
+            override fun onConflict(
+                parent: String, source: String, current: String, target: String,
+                allowReplace: Boolean, suggestedName: String
+            ): BatchRenameConflictDecision = throw IOException("target vanished")
+
+            override fun onError(
+                parent: String, source: String, target: String, exception: IOException
+            ): Boolean = false
+        }
+        val result = BatchRenameExecutor(Fs(), conflicts, { "tmp-$it" })
+            .execute(listOf(entry("a.txt", "taken.txt"), entry("b.txt", "c.txt")))
+        assertEquals("target vanished", result.error?.message)
+        assertTrue(result.leftoverTemporaryNames.isEmpty())
+        assertEquals(
+            mapOf("a.txt" to "content of a.txt", "b.txt" to "content of b.txt",
+                "taken.txt" to "content of taken.txt"),
+            listing()
+        )
+    }
+
+    // M-1: an unexpected runtime error is restored as well and rethrown.
+    @Test
+    fun unexpectedRuntimeErrorRestoresParkedItems() {
+        setUp("a.txt", "b.txt", "taken.txt")
+        val conflicts = object : BatchRenameConflictHandler {
+            override fun onConflict(
+                parent: String, source: String, current: String, target: String,
+                allowReplace: Boolean, suggestedName: String
+            ): BatchRenameConflictDecision = throw IllegalStateException("boom")
+
+            override fun onError(
+                parent: String, source: String, target: String, exception: IOException
+            ): Boolean = false
+        }
+        val result = BatchRenameExecutor(Fs(), conflicts, { "tmp-$it" })
+            .execute(listOf(entry("a.txt", "taken.txt"), entry("b.txt", "c.txt")))
+        assertEquals("boom", result.error?.message)
+        assertFalse(listing().keys.any { it.startsWith("tmp-") })
+        assertTrue("a.txt" in listing() && "b.txt" in listing())
+    }
+
+    // M-6: a folder with a dot in its name gets the number at the end.
+    @Test
+    fun folderConflictSuggestsNumberAfterTheWholeName() {
+        setUp("Fotos.2024/", "Urlaub.2024/")
+        val conflicts = Conflicts(BatchRenameConflictDecision.Skip())
+        run(listOf(entry("Urlaub.2024", "Fotos.2024")), conflicts)
+        assertEquals(listOf("Fotos.2024 (1)"), conflicts.suggested)
+    }
+
+    @Test
+    fun skippedFolderWhoseOriginalNameWasTakenGetsNumberAfterTheWholeName() {
+        setUp("A.2024/", "B.2024/", "taken/")
+        // A.2024 takes B.2024's name; B.2024 is skipped and cannot go back to B.2024.
+        val result = run(
+            listOf(entry("A.2024", "B.2024"), entry("B.2024", "taken")),
+            Conflicts(BatchRenameConflictDecision.Skip())
+        )
+        assertEquals("B.2024 (1)", result.finalNames[1])
+        assertTrue(java.io.File(dir(), "B.2024 (1)").isDirectory)
+    }
+
+    // M-9: a temporary name keeps the original name, so it can be recognised after a process death.
+    @Test
+    fun temporaryNamesContainTheOriginalName() {
+        setUp("a.txt", "b.txt", "taken.txt")
+        val seen = mutableListOf<String>()
+        val conflicts = object : BatchRenameConflictHandler {
+            override fun onConflict(
+                parent: String, source: String, current: String, target: String,
+                allowReplace: Boolean, suggestedName: String
+            ): BatchRenameConflictDecision {
+                seen += current
+                return BatchRenameConflictDecision.Skip()
+            }
+
+            override fun onError(
+                parent: String, source: String, target: String, exception: IOException
+            ): Boolean = false
+        }
+        BatchRenameExecutor(Fs(), conflicts).execute(listOf(entry("a.txt", "taken.txt")))
+        assertEquals(1, seen.size)
+        assertTrue(seen[0], seen[0].startsWith("mf-rename-") && seen[0].endsWith("-a.txt"))
+    }
+
+    // M-1: if putting an item back fails too, the executor reports its temporary name.
+    @Test
+    fun itemsThatCannotBeRestoredAreReportedWithTheirTemporaryName() {
+        org.junit.Assume.assumeTrue(System.getProperty("user.name") != "root")
+        setUp("a.txt", "b.txt", "taken.txt")
+        val folder = dir()
+        val conflicts = object : BatchRenameConflictHandler {
+            override fun onConflict(
+                parent: String, source: String, current: String, target: String,
+                allowReplace: Boolean, suggestedName: String
+            ): BatchRenameConflictDecision {
+                folder.setWritable(false)
+                throw IOException("target vanished")
+            }
+
+            override fun onError(
+                parent: String, source: String, target: String, exception: IOException
+            ): Boolean = false
+        }
+        try {
+            val result = BatchRenameExecutor(Fs(), conflicts, { "tmp-$it" })
+                .execute(listOf(entry("a.txt", "taken.txt"), entry("b.txt", "c.txt")))
+            assertEquals(listOf("tmp-0", "tmp-1"), result.leftoverTemporaryNames.sorted())
+        } finally {
+            folder.setWritable(true)
+        }
+    }
 }
