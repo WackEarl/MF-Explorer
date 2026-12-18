@@ -25,6 +25,8 @@ import me.zhanghai.android.files.file.isImage
 import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.viewer.image.ImageViewerActivity
 import me.zhanghai.android.files.viewer.video.VideoPlayerActivity
+import me.zhanghai.android.files.file.isPdf
+import me.zhanghai.android.files.viewer.pdf.PdfViewerActivity
 import kotlin.reflect.KClass
 
 fun <T : Context> KClass<T>.createIntent(): Intent = Intent(application, java)
@@ -207,6 +209,21 @@ fun Intent.setOwnVideoPlayerComponent(mimeType: MimeType, withChooser: Boolean):
         }
     }
 
+/**
+ * Makes an implicit `ACTION_VIEW` intent target this app's own [PdfViewerActivity] when a PDF
+ * document is opened from inside the app without asking for a chooser. "Open with"
+ * (`withChooser = true`) keeps the implicit intent so the user can still pick another PDF app.
+ */
+fun Intent.setOwnPdfViewerComponent(mimeType: MimeType, withChooser: Boolean): Intent =
+    apply {
+        if (!withChooser && mimeType.isPdf) {
+            component = ComponentName(
+                BuildConfig.APPLICATION_ID,
+                INTERNAL_PDF_VIEWER_CLASS_NAME
+            )
+        }
+    }
+
 @Suppress("DEPRECATION")
 fun Uri.createInstallPackageIntent(): Intent =
     Intent(Intent.ACTION_INSTALL_PACKAGE)
@@ -236,4 +253,25 @@ fun Intent.chooserWithOwnVideoPlayer(ownPlayer: Intent, vararg initialIntents: I
     withChooser(ownPlayer, *initialIntents).putExtra(
         Intent.EXTRA_EXCLUDE_COMPONENTS,
         arrayOf(ComponentName(BuildConfig.APPLICATION_ID, EXTERNAL_VIDEO_PLAYER_CLASS_NAME))
+    )
+
+/** The PDF viewer itself, which only this app can start. */
+const val INTERNAL_PDF_VIEWER_CLASS_NAME =
+    "me.zhanghai.android.files.viewer.pdf.PdfViewerActivity"
+
+/** The exported alias of the PDF viewer, which other apps start. */
+const val EXTERNAL_PDF_VIEWER_CLASS_NAME =
+    "me.zhanghai.android.files.viewer.pdf.PdfViewerActivityExternal"
+
+/**
+ * The chooser of "Open with" for a PDF. The chooser lists the exported alias of the PDF viewer,
+ * but a start through the alias counts as a call from another app, which may not show a URI of
+ * this app's file provider. So the alias is left out, and this app's entry in the chooser is an
+ * explicit intent to the viewer itself ([ownViewer]), which only this app can start. The other
+ * [initialIntents] follow it.
+ */
+fun Intent.chooserWithOwnPdfViewer(ownViewer: Intent, vararg initialIntents: Intent): Intent =
+    withChooser(ownViewer, *initialIntents).putExtra(
+        Intent.EXTRA_EXCLUDE_COMPONENTS,
+        arrayOf(ComponentName(BuildConfig.APPLICATION_ID, EXTERNAL_PDF_VIEWER_CLASS_NAME))
     )

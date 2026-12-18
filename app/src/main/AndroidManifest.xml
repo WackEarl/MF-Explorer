@@ -366,6 +366,28 @@
             </intent-filter>
         </activity-alias>
 
+        <!--
+          ~ Only this app can start the viewer itself. Other apps reach it through the exported
+          ~ alias below, and the viewer treats a start through the alias as a call from another
+          ~ app. The platform enforces this on every supported version.
+          -->
+        <activity
+            android:name="me.zhanghai.android.files.viewer.pdf.PdfViewerActivity"
+            android:exported="false"
+            android:label="@string/pdf_viewer_title"
+            android:theme="@style/Theme.MaterialFiles" />
+
+        <activity-alias
+            android:name="me.zhanghai.android.files.viewer.pdf.PdfViewerActivityExternal"
+            android:exported="true"
+            android:targetActivity="me.zhanghai.android.files.viewer.pdf.PdfViewerActivity">
+            <intent-filter tools:ignore="AppLinkUrlError">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name="me.zhanghai.android.files.viewer.image.ImageViewerActivity"
             android:exported="true"

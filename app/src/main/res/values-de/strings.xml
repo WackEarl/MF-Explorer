@@ -647,6 +647,8 @@
     <string name="video_player_error_unsupported">Dieses Gerät kann dieses Videoformat nicht abspielen. Versuche es mit einer anderen App</string>
     <string name="video_player_error_decoder">Der Videodecoder dieses Geräts ist ausgefallen. Versuche es erneut oder nimm eine andere App</string>
     <string name="video_player_error_other">Dieses Video kann nicht abgespielt werden</string>
+    <string name="pdf_viewer_title">PDF-Betrachter</string>
+    <string name="pdf_viewer_cannot_open">Dieses PDF-Dokument kann nicht geöffnet werden</string>
     <string name="save_as_title">Speichern als</string>
     <string name="save_as_error">Fehler beim Speichern der Datei</string>
     <string name="save_as_success_format">\"%1$s\" wurde als \"%2$s\" gespeichert</string>

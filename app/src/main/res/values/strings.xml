@@ -772,6 +772,8 @@
     <string name="video_player_error_unsupported">This device cannot play this video format. Try another app</string>
     <string name="video_player_error_decoder">The video decoder of this device failed. Try again or use another app</string>
     <string name="video_player_error_other">Cannot play this video</string>
+    <string name="pdf_viewer_title">PDF viewer</string>
+    <string name="pdf_viewer_cannot_open">Cannot open this PDF document</string>
     <string name="image_viewer_delete_message_format" translatable="false">@string/file_delete_message_file_format</string>
     <string name="save_as_title">Save as</string>
     <string name="save_as_error">Error while saving file</string>

@@ -100,6 +100,10 @@ import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.util.chooserWithOwnVideoPlayer
+import me.zhanghai.android.files.util.setOwnPdfViewerComponent
+import me.zhanghai.android.files.file.isPdf
+import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnPdfViewer
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.toEnumSet
 import me.zhanghai.android.files.util.toUserMessage
@@ -1500,6 +1504,7 @@ class OpenFileJob(
                 .apply { extraPath = file }
                 .setOwnImageViewerComponent(mimeType, withChooser)
                 .setOwnVideoPlayerComponent(mimeType, withChooser)
+                .setOwnPdfViewerComponent(mimeType, withChooser)
                 .let {
                     if (withChooser) {
                         val openAs = OpenFileAsDialogActivity::class.createIntent()
@@ -1509,6 +1514,15 @@ class OpenFileJob(
                                 Intent(it).setComponent(
                                     ComponentName(
                                         BuildConfig.APPLICATION_ID, INTERNAL_VIDEO_PLAYER_CLASS_NAME
+                                    )
+                                ),
+                                openAs
+                            )
+                        } else if (mimeType.isPdf) {
+                            it.chooserWithOwnPdfViewer(
+                                Intent(it).setComponent(
+                                    ComponentName(
+                                        BuildConfig.APPLICATION_ID, INTERNAL_PDF_VIEWER_CLASS_NAME
                                     )
                                 ),
                                 openAs

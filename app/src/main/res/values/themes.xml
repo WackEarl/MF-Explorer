@@ -91,4 +91,27 @@
         <item name="colorVideoPlayerActive">@color/brand_primary_fixed_dim</item>
     </style>
     <style name="Theme.MaterialFiles.Immersive" parent="Base.Theme.MaterialFiles.Immersive" />
+
+    <!--
+      ~ The views of androidx.pdf use these Material 3 attributes, which the Material Components
+      ~ themes lack. PdfViewerActivity applies this overlay without forcing, so only attributes the
+      ~ theme does not define are filled in and Material 3 themes keep their own values.
+      -->
+    <style name="ThemeOverlay.MaterialFiles.PdfViewer" parent="">
+        <item name="colorOnSurfaceVariant">?colorOnSurface</item>
+        <item name="colorOutlineVariant">@color/pdf_viewer_outline_variant</item>
+        <item name="colorPrimaryContainer">?colorPrimary</item>
+        <item name="colorOnPrimaryContainer">?colorOnPrimary</item>
+        <item name="colorPrimaryFixedDim">?colorPrimary</item>
+        <item name="colorSecondaryContainer">?colorSecondary</item>
+        <item name="colorSurfaceBright">?colorSurface</item>
+        <item name="colorSurfaceContainerLowest">?colorSurface</item>
+        <item name="colorSurfaceContainerLow">?colorSurface</item>
+        <item name="colorSurfaceContainer">?colorSurface</item>
+        <item name="colorSurfaceContainerHigh">?colorSurface</item>
+        <item name="textAppearanceBodyMedium">?textAppearanceBody2</item>
+        <item name="textAppearanceLabelMedium">?textAppearanceCaption</item>
+        <item name="textAppearanceTitleMedium">?textAppearanceSubtitle1</item>
+        <item name="textAppearanceTitleSmall">?textAppearanceSubtitle2</item>
+    </style>
 </resources>

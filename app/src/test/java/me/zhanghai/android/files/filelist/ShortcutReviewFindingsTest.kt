@@ -18,6 +18,8 @@ import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.EXTERNAL_PDF_VIEWER_CLASS_NAME
+import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
 import me.zhanghai.android.files.util.putArgs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,7 +37,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
-/** Review findings N-4 to N-7 of the shortcut token and the internal video player. */
+/** Review findings N-4 to N-7 of the shortcut token and the internal video player and PDF viewer. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ShortcutReviewFindingsTest {
@@ -116,6 +118,27 @@ class ShortcutReviewFindingsTest {
             .setLongLabel("Document a.pdf")
             .setIcon(icon)
             .setIntent(OpenFileActivity.createIntent(path, "video/mp4".asMimeType()))
+            .build()
+
+        val updated = PinnedShortcutMigration.updated(context, old)
+
+        assertNotNull(updated)
+        assertTrue(ShortcutToken.verify(updated!!.intent, path))
+        assertNotNull("icon lost", updated.icon)
+        assertEquals(icon.resId, updated.icon!!.resId)
+        assertEquals("a.pdf", updated.shortLabel)
+        assertEquals("Document a.pdf", updated.longLabel)
+        assertEquals(old.id, updated.id)
+    }
+
+    @Test
+    fun theMigrationKeepsTheShortcutIconOfAPdfShortcut() {
+        val icon = IconCompat.createWithResource(context, R.mipmap.file_shortcut_icon)
+        val old = ShortcutInfoCompat.Builder(context, path.toString())
+            .setShortLabel("a.pdf")
+            .setLongLabel("Document a.pdf")
+            .setIcon(icon)
+            .setIntent(OpenFileActivity.createIntent(path, MimeType.PDF))
             .build()
 
         val updated = PinnedShortcutMigration.updated(context, old)
@@ -259,9 +282,33 @@ class ShortcutReviewFindingsTest {
     }
 
     @Test
+    fun aPathExtraThatCannotBeReadDoesNotCrashTheShortcutActivityOfAPdfShortcut() {
+        val intent = IntentThrowingOnPathExtra().setType(MimeType.PDF.value)
+        // The simulation itself must fail the way the old platform did.
+        assertTrue(runCatching { intent.extraPath }.exceptionOrNull() is ClassCastException)
+
+        val activity = Robolectric.buildActivity(OpenFileActivity::class.java, intent).create().get()
+
+        assertTrue(activity.isFinishing)
+        assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    @Test
     fun aPathExtraOfAnotherTypeDoesNotCrashTheShortcutActivity() {
         val intent = Intent(OpenFileActivity.ACTION_OPEN_FILE)
             .setType("video/mp4".asMimeType().value)
+            .putExtra("${context.packageName}.extra.PATH_URI", 42)
+
+        val activity = Robolectric.buildActivity(OpenFileActivity::class.java, intent).create().get()
+
+        assertTrue(activity.isFinishing)
+        assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    @Test
+    fun aPathExtraOfAnotherTypeDoesNotCrashTheShortcutActivityOfAPdfShortcut() {
+        val intent = Intent(OpenFileActivity.ACTION_OPEN_FILE)
+            .setType(MimeType.PDF.value)
             .putExtra("${context.packageName}.extra.PATH_URI", 42)
 
         val activity = Robolectric.buildActivity(OpenFileActivity::class.java, intent).create().get()
