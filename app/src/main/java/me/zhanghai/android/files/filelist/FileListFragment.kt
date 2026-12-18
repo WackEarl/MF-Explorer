@@ -296,6 +296,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.recyclerView.layoutManager = layoutManager
         adapter = FileListAdapter(this)
         binding.recyclerView.adapter = adapter
+        // Sorting finishes after the listing was handed to the adapter, so a folder created with
+        // "New folder" can only be revealed once the sorted list is applied.
+        adapter.onListApplied = { revealPendingPath() }
         // A change animation swaps the row for a new view, which cancels a touch on the old one.
         // Rows are rebound when their content changes, so they keep their view instead.
         (binding.recyclerView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
