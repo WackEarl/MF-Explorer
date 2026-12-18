@@ -1,0 +1,7 @@
+- New: built-in PDF viewer, Media3 video player, trash for deleted files and batch rename.
+- New lime launcher icon and matching colour scheme.
+- Storage credentials are now stored encrypted with the Android Keystore.
+- FTP and SFTP timeouts; cached connections are dropped when the network changes.
+- LZ4 and LZH files are recognised as archives.
+- SFTP now accepts only modern algorithms.
+- The debug log now also records video player events, without paths, hosts or names.
