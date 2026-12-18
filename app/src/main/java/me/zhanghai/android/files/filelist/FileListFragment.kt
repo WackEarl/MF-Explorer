@@ -67,6 +67,7 @@ import me.zhanghai.android.files.databinding.FileListFragmentContentIncludeBindi
 import me.zhanghai.android.files.databinding.FileListFragmentIncludeBinding
 import me.zhanghai.android.files.databinding.FileListFragmentSpeedDialIncludeBinding
 import me.zhanghai.android.files.databinding.FileListTabBinding
+import me.zhanghai.android.files.batchrename.BatchRenameDialogFragment
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeTypeOrNull
@@ -154,6 +155,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     ConfirmReplaceFileDialogFragment.Listener, OpenApkDialogFragment.Listener,
     ConfirmDeleteFilesDialogFragment.Listener, CreateArchiveDialogFragment.Listener,
     RenameFileDialogFragment.Listener, CreateFileDialogFragment.Listener,
+    BatchRenameDialogFragment.Listener,
     CreateDirectoryDialogFragment.Listener, NavigateToPathDialogFragment.Listener,
     NavigationFragment.Listener, ShowRequestAllFilesAccessRationaleDialogFragment.Listener,
     ShowRequestNotificationPermissionRationaleDialogFragment.Listener,
@@ -1317,6 +1319,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             menu.findItem(R.id.action_extract).isVisible = areAllFilesArchiveFiles
             val isCurrentPathReadOnly = viewModel.currentPath.fileSystem.isReadOnly
             menu.findItem(R.id.action_archive).isVisible = !isCurrentPathReadOnly
+            menu.findItem(R.id.action_batch_rename).isVisible =
+                files.size >= 2 && !isAnyFileReadOnly && files.none { it.path.isArchivePath } &&
+                    !TrashLocations.isInTrash(viewModel.currentPath) &&
+                    files.none { TrashLocations.isInTrash(it.path) }
         }
         if (!overlayActionMode.isActive) {
             binding.appBarLayout.setExpanded(true)
@@ -1364,6 +1370,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
             R.id.action_archive -> {
                 showCreateArchiveDialog(viewModel.selectedFiles)
+                true
+            }
+            R.id.action_batch_rename -> {
+                BatchRenameDialogFragment.show(viewModel.selectedFiles, this)
                 true
             }
             R.id.action_share -> {
@@ -1789,6 +1799,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             return null
         }
         return fileListData.value.find { it.name == name }
+    }
+
+    override fun batchRenameFiles(paths: List<java8.nio.file.Path>, newNames: List<String>) {
+        FileJobService.batchRename(paths, newNames, requireContext())
+        viewModel.clearSelectedFiles()
     }
 
     override fun renameFile(file: FileItem, newName: String) {
