@@ -480,6 +480,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         viewModel.selectedFilesLiveData.observe(viewLifecycleOwner) { onSelectedFilesChanged(it) }
         viewModel.pasteStateLiveData.observe(viewLifecycleOwner) { onPasteStateChanged(it) }
         Settings.FILE_NAME_ELLIPSIZE.observe(viewLifecycleOwner) { onFileNameEllipsizeChanged(it) }
+        Settings.SHOW_FOLDER_PREVIEW.observe(viewLifecycleOwner) {
+            onShowFolderPreviewChanged(it)
+        }
+        Settings.READ_REMOTE_FILES_FOR_THUMBNAIL.observe(viewLifecycleOwner) {
+            adapter.refreshFolderPreviews()
+        }
         viewModel.fileListLiveData.observe(viewLifecycleOwner) { onFileListChanged(it) }
         Settings.FILE_LIST_SHOW_HIDDEN_FILES.observe(viewLifecycleOwner) {
             onShowHiddenFilesChanged(it)
@@ -1628,6 +1634,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun onFileNameEllipsizeChanged(fileNameEllipsize: TextUtils.TruncateAt) {
         adapter.nameEllipsize = fileNameEllipsize
+    }
+
+    private fun onShowFolderPreviewChanged(showFolderPreview: Boolean) {
+        adapter.showFolderPreview = showFolderPreview
     }
 
     override fun clearSelectedFiles() {

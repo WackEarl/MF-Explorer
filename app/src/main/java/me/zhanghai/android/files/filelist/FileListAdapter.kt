@@ -18,6 +18,9 @@ import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import coil.load
 import java8.nio.file.Path
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import me.zhanghai.android.fastscroll.PopupTextProvider
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.coil.AppIconPackageName
@@ -43,7 +46,10 @@ import me.zhanghai.android.files.util.valueCompat
 import java.util.Locale
 
 class FileListAdapter(
-    private val listener: Listener
+    private val listener: Listener,
+    folderPreviewLoader: FolderPreviewLoader = FolderPreviewLoader(),
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    loadFolderPreviewImage: FolderPreviewImageLoader = defaultFolderPreviewImageLoader
 ) : AnimatedListAdapter<FileItem, FileListAdapter.ViewHolder>(CALLBACK), PopupTextProvider {
     private var isSearching = false
 
@@ -98,6 +104,26 @@ class FileListAdapter(
     private val filePositionMap = mutableMapOf<Path, Int>()
 
     private val failedThumbnails = FailedThumbnails()
+
+    private val folderPreviewBinder = FolderPreviewBinder(
+        folderPreviewLoader, mainDispatcher, loadFolderPreviewImage
+    )
+
+    var showFolderPreview: Boolean
+        get() = folderPreviewBinder.showFolderPreview
+        set(value) {
+            if (folderPreviewBinder.showFolderPreview == value) {
+                return
+            }
+            folderPreviewBinder.showFolderPreview = value
+            refreshFolderPreviews()
+        }
+
+    fun refreshFolderPreviews() {
+        if (::_viewType.isInitialized && _viewType == FileViewType.GRID && itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount, PAYLOAD_RETRY_THUMBNAIL)
+        }
+    }
 
     /** Loads the thumbnails again that failed to read, e.g. while the share was offline. */
     fun retryFailedThumbnails() {
@@ -199,6 +225,7 @@ class FileListAdapter(
     }
 
     override fun clear() {
+        folderPreviewBinder.cancelAll()
         sorter.cancel()
         unsortedList = emptyList()
         super.clear()
@@ -234,9 +261,21 @@ class FileListAdapter(
         }
     }
 
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        folderPreviewBinder.ensureScope()
+    }
+
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        folderPreviewBinder.cancelAll()
         sorter.cancel()
         super.onDetachedFromRecyclerView(recyclerView)
+    }
+
+    override fun onViewRecycled(holder: ViewHolder) {
+        folderPreviewBinder.resetHolder(holder, null)
+        holder.thumbnailImage.dispose()
+        super.onViewRecycled(holder)
     }
 
     private fun relativeParentPath(path: Path): String? {
@@ -362,6 +401,7 @@ class FileListAdapter(
             isVisible = true
             setImageResource(iconRes)
         }
+        folderPreviewBinder.resetHolder(holder, if (isDirectory) path else null)
         holder.directoryThumbnailImage?.isVisible = isDirectory
         holder.thumbnailOutlineView?.isVisible = !isDirectory
         val supportsThumbnail = file.supportsThumbnail
@@ -395,6 +435,9 @@ class FileListAdapter(
                     )
                 }
             }
+        }
+        if (isDirectory && holder.folderInfoLayout != null) {
+            folderPreviewBinder.bind(holder, file)
         }
         holder.appIconBadgeImage.apply {
             dispose()
@@ -598,9 +641,30 @@ class FileListAdapter(
             binding.nameText,
             null,
             binding.menuButton
-        )
+        ) {
+            folderInfoLayout = binding.folderInfoLayout
+            folderFileCountText = binding.folderFileCountText
+            folderSubfolderCountText = binding.folderSubfolderCountText
+            folderDateText = binding.folderDateText
+        }
+
+        var folderInfoLayout: View? = null
+            private set
+
+        var folderFileCountText: TextView? = null
+            private set
+
+        var folderSubfolderCountText: TextView? = null
+            private set
+
+        var folderDateText: TextView? = null
+            private set
 
         lateinit var popupMenu: PopupMenu
+
+        var folderPreviewJob: Job? = null
+
+        var boundFolderPath: Path? = null
     }
 
     interface Listener {
