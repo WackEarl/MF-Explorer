@@ -5,7 +5,6 @@
 
 package me.zhanghai.android.files.storage
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java8.nio.file.Path
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
-import me.zhanghai.android.files.provider.common.newDirectoryStream
 import me.zhanghai.android.files.provider.common.readAllBytes
 import me.zhanghai.android.files.provider.common.size
 import me.zhanghai.android.files.provider.sftp.client.HostKeys
@@ -22,7 +20,7 @@ import me.zhanghai.android.files.util.isFinished
 import me.zhanghai.android.files.util.isReady
 import java.io.IOException
 
-class EditSftpServerViewModel : ViewModel() {
+class EditSftpServerViewModel : BaseEditServerViewModel<SftpServer>() {
     private val _readPrivateKeyFileState =
         MutableStateFlow<ActionState<Path, String>>(ActionState.Ready())
     val readPrivateKeyFileState = _readPrivateKeyFileState.asStateFlow()
@@ -54,38 +52,16 @@ class EditSftpServerViewModel : ViewModel() {
         }
     }
 
-    private val _connectState = MutableStateFlow<ActionState<SftpServer, Unit>>(ActionState.Ready())
-    val connectState = _connectState.asStateFlow()
-
-    fun connect(server: SftpServer) {
-        viewModelScope.launch {
-            check(_connectState.value.isReady)
-            _connectState.value = ActionState.Running(server)
-            _connectState.value = try {
-                runInterruptible(Dispatchers.IO) {
-                    HostKeys.forget(server.authority.host, server.authority.port)
-                    SftpServerAuthenticator.addTransientServer(server)
-                    try {
-                        val path = server.path
-                        path.fileSystem.use {
-                            path.newDirectoryStream().toList()
-                        }
-                    } finally {
-                        SftpServerAuthenticator.removeTransientServer(server)
-                    }
-                }
-                ActionState.Success(server, Unit)
-            } catch (e: Exception) {
-                ActionState.Error(server, e)
-            }
-        }
+    override fun onBeforeConnect(server: SftpServer) {
+        HostKeys.forget(server.authority.host, server.authority.port)
     }
 
-    fun finishConnecting() {
-        viewModelScope.launch {
-            check(_connectState.value.isFinished)
-            _connectState.value = ActionState.Ready()
-        }
+    override fun addTransientServer(server: SftpServer) {
+        SftpServerAuthenticator.addTransientServer(server)
+    }
+
+    override fun removeTransientServer(server: SftpServer) {
+        SftpServerAuthenticator.removeTransientServer(server)
     }
 
     companion object {

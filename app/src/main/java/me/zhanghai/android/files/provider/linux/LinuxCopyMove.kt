@@ -7,9 +7,9 @@ package me.zhanghai.android.files.provider.linux
 
 import android.system.OsConstants
 import java8.nio.file.FileSystemException
-import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.CopyOptions
+import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
 import me.zhanghai.android.files.provider.common.checkExistingTarget
 import me.zhanghai.android.files.provider.common.moveByRenameOrCopy
@@ -31,9 +31,7 @@ internal object LinuxCopyMove {
 
     @Throws(IOException::class)
     fun copy(source: ByteString, target: ByteString, copyOptions: CopyOptions) {
-        if (copyOptions.atomicMove) {
-            throw UnsupportedOperationException(StandardCopyOption.ATOMIC_MOVE.toString())
-        }
+        requireNotAtomicMove(copyOptions)
         val sourceStat = try {
             if (copyOptions.noFollowLinks) Syscall.lstat(source) else Syscall.stat(source)
         } catch (e: SyscallException) {

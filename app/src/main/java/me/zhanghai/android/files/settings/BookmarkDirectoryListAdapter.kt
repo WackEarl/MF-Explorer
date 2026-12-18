@@ -26,6 +26,8 @@ class BookmarkDirectoryListAdapter(
 
     override fun getItemId(position: Int): Long = getItem(position).id
 
+    override fun getItemId(item: BookmarkDirectory): Long = item.id
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
         ViewHolder(
             BookmarkDirectoryItemBinding.inflate(parent.context.layoutInflater, parent, false)
