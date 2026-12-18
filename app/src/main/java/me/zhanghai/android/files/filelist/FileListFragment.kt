@@ -7,8 +7,8 @@ package me.zhanghai.android.files.filelist
 
 import android.app.Activity
 import android.content.ClipData
-import android.content.Context
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -89,6 +89,7 @@ import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.terminal.Terminal
+import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.ui.AppBarLayoutExpandHackListener
 import me.zhanghai.android.files.ui.CollapseActionViewOnBackPressedCallback
 import me.zhanghai.android.files.ui.CoordinatorAppBarLayout
@@ -129,8 +130,12 @@ import me.zhanghai.android.files.util.isOrientationLandscape
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOnEditorConfirmActionListener
 import me.zhanghai.android.files.util.setOwnImageViewerComponent
-import me.zhanghai.android.files.util.setOwnPdfViewerComponent
+import me.zhanghai.android.files.util.setOwnVideoPlayerComponent
 import me.zhanghai.android.files.BuildConfig
+import me.zhanghai.android.files.file.isVideo
+import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnVideoPlayer
+import me.zhanghai.android.files.util.setOwnPdfViewerComponent
 import me.zhanghai.android.files.file.isPdf
 import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
 import me.zhanghai.android.files.util.chooserWithOwnPdfViewer
@@ -1129,7 +1134,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (viewModel.searchState.isSearching) viewModel.currentPath else null
 
     private fun displayedFiles(files: List<FileItem>): List<FileItem> {
-        var result = files
+        var result = files.filterNot {
+            TrashLocations.isTrashDirectory(it.path)
+        }
         if (!Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat) {
             result = result.filterNot { it.isHidden }
         }
@@ -1403,8 +1410,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         ConfirmDeleteFilesDialogFragment.show(files, this)
     }
 
-    override fun deleteFiles(files: FileItemSet) {
-        FileJobService.delete(makePathListForJob(files), requireContext())
+    override fun deleteFiles(files: FileItemSet, permanently: Boolean) {
+        val paths = makePathListForJob(files)
+        if (permanently) {
+            FileJobService.delete(paths, requireContext())
+        } else {
+            FileJobService.moveToTrash(paths, requireContext())
+        }
         viewModel.selectFiles(files, false)
     }
 
@@ -1686,13 +1698,24 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     maybeAddImageViewerActivityExtras(this, path, mimeType)
                 }
                 .setOwnImageViewerComponent(mimeType, withChooser)
+                .setOwnVideoPlayerComponent(mimeType, withChooser)
                 .setOwnPdfViewerComponent(mimeType, withChooser)
                 .let {
                     if (withChooser) {
                         val edit = EditFileActivity::class.createIntent()
                         val openAs = OpenFileAsDialogActivity::class.createIntent()
                             .putArgs(OpenFileAsDialogFragment.Args(path))
-                        if (mimeType.isPdf) {
+                        if (mimeType.isVideo) {
+                            it.chooserWithOwnVideoPlayer(
+                                Intent(it).setComponent(
+                                    ComponentName(
+                                        BuildConfig.APPLICATION_ID, INTERNAL_VIDEO_PLAYER_CLASS_NAME
+                                    )
+                                ),
+                                edit.putArgs(EditFileActivity.Args(path, mimeType)),
+                                openAs
+                            )
+                        } else if (mimeType.isPdf) {
                             it.chooserWithOwnPdfViewer(
                                 Intent(it).setComponent(
                                     ComponentName(
