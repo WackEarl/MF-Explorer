@@ -47,8 +47,9 @@
 
 # Bouncy Castle
 # BouncyCastleProvider registers JCA services via reflection (<pkg><Alg>$Mappings and SPI classes).
-# Keep only the algorithms used by SSHJ (SFTP); SMBJ uses direct lightweight org.bouncycastle.crypto
-# references that R8 traces without keep rules.
+# Keep only the algorithms used by SSHJ (SFTP) and MD4 for jcifs-ng (NTLM in SMB1 LAN discovery,
+# which requests MD4 explicitly from BouncyCastleProvider); SMBJ uses direct lightweight
+# org.bouncycastle.crypto references that R8 traces without keep rules.
 -keep class org.bouncycastle.jcajce.provider.asymmetric.DH** { *; }
 -keep class org.bouncycastle.jcajce.provider.asymmetric.dh.** { *; }
 -keep class org.bouncycastle.jcajce.provider.asymmetric.DSA** { *; }
@@ -59,6 +60,7 @@
 -keep class org.bouncycastle.jcajce.provider.asymmetric.edec.** { *; }
 -keep class org.bouncycastle.jcajce.provider.asymmetric.RSA** { *; }
 -keep class org.bouncycastle.jcajce.provider.asymmetric.rsa.** { *; }
+-keep class org.bouncycastle.jcajce.provider.digest.MD4** { *; }
 -keep class org.bouncycastle.jcajce.provider.digest.MD5** { *; }
 -keep class org.bouncycastle.jcajce.provider.digest.SHA1** { *; }
 -keep class org.bouncycastle.jcajce.provider.digest.SHA256** { *; }
