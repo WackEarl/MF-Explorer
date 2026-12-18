@@ -155,7 +155,7 @@ fun MediaMetadataRetriever.decodeVideoFrame(options: Options): DrawableResult {
 
 /**
  * The video frame parameters of coil-video, with the same keys, so requests keep working without
- * that module. The keys stay the same, so parameters set by existing code keep working.
+ * that module, under the same keys, so parameters set by existing code keep working.
  */
 
 private const val VIDEO_FRAME_PERCENT_KEY = "coil#video_frame_percent"

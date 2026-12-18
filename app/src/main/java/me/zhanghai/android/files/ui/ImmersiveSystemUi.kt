@@ -9,8 +9,8 @@ import android.app.Activity
 import android.view.View
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 /**
  * Shows and hides the status and navigation bars in sticky immersive mode: the window is laid out
