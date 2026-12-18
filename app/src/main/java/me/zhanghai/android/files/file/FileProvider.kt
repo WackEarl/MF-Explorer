@@ -411,7 +411,7 @@ val Path.fileProviderUri: Uri
 /** Whether this is a URI of this app's file provider, as made by [fileProviderUri]. */
 val Uri.isFileProviderUri: Boolean
     get() = scheme == ContentResolver.SCHEME_CONTENT
-        && authority == BuildConfig.FILE_PROVIDIER_AUTHORITY
+        && authority == BuildConfig.FILE_PROVIDER_AUTHORITY
 
 /** The path a URI of the file provider of this app stands for. */
 val Uri.fileProviderPath: Path
