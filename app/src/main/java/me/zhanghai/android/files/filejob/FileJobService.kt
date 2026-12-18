@@ -5,6 +5,10 @@
 
 package me.zhanghai.android.files.filejob
 
+import me.zhanghai.android.files.trash.DeleteFromTrashJob
+import me.zhanghai.android.files.trash.MoveToTrashJob
+import me.zhanghai.android.files.trash.RestoreFromTrashJob
+
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -135,6 +139,18 @@ class FileJobService : Service() {
             startJob(DeleteFileJob(paths), context)
         }
 
+        fun moveToTrash(paths: List<Path>, context: Context) {
+            startJob(MoveToTrashJob(paths), context)
+        }
+
+        fun restoreFromTrash(storageRoot: Path, containers: List<Path>, context: Context) {
+            startJob(RestoreFromTrashJob(storageRoot, containers), context)
+        }
+
+        fun deleteFromTrash(storageRoot: Path, containers: List<Path>?, context: Context) {
+            startJob(DeleteFromTrashJob(storageRoot, containers), context)
+        }
+
         fun move(sources: List<Path>, targetDirectory: Path, context: Context) {
             startJob(MoveFileJob(sources, targetDirectory), context)
         }
@@ -149,6 +165,10 @@ class FileJobService : Service() {
 
         fun rename(path: Path, newName: String, context: Context) {
             startJob(RenameFileJob(path, newName), context)
+        }
+
+        fun batchRename(paths: List<Path>, newNames: List<String>, context: Context) {
+            startJob(BatchRenameFileJob(paths, newNames), context)
         }
 
         fun restoreSeLinuxContext(path: Path, recursive: Boolean, context: Context) {

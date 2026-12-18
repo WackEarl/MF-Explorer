@@ -210,11 +210,32 @@ class NfsNetworkWatcherTest {
         available(2)
         watcher.stop()
         recorder.await("changed")
+        // The changed event also queues the pending deletes on their own worker, and they may
+        // run after the changed event. stop() has shut both workers down, so their threads end
+        // once their queued work is done; joining them waits for exactly that before the
+        // snapshot. Otherwise a late "deletes" looks like a later event.
+        joinWorkerThreads()
         val before = recorder.events.size
         watcher.schedulePendingDeletes()
         callbacks().forEach { it.onLost(network(2)) }
-        Thread.sleep(100)
-        assertEquals(before, recorder.events.size)
+        // Nothing can run after stop(): a worker that is asked for work again would have to
+        // start a new thread first, so no later event can show up.
+        joinWorkerThreads()
+        assertEquals(recorder.events.toString(), before, recorder.events.size)
+        assertFalse(threadAlive(workerName))
+        assertFalse(threadAlive(deleterName))
+    }
+
+    /** Waits until the worker threads have ended; a thread that has not started counts as ended. */
+    private fun joinWorkerThreads() {
+        val threads = Thread.getAllStackTraces().keys
+        // The worker first: it may still queue the pending deletes on the deleter.
+        for (thread in threads.filter { it.name == workerName }) {
+            thread.join()
+        }
+        for (thread in Thread.getAllStackTraces().keys.filter { it.name == deleterName }) {
+            thread.join()
+        }
     }
 
     @Test

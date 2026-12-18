@@ -39,6 +39,10 @@ object Client {
     @Volatile
     lateinit var authenticator: Authenticator
 
+    private const val CONNECT_TIMEOUT_MILLIS = 15_000
+    private const val CONTROL_TIMEOUT_MILLIS = 30_000
+    private const val DATA_TIMEOUT_MILLIS = 30_000
+
     private val clientPool = ClientPool<Authority, FTPClient>(
         isConnected = { it.isConnected },
         disconnect = { it.disconnect() },
@@ -69,6 +73,10 @@ object Client {
         val password = authenticator.getPassword(authority)
             ?: throw IOException("No password found for $authority")
         return authority.protocol.createClient().apply {
+            // Without timeouts a server that stops answering blocks the call forever.
+            connectTimeout = CONNECT_TIMEOUT_MILLIS
+            defaultTimeout = CONTROL_TIMEOUT_MILLIS
+            setDataTimeout(java.time.Duration.ofMillis(DATA_TIMEOUT_MILLIS.toLong()))
             if (this is FTPSClient) {
                 isEndpointCheckingEnabled = true
             }
@@ -77,6 +85,7 @@ object Client {
             controlEncoding = authority.encoding
             listHiddenFiles = true
             connect(authority.host, authority.port)
+            soTimeout = CONTROL_TIMEOUT_MILLIS
             try {
                 if (!FTPReply.isPositiveCompletion(replyCode)) {
                     throwNegativeReplyCodeException()

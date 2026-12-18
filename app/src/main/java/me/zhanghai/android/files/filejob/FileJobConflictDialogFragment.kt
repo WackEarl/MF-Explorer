@@ -29,6 +29,13 @@ import kotlinx.parcelize.Parceler
 import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.batchrename.BatchRenamePlanner
+import me.zhanghai.android.files.batchrename.BatchRenameProblem
+import me.zhanghai.android.files.batchrename.BatchRenameStorageRules
+import me.zhanghai.android.files.batchrename.linuxFileSystemType
+import me.zhanghai.android.files.provider.document.isDocumentPath
+import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.provider.smb.isSmbPath
 import me.zhanghai.android.files.coil.AppIconPackageName
 import me.zhanghai.android.files.compat.requireViewByIdCompat
 import me.zhanghai.android.files.databinding.FileJobConflictDialogViewBinding
@@ -73,10 +80,15 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val sourceFile = args.sourceFile
         val targetFile = args.targetFile
-        val title = getTitle(sourceFile, targetFile, requireContext())
-        val message = getMessage(sourceFile, targetFile, args.type, requireContext())
-        val isMerge = isMerge(sourceFile, targetFile)
-        val positiveButtonRes = if (isMerge) R.string.merge else R.string.replace
+        val allowReplace = args.allowReplace
+        val title = getTitle(sourceFile, targetFile, requireContext(), allowReplace)
+        val message = getMessage(sourceFile, targetFile, args.type, requireContext(), allowReplace)
+        val isMerge = allowReplace && isMerge(sourceFile, targetFile)
+        val positiveButtonRes = when {
+            !allowReplace -> R.string.rename
+            isMerge -> R.string.merge
+            else -> R.string.replace
+        }
         return MaterialAlertDialogBuilder(requireContext(), theme)
             .setTitle(title)
             .setMessage(message)
@@ -106,6 +118,11 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                     binding.sourceAppIconBadgeImage, binding.sourceBadgeImage,
                     binding.sourceDescriptionText
                 )
+                if (!allowReplace) {
+                    // Nothing is replaced here: label the existing item and the one to rename.
+                    binding.targetNameText.setText(R.string.batch_rename_conflict_existing_name)
+                    binding.sourceNameText.setText(R.string.batch_rename_conflict_renaming_name)
+                }
                 binding.showNameLayout.setOnClickListener {
                     val visible = !binding.nameLayout.isVisible
                     binding.showNameArrowImage.animate()
@@ -121,15 +138,25 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                 }
                 val targetFileName = targetFile.path.fileName.toString()
                 binding.nameEdit.setTextWithSelection(targetFileName)
+                if (!allowReplace) {
+                    // Only renaming is offered: show the name field with a free numbered name.
+                    binding.nameLayout.isVisible = true
+                    binding.showNameArrowImage.rotation = 90f
+                    args.suggestedName?.let { binding.nameEdit.setTextWithSelection(it) }
+                }
                 binding.nameEdit.doAfterTextChanged {
                     val hasNewName = hasNewName()
-                    binding.allCheck.isEnabled = !hasNewName
-                    if (hasNewName) {
+                    updateNameError()
+                    // Without replace, the positive button is rename and "all" only applies to skip.
+                    binding.allCheck.isEnabled = !allowReplace || !hasNewName
+                    if (hasNewName && allowReplace) {
                         binding.allCheck.isChecked = false
                     }
                     val positiveButton = requireDialog()
                         .requireViewByIdCompat<Button>(android.R.id.button1)
                     positiveButton.setText(if (hasNewName) R.string.rename else positiveButtonRes)
+                    // A name typed here must be valid, also when renaming on a replace conflict.
+                    positiveButton.isEnabled = isPositiveActionAllowed()
                 }
                 binding.nameLayout.setEndIconOnClickListener {
                     binding.nameEdit.setTextWithSelection(targetFileName)
@@ -217,7 +244,7 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
         val all: Boolean
         when (which) {
             DialogInterface.BUTTON_POSITIVE ->
-                if (hasNewName()) {
+                if (hasNewName() || !args.allowReplace) {
                     action = FileJobConflictAction.RENAME
                     name = binding.nameEdit.text.toString()
                     all = false
@@ -242,6 +269,43 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
         finish()
     }
 
+    /**
+     * Why the typed name cannot be used, or null. Checked like the batch rename preview: besides
+     * empty names, ".", ".." and '/', FAT-like storages and SMB also reject \ : * ? " < > | and a
+     * trailing dot or space.
+     */
+    private fun nameProblem(): BatchRenameProblem? {
+        val path = args.targetFile.path
+        val restricted = BatchRenameStorageRules.hasRestrictedCharacters(
+            path.isLinuxPath, path.isSmbPath, path.isDocumentPath, path.toString(),
+            path.linuxFileSystemType()
+        )
+        return BatchRenamePlanner.problemOf(binding.nameEdit.text.toString(), restricted)
+    }
+
+    private fun updateNameError() {
+        val name = binding.nameEdit.text.toString()
+        val problem = if (name.isEmpty() && args.allowReplace) null else nameProblem()
+        binding.nameLayout.error = when {
+            !hasNewName() && args.allowReplace -> null
+            problem == null -> null
+            problem == BatchRenameProblem.EMPTY -> getString(R.string.batch_rename_problem_empty)
+            problem == BatchRenameProblem.TOO_LONG -> getString(R.string.batch_rename_problem_too_long)
+            else -> getString(R.string.batch_rename_problem_invalid)
+        }
+    }
+
+    /**
+     * Renaming needs a new, valid name. Replacing, offered while the name is unchanged, stays
+     * possible.
+     */
+    private fun isPositiveActionAllowed(): Boolean =
+        if (hasNewName()) {
+            nameProblem() == null
+        } else {
+            args.allowReplace
+        }
+
     private fun hasNewName(): Boolean {
         val name = binding.nameEdit.text.toString()
         if (name.isEmpty()) {
@@ -261,6 +325,9 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
             val linearLayout = scrollView.getChildAt(0) as LinearLayout
             linearLayout.addView(binding.root)
         }
+        val positiveButton = dialog!!.requireViewByIdCompat<Button>(android.R.id.button1)
+        positiveButton.isEnabled = isPositiveActionAllowed()
+        updateNameError()
     }
 
     override fun onCancel(dialog: DialogInterface) {
@@ -283,8 +350,15 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
     }
 
     companion object {
-        fun getTitle(sourceFile: FileItem, targetFile: FileItem, context: Context): String {
-            val titleRes = if (isMerge(sourceFile, targetFile)) {
+        fun getTitle(
+            sourceFile: FileItem,
+            targetFile: FileItem,
+            context: Context,
+            allowReplace: Boolean = true
+        ): String {
+            val titleRes = if (!allowReplace) {
+                R.string.batch_rename_conflict_title_format
+            } else if (isMerge(sourceFile, targetFile)) {
                 R.string.file_job_merge_title_format
             } else {
                 R.string.file_job_replace_title_format
@@ -296,9 +370,12 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
             sourceFile: FileItem,
             targetFile: FileItem,
             type: CopyMoveType,
-            context: Context
+            context: Context,
+            allowReplace: Boolean = true
         ): String {
-            val messageRes = if (isMerge(sourceFile, targetFile)) {
+            val messageRes = if (!allowReplace) {
+                R.string.batch_rename_conflict_message_format
+            } else if (isMerge(sourceFile, targetFile)) {
                 type.getResourceId(
                     R.string.file_job_merge_copy_message_format,
                     R.string.file_job_merge_extract_message_format,
@@ -330,6 +407,10 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
         val sourceFile: FileItem,
         val targetFile: FileItem,
         val type: CopyMoveType,
+        /** False when replacing is not allowed (batch rename onto a folder or across types). */
+        val allowReplace: Boolean = true,
+        /** Name proposed in the name field when replacing is not allowed. */
+        val suggestedName: String? = null,
         val listener: @WriteWith<ListenerParceler>()
         (FileJobConflictAction, String?, Boolean) -> Unit
     ) : ParcelableArgs {

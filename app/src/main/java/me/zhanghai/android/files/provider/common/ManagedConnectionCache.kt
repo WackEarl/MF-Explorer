@@ -11,6 +11,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Caches remote connections by key with reference-counted leases.
  *
+ * Connections are created outside the lock of the cache, under a lock per key, so that creating a
+ * connection to a server that does not answer only holds up callers of that server and not callers
+ * of every other server.
+ *
  * Calling [dropAll] removes all entries from the cache and immediately closes idle connections,
  * while connections that are currently in use stay open until their last active [Lease] is closed.
  */
@@ -39,30 +43,41 @@ internal class ManagedConnectionCache<K : Any, V : Any>(
 
     private val entries = mutableMapOf<K, Entry<V>>()
 
-    fun acquire(key: K, create: () -> V): Lease {
+    private val keyLocks = AuthorityLocks<K>()
+
+    fun acquire(key: K, create: () -> V): Lease = keyLocks.withLock(key) {
         var staleToClose: V? = null
-        val entry = try {
+        val existing = try {
             synchronized(entries) {
-                val existing = entries[key]
-                if (existing != null) {
-                    if (isOpen(existing.value)) {
-                        existing.activeCount += 1
-                        return@synchronized existing
+                val cached = entries[key]
+                when {
+                    cached == null -> null
+                    isOpen(cached.value) -> {
+                        cached.activeCount += 1
+                        cached
                     }
-                    entries -= key
-                    existing.retired = true
-                    if (existing.activeCount == 0) {
-                        staleToClose = existing.value
+                    else -> {
+                        entries -= key
+                        cached.retired = true
+                        if (cached.activeCount == 0) {
+                            staleToClose = cached.value
+                        }
+                        null
                     }
                 }
-                val created = Entry(create(), activeCount = 1)
-                entries[key] = created
-                created
             }
         } finally {
             staleToClose?.let(close)
         }
-        return Lease(entry)
+        if (existing != null) {
+            return@withLock Lease(existing)
+        }
+        // Outside the lock of the entries: another key can be looked up and created meanwhile.
+        val created = Entry(create(), activeCount = 1)
+        synchronized(entries) {
+            entries[key] = created
+        }
+        Lease(created)
     }
 
     inline fun <R> use(key: K, noinline create: () -> V, block: (V) -> R): R =

@@ -31,6 +31,9 @@ object Client {
     @Volatile
     lateinit var authenticator: Authenticator
 
+    private const val CONNECT_TIMEOUT_MILLIS = 15_000
+    private const val SOCKET_TIMEOUT_MILLIS = 30_000
+
     private val clients = ManagedConnectionCache<Authority, SFTPClient>(
         isOpen = { it.sftpEngine.subsystem.isOpen },
         close = { it.closeSafe() }
@@ -278,7 +281,11 @@ object Client {
     private fun createClient(authority: Authority): SFTPClient {
         val authentication = authenticator.getAuthentication(authority)
             ?: throw ClientException("No authentication found for $authority")
-        val sshClient = SSHClient().apply { addHostKeyVerifier(HostKeys) }
+        val sshClient = SSHClient().apply {
+            addHostKeyVerifier(HostKeys)
+            connectTimeout = CONNECT_TIMEOUT_MILLIS
+            timeout = SOCKET_TIMEOUT_MILLIS
+        }
         try {
             sshClient.connect(authority.host, authority.port)
         } catch (e: IOException) {

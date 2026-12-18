@@ -11,6 +11,9 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class ManagedConnectionCacheTest {
     private class FakeConnection(val id: Int) {
@@ -83,5 +86,40 @@ class ManagedConnectionCacheTest {
 
         lease2.close()
         assertEquals(1, conn.closeCount)
+    }
+
+    /**
+     * Creating a connection can take long when the server does not answer. It must not hold the
+     * lock of the whole cache, or one silent server blocks the connections to every other server.
+     */
+    @Test
+    fun creatingAConnectionForOneKeyDoesNotBlockAnotherKey() {
+        val cache = ManagedConnectionCache<String, FakeConnection>(
+            isOpen = { it.open },
+            close = { it.close() }
+        )
+        val creating = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val slow = thread(isDaemon = true) {
+            cache.acquire("silent") {
+                creating.countDown()
+                release.await(30, TimeUnit.SECONDS)
+                FakeConnection(1)
+            }.close()
+        }
+        assertTrue(creating.await(10, TimeUnit.SECONDS))
+
+        var other: FakeConnection? = null
+        val fast = thread(isDaemon = true) {
+            other = cache.acquire("other") { FakeConnection(2) }.value
+        }
+        fast.join(10_000)
+        val blocked = fast.isAlive
+        release.countDown()
+        slow.join(10_000)
+        fast.join(10_000)
+
+        assertFalse("another key waited for the connection that was being created", blocked)
+        assertEquals(2, other?.id)
     }
 }
