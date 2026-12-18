@@ -123,7 +123,11 @@ class ViewerSwipeSimulationTest {
                     }
                     currentDoneAt.putIfAbsent(position, System.nanoTime())
                 } catch (e: Throwable) {
-                    if (e !is ViewerReadCancelledException && e !is IOException) {
+                    // A cancelled read that still waits for its turn gives up with
+                    // StaleDecoderException. Without the cancel it is an unexpected error.
+                    val staleAfterCancel = e is StaleDecoderException && read.isCancelled
+                    if (e !is ViewerReadCancelledException && e !is IOException &&
+                        !staleAfterCancel) {
                         errors += e
                     }
                 } finally {
