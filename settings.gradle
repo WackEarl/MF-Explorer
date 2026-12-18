@@ -1,8 +1,11 @@
 pluginManagement {
     repositories {
         google()
-        mavenCentral()
+        // The Gradle Plugin Portal serves the Kotlin plugin markers itself. Maven Central
+        // sometimes answers errors such as 429, and Gradle stops resolving a plugin when a
+        // repository fails instead of trying the next one, so ask the portal before Maven Central.
         gradlePluginPortal()
+        mavenCentral()
     }
 }
 
