@@ -31,11 +31,9 @@ class SettingsTransferTest {
     private lateinit var restoreTabsKey: String
 
     // Not defaultSharedPreferences: that is a lazy that keeps the first test's application.
+    // The instance the settings transfer uses.
     private val defaultSharedPreferences: SharedPreferences
-        get() = application.getSharedPreferences(
-            PreferenceManagerCompat.getDefaultSharedPreferencesName(application),
-            PreferenceManagerCompat.defaultSharedPreferencesMode
-        )
+        get() = me.zhanghai.android.files.app.defaultSharedPreferences
 
     @Before
     fun setUp() {
@@ -95,7 +93,7 @@ class SettingsTransferTest {
     }
 
     @Test
-    fun importStillReplacesTheOtherSettings() {
+    fun importKeepsEverySettingTheFileDoesNotHave() {
         defaultSharedPreferences.edit()
             .putBoolean(restoreTabsKey, false)
             .putString("key_other_setting_test", "current")
@@ -103,7 +101,38 @@ class SettingsTransferTest {
 
         SettingsTransfer.importFrom(oldExport)
 
-        assertFalse(defaultSharedPreferences.contains("key_other_setting_test"))
+        assertEquals("current", defaultSharedPreferences.getString("key_other_setting_test", null))
+    }
+
+    private fun keyOf(name: String) = application.getString(
+        application.resources.getIdentifier(name, "string", application.packageName)
+    )
+
+    @Test
+    fun importOfAnOldExportKeepsTheDebugLogAndTheDiskCacheSettings() {
+        val debugLogKey = keyOf("pref_key_debug_log")
+        val diskCacheKey = keyOf("pref_key_cache_remote_files_on_disk")
+        defaultSharedPreferences.edit()
+            .putBoolean(debugLogKey, true)
+            .putBoolean(diskCacheKey, false)
+            .commit()
+
+        SettingsTransfer.importFrom(oldExport)
+
+        assertTrue(defaultSharedPreferences.getBoolean(debugLogKey, false))
+        assertFalse(defaultSharedPreferences.getBoolean(diskCacheKey, true))
+    }
+
+    @Test
+    fun importTakesTheDebugLogSettingFromTheFileWhenItHasOne() {
+        val debugLogKey = keyOf("pref_key_debug_log")
+        defaultSharedPreferences.edit().putBoolean(debugLogKey, true).commit()
+
+        SettingsTransfer.importFrom(
+            settingsFile(mapOf(debugLogKey to entry("boolean", false)))
+        )
+
+        assertFalse(defaultSharedPreferences.getBoolean(debugLogKey, true))
     }
 
     @Test

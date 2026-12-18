@@ -182,4 +182,4 @@ private const val FAILURE_LOG_TAG = "PdfViewerActivity"
  */
 internal fun isPdfDocumentUriAllowedFromOtherApp(uri: Uri): Boolean =
     uri.scheme == ContentResolver.SCHEME_CONTENT &&
-        uri.authority != BuildConfig.FILE_PROVIDIER_AUTHORITY
+        uri.authority != BuildConfig.FILE_PROVIDER_AUTHORITY
