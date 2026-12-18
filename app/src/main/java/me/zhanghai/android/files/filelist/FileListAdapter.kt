@@ -63,6 +63,12 @@ class FileListAdapter(
 
     private var unsortedList: List<FileItem> = emptyList()
 
+    /**
+     * Called on the main thread whenever a list has been applied to the adapter. Sorting runs in
+     * the background, so the list is applied after [replaceListAndIsSearching] has returned.
+     */
+    var onListApplied: (() -> Unit)? = null
+
     private lateinit var _sortOptions: FileSortOptions
     var sortOptions: FileSortOptions
         get() = _sortOptions
@@ -73,6 +79,7 @@ class FileListAdapter(
                 sorter.sort(source, value.createComparator()) { sortedList ->
                     super.replace(sortedList, true)
                     rebuildFilePositionMap()
+                    onListApplied?.invoke()
                 }
             }
         }
@@ -217,11 +224,13 @@ class FileListAdapter(
             sorter.sort(list, sortOptions.createComparator()) { sortedList ->
                 super.replace(sortedList, clear)
                 rebuildFilePositionMap()
+                onListApplied?.invoke()
             }
         } else {
             sorter.cancel()
             super.replace(list, clear)
             rebuildFilePositionMap()
+            onListApplied?.invoke()
         }
     }
 

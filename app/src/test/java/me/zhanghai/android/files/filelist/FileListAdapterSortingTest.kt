@@ -160,4 +160,42 @@ class FileListAdapterSortingTest {
         assertEquals(0, adapter.positionOf(older.path))
         assertEquals(1, adapter.positionOf(newer.path))
     }
+
+    /**
+     * A folder created with "New folder" is revealed by its position in the adapter. Sorting runs
+     * in the background, so the adapter must report when the sorted list is applied; otherwise the
+     * new folder is not in the adapter yet and is never scrolled into view.
+     */
+    @Test
+    fun theAdapterReportsWhenTheSortedListIsApplied() {
+        val adapter = FileListAdapter(dummyListener())
+        adapter.sortOptions = FileSortOptions(
+            FileSortOptions.By.NAME,
+            FileSortOptions.Order.ASCENDING,
+            isDirectoriesFirst = false
+        )
+        val appliedPositions = mutableListOf<Int>()
+        val last = fileItem("zzz.txt", 100L) {}
+        adapter.onListApplied = { appliedPositions += adapter.positionOf(last.path) }
+
+        adapter.replaceListAndIsSearching(
+            listOf(last, fileItem("a.txt", 100L) {}, fileItem("b.txt", 100L) {}),
+            isSearching = false,
+            searchDirectory = null
+        )
+        assertTrue(
+            "adapter did not report the applied list",
+            awaitMainCondition { appliedPositions.isNotEmpty() }
+        )
+        assertEquals(listOf(2), appliedPositions)
+
+        // A search result is applied at once and reported as well.
+        appliedPositions.clear()
+        adapter.replaceListAndIsSearching(
+            listOf(last, fileItem("a.txt", 100L) {}),
+            isSearching = true,
+            searchDirectory = null
+        )
+        assertEquals(listOf(0), appliedPositions)
+    }
 }

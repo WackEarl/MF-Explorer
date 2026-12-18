@@ -295,6 +295,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.recyclerView.layoutManager = layoutManager
         adapter = FileListAdapter(this)
         binding.recyclerView.adapter = adapter
+        // Sorting finishes after the listing was handed to the adapter, so a folder created with
+        // "New folder" can only be revealed once the sorted list is applied.
+        adapter.onListApplied = { revealPendingPath() }
         // Thumbnails that failed while the share was unreachable load again once it may be back.
         viewLifecycleOwner.lifecycle.addObserver(
             NetworkAvailableObserver(activity.applicationContext) {
