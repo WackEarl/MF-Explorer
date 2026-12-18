@@ -869,4 +869,41 @@
 
     <string name="shortcut_downloads_title" translatable="false">@string/navigation_standard_directory_downloads</string>
     <string name="shortcut_ftp_server_title" translatable="false">@string/ftp_server_title</string>
+    <string name="settings_trash_enabled_title">Use trash</string>
+    <string name="settings_trash_enabled_summary">Move deleted files to a trash folder on the same storage instead of deleting them</string>
+    <string name="settings_trash_auto_empty_days_title">Empty trash automatically after (days)</string>
+    <string name="settings_trash_auto_empty_days_summary">0 keeps items in the trash until you delete them</string>
+    <string name="navigation_trash">Trash</string>
+    <string name="trash_title">Trash</string>
+    <string name="trash_delete_permanently_checkbox">Delete permanently</string>
+    <string name="trash_delete_permanently">Delete permanently</string>
+    <string name="trash_cannot_move_title">Can\'t move to trash</string>
+    <string name="trash_cannot_move_message_format">%1$s can\'t be moved to the trash of its storage, for example because the storage root is not writable or moving is not supported. Delete it permanently?
+
+%2$s</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_empty">Empty trash</string>
+    <string name="trash_empty_confirm_message">Permanently delete everything in this trash? This cannot be undone.</string>
+    <string name="trash_delete_permanently_confirm_message_format">Permanently delete %1$s? This cannot be undone.</string>
+    <string name="trash_original_location_format">Original location: %1$s</string>
+    <string name="trash_original_location_unknown">Original location unknown</string>
+    <string name="trash_deleted_at_format">Deleted: %1$s</string>
+    <string name="trash_empty_view">The trash is empty</string>
+    <string name="trash_no_storages">No storage available</string>
+    <string name="trash_storage_item_content_description_format">Trash of %1$s</string>
+    <string name="trash_restore_error_format">Can\'t restore %1$s: %2$s</string>
+    <string name="trash_delete_error_format">Can\'t delete %1$s: %2$s</string>
+    <string name="trash_more_actions">More actions</string>
+    <plurals name="trash_moved_format">
+        <item quantity="one">Moved %1$d item to the trash</item>
+        <item quantity="other">Moved %1$d items to the trash</item>
+    </plurals>
+    <plurals name="trash_restore_unknown_format">
+        <item quantity="one">%1$d item can\'t be restored because its original location is unknown</item>
+        <item quantity="other">%1$d items can\'t be restored because their original location is unknown</item>
+    </plurals>
+    <plurals name="trash_storage_item_count_format">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
 </resources>

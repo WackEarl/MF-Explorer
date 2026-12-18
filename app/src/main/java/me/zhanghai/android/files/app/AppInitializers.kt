@@ -5,6 +5,11 @@
 
 package me.zhanghai.android.files.app
 
+import me.zhanghai.android.files.trash.TrashLocations
+import me.zhanghai.android.files.trash.TrashStore
+import me.zhanghai.android.files.util.logFailure
+import me.zhanghai.android.files.util.valueCompat
+
 import android.os.AsyncTask
 import android.os.Build
 import android.webkit.WebView
@@ -42,7 +47,8 @@ val appInitializers = listOf(
     ::initializeLiveDataObjects,
     ::initializeCustomTheme,
     ::initializeNightMode,
-    ::createNotificationChannels
+    ::createNotificationChannels,
+    ::autoEmptyTrash
 )
 
 private fun disableHiddenApiChecks() {
@@ -101,5 +107,26 @@ private fun createNotificationChannels() {
                 ftpServerServiceNotificationTemplate.channelTemplate
             ).map { it.create(application) }
         )
+    }
+}
+
+/**
+ * Deletes items that stayed in the trash longer than the configured number of days. It compares
+ * the stored deletion times with the current time, so it also catches up after the app has not
+ * run for a long time. No background service is kept for this.
+ */
+private fun autoEmptyTrash() {
+    AsyncTask.THREAD_POOL_EXECUTOR.execute {
+        val days = Settings.TRASH_AUTO_EMPTY_DAYS.valueCompat
+        if (days <= 0) {
+            return@execute
+        }
+        for (storage in TrashLocations.trashStorages(application)) {
+            try {
+                TrashStore(storage.root).autoEmpty(days)
+            } catch (e: Exception) {
+                e.logFailure("Trash", "Cannot auto-empty the trash")
+            }
+        }
     }
 }

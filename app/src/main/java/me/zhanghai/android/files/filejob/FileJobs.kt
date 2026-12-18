@@ -157,19 +157,19 @@ private const val PROGRESS_INTERVAL_MILLIS = 200L
 
 private const val NOTIFICATION_INTERVAL_MILLIS = 500L
 
-private fun FileJob.showToast(textRes: Int, duration: Int = Toast.LENGTH_SHORT) {
+internal fun FileJob.showToast(textRes: Int, duration: Int = Toast.LENGTH_SHORT) {
     service.mainExecutorCompat.execute {
         service.showToast(textRes, duration)
     }
 }
 
-private fun FileJob.showToast(text: CharSequence, duration: Int = Toast.LENGTH_SHORT) {
+internal fun FileJob.showToast(text: CharSequence, duration: Int = Toast.LENGTH_SHORT) {
     service.mainExecutorCompat.execute {
         service.showToast(text, duration)
     }
 }
 
-private fun FileJob.getFileName(path: Path): String =
+internal fun FileJob.getFileName(path: Path): String =
     if (path.isAbsolute && path.nameCount == 0) {
         path.fileSystem.separator
     } else {
@@ -501,7 +501,7 @@ private fun FileJob.showUserAction(exception: UserActionRequiredException): Bool
     }
 
 @Throws(InterruptedIOException::class)
-private fun FileJob.showErrorDialog(
+internal fun FileJob.showErrorDialog(
     title: CharSequence,
     message: CharSequence,
     readOnlyFileStore: PosixFileStore?,
@@ -529,7 +529,7 @@ private fun FileJob.showErrorDialog(
         throw InterruptedIOException().apply { initCause(e) }
     }
 
-private fun FileJob.getReadOnlyFileStore(path: Path, exception: IOException): PosixFileStore? {
+internal fun FileJob.getReadOnlyFileStore(path: Path, exception: IOException): PosixFileStore? {
     if (exception !is ReadOnlyFileSystemException || !path.isLinuxPath) {
         return null
     }
@@ -542,13 +542,13 @@ private fun FileJob.getReadOnlyFileStore(path: Path, exception: IOException): Po
     return if (fileStore.isReadOnly) fileStore else null
 }
 
-private class ErrorResult(
+internal class ErrorResult(
     val action: FileJobErrorAction,
     val isAll: Boolean
 )
 
 @Throws(IOException::class)
-private fun FileJob.showConflictDialog(
+internal fun FileJob.showConflictDialog(
     sourceFile: FileItem,
     targetFile: FileItem,
     type: CopyMoveType
@@ -590,7 +590,7 @@ fun CopyMoveType.getResourceId(
         CopyMoveType.MOVE -> moveRes
     }
 
-private class ConflictResult(
+internal class ConflictResult(
     val action: FileJobConflictAction,
     val name: String?,
     val isAll: Boolean

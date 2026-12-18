@@ -24,6 +24,11 @@ object WalkFileTreeSearchable {
         listener: (List<Path>) -> Unit
     ) {
         val paths = mutableListOf<Path>()
+        for (index in 0 until directory.nameCount) {
+            if (directory.getName(index).toString() == TRASH_DIRECTORY_NAME) {
+                return
+            }
+        }
         // We cannot use Files.find() or Files.walk() because it cannot ignore exceptions.
         walkFileTreeForSearch(directory, object : FileVisitor<Path> {
             private var lastProgressMillis = 0L
@@ -124,6 +129,10 @@ object WalkFileTreeSearchable {
                 throwIfInterrupted()
                 val childName = child.fileName?.toString()
                 if (childName == "." || childName == "..") {
+                    continue
+                }
+                // The trash folder and everything in it is excluded from search.
+                if (childName == TRASH_DIRECTORY_NAME) {
                     continue
                 }
                 if (!child.startsWith(start)) {
@@ -229,3 +238,4 @@ interface MountAbsoluteLink {
 }
 
 private const val FAILURE_LOG_TAG = "WalkFileTreeSearchable"
+private const val TRASH_DIRECTORY_NAME = ".mfexplorer-trash"

@@ -28,6 +28,7 @@ import kotlinx.parcelize.WriteWith
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.ImageViewerFragmentBinding
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.filejob.FileJobService
 import me.zhanghai.android.files.ui.DepthPageTransformer
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableListParceler
@@ -189,7 +190,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         ConfirmDeleteDialogFragment.show(currentPath, this)
     }
 
-    override fun delete(path: Path) {
+    override fun delete(path: Path, permanently: Boolean) {
         // A second confirmation while the first delete still runs, or after it, would delete
         // twice and show an error for an image that is already gone.
         if (path !in paths || !deletingPaths.add(path)) {
@@ -197,7 +198,14 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         }
         viewLifecycleOwner.lifecycleScope.launch {
             val errorMessage = try {
-                deleteImage(path)
+                if (permanently) {
+                    deleteImage(path)
+                } else {
+                    // Moving to the trash runs as a file job, which asks before deleting
+                    // permanently when the trash cannot be used.
+                    FileJobService.moveToTrash(listOf(path), requireContext())
+                    null
+                }
             } finally {
                 deletingPaths.remove(path)
             }
