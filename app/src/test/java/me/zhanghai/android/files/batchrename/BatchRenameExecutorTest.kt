@@ -68,10 +68,16 @@ class BatchRenameExecutorTest {
         private val queue = ArrayDeque(decisions.toList())
         val asked = mutableListOf<String>()
 
+        val replaceOffered = mutableListOf<Boolean>()
+        val suggested = mutableListOf<String>()
+
         override fun onConflict(
-            parent: String, source: String, current: String, target: String
+            parent: String, source: String, current: String, target: String,
+            allowReplace: Boolean, suggestedName: String
         ): BatchRenameConflictDecision {
             asked += "$source->$target"
+            replaceOffered += allowReplace
+            suggested += suggestedName
             return queue.removeFirstOrNull() ?: BatchRenameConflictDecision.Skip()
         }
 
@@ -139,15 +145,60 @@ class BatchRenameExecutorTest {
     }
 
     @Test
-    fun folderCannotBeReplacedAndItsContentIsKept() {
+    fun conflictWithExistingFolderDoesNotOfferReplace() {
         setUp("a.txt", "taken/")
         java.io.File(dir(), "taken/inside.txt").writeText("inside")
-        val result = run(
-            listOf(entry("a.txt", "taken")), Conflicts(BatchRenameConflictDecision.Replace())
-        )
-        assertEquals(BatchRenameOutcome.FAILED, result.outcomes[0])
+        val conflicts = Conflicts(BatchRenameConflictDecision.Skip())
+        run(listOf(entry("a.txt", "taken")), conflicts)
+        assertEquals(listOf(false), conflicts.replaceOffered)
         assertEquals("inside", java.io.File(dir(), "taken/inside.txt").readText())
-        assertEquals("content of a.txt", java.io.File(dir(), "a.txt").readText())
+    }
+
+    @Test
+    fun replaceAnswerForFolderIsIgnoredAndFolderIsKept() {
+        setUp("folder/", "taken/")
+        java.io.File(dir(), "taken/inside.txt").writeText("inside")
+        val conflicts = Conflicts(
+            BatchRenameConflictDecision.Replace(), BatchRenameConflictDecision.Skip()
+        )
+        val result = run(listOf(entry("folder", "taken")), conflicts)
+        assertEquals(listOf(false, false), conflicts.replaceOffered)
+        assertEquals(BatchRenameOutcome.SKIPPED, result.outcomes[0])
+        assertEquals("inside", java.io.File(dir(), "taken/inside.txt").readText())
+        assertTrue(java.io.File(dir(), "folder").isDirectory)
+    }
+
+    @Test
+    fun folderCannotReplaceExistingFile() {
+        setUp("folder/", "taken")
+        val conflicts = Conflicts(
+            BatchRenameConflictDecision.Replace(), BatchRenameConflictDecision.Rename("folder2")
+        )
+        run(listOf(entry("folder", "taken")), conflicts)
+        assertEquals(listOf(false, false), conflicts.replaceOffered)
+        assertEquals("content of taken", java.io.File(dir(), "taken").readText())
+        assertTrue(java.io.File(dir(), "folder2").isDirectory)
+    }
+
+    @Test
+    fun replaceAllFromFilesDoesNotReplaceFoldersLater() {
+        setUp("a.txt", "b.txt", "x.txt", "folder/")
+        val conflicts = Conflicts(
+            BatchRenameConflictDecision.Replace(all = true), BatchRenameConflictDecision.Skip()
+        )
+        run(listOf(entry("a.txt", "x.txt"), entry("b.txt", "folder")), conflicts)
+        assertEquals(listOf("a.txt->x.txt", "b.txt->folder"), conflicts.asked)
+        assertEquals(listOf(true, false), conflicts.replaceOffered)
+        assertTrue(java.io.File(dir(), "folder").isDirectory)
+        assertEquals("content of b.txt", java.io.File(dir(), "b.txt").readText())
+    }
+
+    @Test
+    fun conflictSuggestsAFreeNumberedName() {
+        setUp("a.txt", "taken.txt", "taken (1).txt")
+        val conflicts = Conflicts(BatchRenameConflictDecision.Skip())
+        run(listOf(entry("a.txt", "taken.txt")), conflicts)
+        assertEquals(listOf("taken (2).txt"), conflicts.suggested)
     }
 
     @Test

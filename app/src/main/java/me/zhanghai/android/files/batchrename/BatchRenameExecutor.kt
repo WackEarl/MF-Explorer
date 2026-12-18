@@ -24,6 +24,11 @@ interface BatchRenameFileSystem {
     @Throws(IOException::class)
     fun isDirectory(parent: String, name: String): Boolean
 
+    /** Whether [parent]/[name] is a folder even when it is a symbolic link to one. */
+    @Throws(IOException::class)
+    fun isDirectoryFollowingLinks(parent: String, name: String): Boolean =
+        isDirectory(parent, name)
+
     /** Deletes [parent]/[name]; folders with their content. */
     @Throws(IOException::class)
     fun delete(parent: String, name: String)
@@ -51,7 +56,9 @@ interface BatchRenameConflictHandler {
         parent: String,
         source: String,
         current: String,
-        target: String
+        target: String,
+        allowReplace: Boolean,
+        suggestedName: String
     ): BatchRenameConflictDecision
 
     /** Reports a failed rename; returns true to retry. */
@@ -184,23 +191,28 @@ class BatchRenameExecutor(
                 false
             }
             if (exists || occupiedByOther) {
-                val decision = if (replaceAll) {
+                // Replace is only offered when the item and the existing file are both files.
+                val allowReplace = isFile(item.parent, item.current) && isFile(item.parent, target)
+                val decision = if (replaceAll && allowReplace) {
                     BatchRenameConflictDecision.Replace(true)
                 } else if (skipAll) {
                     BatchRenameConflictDecision.Skip(true)
                 } else {
-                    conflicts.onConflict(item.parent, item.from, item.current, target)
+                    conflicts.onConflict(
+                        item.parent, item.from, item.current, target, allowReplace,
+                        suggestedName(item, target, all)
+                    )
                 }
                 when (decision) {
                     is BatchRenameConflictDecision.Replace -> {
+                        if (!allowReplace) {
+                            // Never merge folders or replace across types.
+                            continue
+                        }
                         if (decision.all) {
                             replaceAll = true
                         }
                         try {
-                            if (fileSystem.isDirectory(item.parent, target)) {
-                                // Renaming cannot merge folders; never delete a folder's content.
-                                throw IOException("$target is a folder")
-                            }
                             fileSystem.delete(item.parent, target)
                         } catch (e: IOException) {
                             if (conflicts.onError(item.parent, item.from, target, e)) {
@@ -267,6 +279,31 @@ class BatchRenameExecutor(
         }
         if (item.outcome == BatchRenameOutcome.NOT_RUN) {
             item.outcome = if (canceled) BatchRenameOutcome.NOT_RUN else BatchRenameOutcome.SKIPPED
+        }
+    }
+
+    private fun isFile(parent: String, name: String): Boolean =
+        try {
+            fileSystem.exists(parent, name) && !fileSystem.isDirectoryFollowingLinks(parent, name)
+        } catch (e: IOException) {
+            false
+        }
+
+    /** A free numbered variant of [target], e.g. "a (1).txt", for the conflict dialog. */
+    private fun suggestedName(item: Item, target: String, all: List<Item>): String {
+        val named = Item(item.index, BatchRenameEntry(item.parent, target, target))
+        var counter = 1
+        while (true) {
+            val name = numberedName(named, counter++)
+            val taken = all.any { it !== item && it.parent == item.parent && it.current == name } ||
+                try {
+                    fileSystem.exists(item.parent, name)
+                } catch (e: IOException) {
+                    false
+                }
+            if (!taken) {
+                return name
+            }
         }
     }
 

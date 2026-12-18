@@ -551,7 +551,9 @@ internal class ErrorResult(
 internal fun FileJob.showConflictDialog(
     sourceFile: FileItem,
     targetFile: FileItem,
-    type: CopyMoveType
+    type: CopyMoveType,
+    allowReplace: Boolean = true,
+    suggestedName: String? = null
 ): ConflictResult =
     try {
         runBlocking {
@@ -559,12 +561,16 @@ internal fun FileJob.showConflictDialog(
                 BackgroundActivityStarter.startActivity(
                     FileJobConflictDialogActivity::class.createIntent().putArgs(
                         FileJobConflictDialogFragment.Args(
-                            sourceFile, targetFile, type
+                            sourceFile, targetFile, type, allowReplace, suggestedName
                         ) { action, name, all ->
                             continuation.resume(ConflictResult(action, name, all))
                         }
-                    ), FileJobConflictDialogFragment.getTitle(sourceFile, targetFile, service),
-                    FileJobConflictDialogFragment.getMessage(sourceFile, targetFile, type, service),
+                    ), FileJobConflictDialogFragment.getTitle(
+                        sourceFile, targetFile, service, allowReplace
+                    ),
+                    FileJobConflictDialogFragment.getMessage(
+                        sourceFile, targetFile, type, service, allowReplace
+                    ),
                     service
                 )
             }

@@ -8,12 +8,8 @@ package me.zhanghai.android.files.filejob
 import android.widget.Toast
 import java.io.IOException
 import java.io.InterruptedIOException
-import java8.nio.file.FileVisitResult
-import java8.nio.file.Files
 import java8.nio.file.LinkOption
 import java8.nio.file.Path
-import java8.nio.file.SimpleFileVisitor
-import java8.nio.file.attribute.BasicFileAttributes
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.batchrename.BatchRenameConflictDecision
 import me.zhanghai.android.files.batchrename.BatchRenameConflictHandler
@@ -73,26 +69,11 @@ class BatchRenameFileJob(
         override fun isDirectory(parent: String, name: String): Boolean =
             path(parent, name).isDirectory(LinkOption.NOFOLLOW_LINKS)
 
-        override fun delete(parent: String, name: String) {
-            val path = path(parent, name)
-            if (!path.isDirectory(LinkOption.NOFOLLOW_LINKS)) {
-                path.delete()
-                return
-            }
-            Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
-                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                    file.delete()
-                    return FileVisitResult.CONTINUE
-                }
+        override fun isDirectoryFollowingLinks(parent: String, name: String): Boolean =
+            path(parent, name).isDirectory()
 
-                override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
-                    if (exc != null) {
-                        throw exc
-                    }
-                    dir.delete()
-                    return FileVisitResult.CONTINUE
-                }
-            })
+        override fun delete(parent: String, name: String) {
+            path(parent, name).delete()
         }
     }
 
@@ -102,12 +83,16 @@ class BatchRenameFileJob(
             parent: String,
             source: String,
             current: String,
-            target: String
+            target: String,
+            allowReplace: Boolean,
+            suggestedName: String
         ): BatchRenameConflictDecision {
             val parentPath = parents.getValue(parent)
             val sourceFile = parentPath.resolve(current).loadFileItem()
             val targetFile = parentPath.resolve(target).loadFileItem()
-            val result = showConflictDialog(sourceFile, targetFile, CopyMoveType.MOVE)
+            val result = showConflictDialog(
+                sourceFile, targetFile, CopyMoveType.MOVE, allowReplace, suggestedName
+            )
             return when (result.action) {
                 FileJobConflictAction.MERGE_OR_REPLACE ->
                     BatchRenameConflictDecision.Replace(result.isAll)

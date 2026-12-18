@@ -762,4 +762,6 @@
         <item quantity="one">%1$d Element umbenannt</item>
         <item quantity="other">%1$d Elemente umbenannt</item>
     </plurals>
+    <string name="batch_rename_conflict_title_format">„%1$s“ existiert bereits</string>
+    <string name="batch_rename_conflict_message_format">Ein Element mit demselben Namen existiert bereits in „%1$s“. Es kann hier nicht ersetzt werden; anderen Namen wählen oder überspringen.</string>
 </resources>

@@ -899,4 +899,6 @@
         <item quantity="one">%1$d item renamed</item>
         <item quantity="other">%1$d items renamed</item>
     </plurals>
+    <string name="batch_rename_conflict_title_format">“%1$s” already exists</string>
+    <string name="batch_rename_conflict_message_format">An item with the same name already exists in “%1$s”. It cannot be replaced here; choose another name or skip.</string>
 </resources>
