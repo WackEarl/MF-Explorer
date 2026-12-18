@@ -19,6 +19,7 @@ import me.zhanghai.android.files.databinding.BatchRenameDialogBinding
 import me.zhanghai.android.files.databinding.BatchRenamePreviewItemBinding
 import me.zhanghai.android.files.filelist.FileItemSet
 import me.zhanghai.android.files.filelist.name
+import me.zhanghai.android.files.provider.common.getFileStore
 import me.zhanghai.android.files.provider.document.isDocumentPath
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.provider.smb.isSmbPath
@@ -206,7 +207,23 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
 }
 
 private fun java8.nio.file.Path.isCaseInsensitiveStorage(): Boolean =
-    BatchRenameStorageRules.isCaseInsensitive(isLinuxPath, isSmbPath, isDocumentPath, toString())
+    BatchRenameStorageRules.isCaseInsensitive(
+        isLinuxPath, isSmbPath, isDocumentPath, toString(), linuxFileSystemType()
+    )
 
 private fun java8.nio.file.Path.hasRestrictedCharacters(): Boolean =
-    BatchRenameStorageRules.hasRestrictedCharacters(isLinuxPath, isSmbPath, isDocumentPath, toString())
+    BatchRenameStorageRules.hasRestrictedCharacters(
+        isLinuxPath, isSmbPath, isDocumentPath, toString(), linuxFileSystemType()
+    )
+
+/** The mounted file system type of a Linux path, or null if it cannot be read. */
+internal fun java8.nio.file.Path.linuxFileSystemType(): String? {
+    if (!isLinuxPath) {
+        return null
+    }
+    return try {
+        getFileStore().type()
+    } catch (e: Exception) {
+        null
+    }
+}

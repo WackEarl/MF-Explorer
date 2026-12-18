@@ -162,7 +162,7 @@ class BatchRenameExecutor(
         }
         return BatchRenameResult(
             items.map { it.outcome }, items.map { it.current }, canceled,
-            items.filter { it.temporary != null }.map { it.current }, error
+            items.filter { it.temporary != null }.map { leftoverName(it.parent, it.current) }, error
         )
     }
 
@@ -362,6 +362,10 @@ class BatchRenameExecutor(
         }
         return prefix + original
     }
+
+    /** A leftover temporary name with its folder, so that it can be found among several folders. */
+    private fun leftoverName(parent: String, name: String): String =
+        if (parent.endsWith("/")) parent + name else "$parent/$name"
 
     /** Returns false if the user gave up on this rename. */
     private fun moveWithRetry(item: Item, from: String, to: String): Boolean {

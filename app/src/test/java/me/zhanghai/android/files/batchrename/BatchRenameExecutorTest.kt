@@ -397,7 +397,7 @@ class BatchRenameExecutorTest {
         try {
             val result = BatchRenameExecutor(Fs(), conflicts, { "tmp-$it" })
                 .execute(listOf(entry("a.txt", "taken.txt"), entry("b.txt", "c.txt")))
-            assertEquals(listOf("tmp-0", "tmp-1"), result.leftoverTemporaryNames.sorted())
+            assertEquals(listOf("/dir/tmp-0", "/dir/tmp-1"), result.leftoverTemporaryNames.sorted())
         } finally {
             folder.setWritable(true)
         }

@@ -55,7 +55,7 @@ class JvmTestFileSystem(private val base: File, private val scheme: String = "jv
     private fun real(path: Path): File = File(base, path.toString().trimStart('/'))
 
     private inner class Provider : FileSystemProvider() {
-        override fun getScheme(): String = scheme
+        override fun getScheme(): String = this@JvmTestFileSystem.scheme
 
         override fun newFileSystem(uri: java.net.URI, env: Map<String, *>): FileSystem = unsupported()
 

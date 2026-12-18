@@ -30,6 +30,12 @@ import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.batchrename.BatchRenamePlanner
+import me.zhanghai.android.files.batchrename.BatchRenameProblem
+import me.zhanghai.android.files.batchrename.BatchRenameStorageRules
+import me.zhanghai.android.files.batchrename.linuxFileSystemType
+import me.zhanghai.android.files.provider.document.isDocumentPath
+import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.provider.smb.isSmbPath
 import me.zhanghai.android.files.coil.AppIconPackageName
 import me.zhanghai.android.files.compat.requireViewByIdCompat
 import me.zhanghai.android.files.databinding.FileJobConflictDialogViewBinding
@@ -140,6 +146,7 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                 }
                 binding.nameEdit.doAfterTextChanged {
                     val hasNewName = hasNewName()
+                    updateNameError()
                     // Without replace, the positive button is rename and "all" only applies to skip.
                     binding.allCheck.isEnabled = !allowReplace || !hasNewName
                     if (hasNewName && allowReplace) {
@@ -148,10 +155,8 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
                     val positiveButton = requireDialog()
                         .requireViewByIdCompat<Button>(android.R.id.button1)
                     positiveButton.setText(if (hasNewName) R.string.rename else positiveButtonRes)
-                    if (!allowReplace) {
-                        positiveButton.isEnabled = hasNewName &&
-                            BatchRenamePlanner.problemOf(binding.nameEdit.text.toString()) == null
-                    }
+                    // A name typed here must be valid, also when renaming on a replace conflict.
+                    positiveButton.isEnabled = isPositiveActionAllowed()
                 }
                 binding.nameLayout.setEndIconOnClickListener {
                     binding.nameEdit.setTextWithSelection(targetFileName)
@@ -264,6 +269,43 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
         finish()
     }
 
+    /**
+     * Why the typed name cannot be used, or null. Checked like the batch rename preview: besides
+     * empty names, ".", ".." and '/', FAT-like storages and SMB also reject \ : * ? " < > | and a
+     * trailing dot or space.
+     */
+    private fun nameProblem(): BatchRenameProblem? {
+        val path = args.targetFile.path
+        val restricted = BatchRenameStorageRules.hasRestrictedCharacters(
+            path.isLinuxPath, path.isSmbPath, path.isDocumentPath, path.toString(),
+            path.linuxFileSystemType()
+        )
+        return BatchRenamePlanner.problemOf(binding.nameEdit.text.toString(), restricted)
+    }
+
+    private fun updateNameError() {
+        val name = binding.nameEdit.text.toString()
+        val problem = if (name.isEmpty() && args.allowReplace) null else nameProblem()
+        binding.nameLayout.error = when {
+            !hasNewName() && args.allowReplace -> null
+            problem == null -> null
+            problem == BatchRenameProblem.EMPTY -> getString(R.string.batch_rename_problem_empty)
+            problem == BatchRenameProblem.TOO_LONG -> getString(R.string.batch_rename_problem_too_long)
+            else -> getString(R.string.batch_rename_problem_invalid)
+        }
+    }
+
+    /**
+     * Renaming needs a new, valid name. Replacing, offered while the name is unchanged, stays
+     * possible.
+     */
+    private fun isPositiveActionAllowed(): Boolean =
+        if (hasNewName()) {
+            nameProblem() == null
+        } else {
+            args.allowReplace
+        }
+
     private fun hasNewName(): Boolean {
         val name = binding.nameEdit.text.toString()
         if (name.isEmpty()) {
@@ -283,11 +325,9 @@ class FileJobConflictDialogFragment : AppCompatDialogFragment() {
             val linearLayout = scrollView.getChildAt(0) as LinearLayout
             linearLayout.addView(binding.root)
         }
-        if (!args.allowReplace) {
-            val name = binding.nameEdit.text.toString()
-            dialog!!.requireViewByIdCompat<Button>(android.R.id.button1).isEnabled =
-                hasNewName() && BatchRenamePlanner.problemOf(name) == null
-        }
+        val positiveButton = dialog!!.requireViewByIdCompat<Button>(android.R.id.button1)
+        positiveButton.isEnabled = isPositiveActionAllowed()
+        updateNameError()
     }
 
     override fun onCancel(dialog: DialogInterface) {

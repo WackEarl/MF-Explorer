@@ -18,11 +18,13 @@ import me.zhanghai.android.files.batchrename.BatchRenameExecutor
 import me.zhanghai.android.files.batchrename.BatchRenameFileSystem
 import me.zhanghai.android.files.batchrename.BatchRenameSummary
 import me.zhanghai.android.files.file.loadFileItem
+import me.zhanghai.android.files.filelist.toUserFriendlyString
 import me.zhanghai.android.files.provider.common.delete
 import me.zhanghai.android.files.provider.common.exists
 import me.zhanghai.android.files.provider.common.isDirectory
 import me.zhanghai.android.files.provider.common.moveTo
 import me.zhanghai.android.files.util.getQuantityString
+import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.toUserMessage
 
 /** Renames [paths] to [newNames] (same order), see [BatchRenameExecutor]. */
@@ -45,7 +47,20 @@ class BatchRenameFileJob(
             fileSystem, JobConflicts(parents), checkInterrupted = { throwIfInterrupted() }
         )
         val result = executor.execute(entries)
-        val summary = BatchRenameSummary.of(result)
+        val summary = BatchRenameSummary.of(result, displayLeftovers(result, parents))
+        val error = result.error
+        if (error != null) {
+            // One message for both: the summary, which names leftover temporary names, and the
+            // unexpected error that stopped the batch.
+            error.logFailure(FAILURE_LOG_TAG, "Batch rename failed")
+            val text = if (summary.isEmpty) {
+                error.toUserMessage()
+            } else {
+                summaryText(summary) + "\n" + error.toUserMessage()
+            }
+            showToast(text, Toast.LENGTH_LONG)
+            return
+        }
         when {
             summary.isPlainSuccess -> showToast(
                 service.getQuantityString(
@@ -55,9 +70,20 @@ class BatchRenameFileJob(
             )
             !summary.isEmpty -> showToast(summaryText(summary), Toast.LENGTH_LONG)
         }
-        // Report the unexpected error after the summary, so leftover temporary names are named.
-        result.error?.let { throw it }
     }
+
+    /** Leftover temporary names with their folder as the user sees it. */
+    private fun displayLeftovers(
+        result: me.zhanghai.android.files.batchrename.BatchRenameResult,
+        parents: Map<String, Path>
+    ): List<String> =
+        result.leftoverTemporaryNames.map { leftover ->
+            // The longest match, so that a folder wins over a parent folder of the same batch.
+            val key = parents.keys.filter { leftover.startsWith("$it/") }.maxByOrNull { it.length }
+                ?: return@map leftover
+            val folder = parents.getValue(key).toUserFriendlyString().trimEnd('/')
+            folder + leftover.removePrefix(key)
+        }
 
     private fun summaryText(summary: BatchRenameSummary): String {
         val parts = mutableListOf<String>()
@@ -166,3 +192,5 @@ class BatchRenameFileJob(
         }
     }
 }
+
+private const val FAILURE_LOG_TAG = "FileJob"
