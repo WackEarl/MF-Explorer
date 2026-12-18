@@ -68,6 +68,20 @@
             android:summary="@string/settings_restore_tabs_summary"
             android:defaultValue="@bool/pref_default_value_file_list_restore_tabs" />
 
+        <SwitchPreferenceCompat
+            android:key="@string/pref_key_trash_enabled"
+            android:title="@string/settings_trash_enabled_title"
+            android:summary="@string/settings_trash_enabled_summary"
+            android:defaultValue="@bool/pref_default_value_trash_enabled" />
+
+        <me.zhanghai.android.files.settings.NonNegativeIntegerPreference
+            android:key="@string/pref_key_trash_auto_empty_days"
+            android:title="@string/settings_trash_auto_empty_days_title"
+            android:summary="@string/settings_trash_auto_empty_days_summary"
+            android:defaultValue="@integer/pref_default_value_trash_auto_empty_days"
+            android:dependency="@string/pref_key_trash_enabled"
+            app:useSimpleSummaryProvider="true" />
+
         <me.zhanghai.android.files.settings.StoragesPreference
             android:title="@string/settings_storages_title"
             android:summary="@string/settings_storages_summary_empty" />

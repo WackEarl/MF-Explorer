@@ -37,6 +37,7 @@ private val extensionToMimeTypeOverrideMap = mapOf(
     "bz2" to "application/x-bzip2",
     "z" to "application/x-compress",
     "lzma" to "application/x-lzma",
+    "lz4" to "application/x-lz4",
     "p7b" to "application/x-pkcs7-certificates",
     "spc" to "application/x-pkcs7-certificates", // Clashes with "chemical/x-galactic-spc"
     "ts" to "application/typescript", // Clashes with "video/mp2ts"

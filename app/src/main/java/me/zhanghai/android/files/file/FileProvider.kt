@@ -403,12 +403,18 @@ val Path.fileProviderUri: Uri
         val uriPath = Uri.encode(toUri().toString())
         return Uri.Builder()
             .scheme(ContentResolver.SCHEME_CONTENT)
-            .authority(BuildConfig.FILE_PROVIDIER_AUTHORITY)
+            .authority(BuildConfig.FILE_PROVIDER_AUTHORITY)
             .path(uriPath)
             .build()
     }
 
-private val Uri.fileProviderPath: Path
+/** Whether this is a URI of this app's file provider, as made by [fileProviderUri]. */
+val Uri.isFileProviderUri: Boolean
+    get() = scheme == ContentResolver.SCHEME_CONTENT
+        && authority == BuildConfig.FILE_PROVIDER_AUTHORITY
+
+/** The path a URI of the file provider of this app stands for. */
+val Uri.fileProviderPath: Path
     get() {
         // Strip the prepended slash. A slash is always prepended because our Uri path starts with
         // our URI scheme, which can never start with a slash; but our Uri has an authority so its
