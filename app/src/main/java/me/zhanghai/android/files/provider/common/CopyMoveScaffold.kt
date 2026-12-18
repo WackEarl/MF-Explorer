@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.provider.common
 
 import java8.nio.file.FileAlreadyExistsException
+import java8.nio.file.StandardCopyOption
 import java8.nio.file.NoSuchFileException
 import java.io.IOException
 import java.io.InputStream
@@ -26,6 +27,15 @@ import java.io.OutputStream
  * @throws FileAlreadyExistsException if the target exists and must not be replaced
  */
 @Throws(IOException::class)
+/**
+ * Rejects [StandardCopyOption.ATOMIC_MOVE] on copy operations.
+ */
+internal fun requireNotAtomicMove(copyOptions: CopyOptions) {
+    if (copyOptions.atomicMove) {
+        throw UnsupportedOperationException(StandardCopyOption.ATOMIC_MOVE.toString())
+    }
+}
+
 internal fun <P : Any> checkExistingTarget(
     source: P,
     target: P,

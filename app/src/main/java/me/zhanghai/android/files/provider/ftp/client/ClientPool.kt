@@ -122,6 +122,14 @@ internal class ClientPool<K : Any, C : Any>(
         }
     }
 
+    /** Closes every idle client. Clients that are in use are not affected. */
+    fun clear() {
+        val pooled = synchronized(clients) {
+            clients.values.flatten().also { clients.clear() }
+        }
+        pooled.forEach(close)
+    }
+
     internal fun pooledCount(key: K): Int = synchronized(clients) { clients[key]?.size ?: 0 }
 
     companion object {

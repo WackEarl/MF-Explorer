@@ -57,6 +57,11 @@ object Client {
         close = ::closeClient
     )
 
+    /** Closes and forgets the idle pooled clients, see RemoteConnectionInvalidator. */
+    fun dropIdleClients() {
+        clientPool.clear()
+    }
+
     private val directoryFilesCache = Collections.synchronizedMap(WeakHashMap<Path, FTPFile>())
 
     @Throws(IOException::class)

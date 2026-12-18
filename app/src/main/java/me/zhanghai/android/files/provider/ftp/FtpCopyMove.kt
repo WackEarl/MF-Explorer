@@ -5,8 +5,8 @@
 
 package me.zhanghai.android.files.provider.ftp
 
-import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.common.CopyOptions
+import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
 import me.zhanghai.android.files.provider.common.StreamCopy
 import me.zhanghai.android.files.provider.common.checkExistingTarget
@@ -21,9 +21,7 @@ import me.zhanghai.android.files.util.logFailure
 internal object FtpCopyMove {
     @Throws(IOException::class)
     fun copy(source: FtpPath, target: FtpPath, copyOptions: CopyOptions) {
-        if (copyOptions.atomicMove) {
-            throw UnsupportedOperationException(StandardCopyOption.ATOMIC_MOVE.toString())
-        }
+        requireNotAtomicMove(copyOptions)
         val sourceFile = try {
             Client.listFile(source, copyOptions.noFollowLinks)
         } catch (e: IOException) {
