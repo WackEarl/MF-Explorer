@@ -197,12 +197,13 @@ object SettingsTransfer {
         }
 
     /**
-     * Settings that an older export does not have: a file from 2.1.12 has no switch for restoring
-     * the open tabs. Importing it must not turn such a setting back to its default, so the
-     * current value stays unless the file has one.
+     * Every setting of the default preferences. An export only has the settings that were stored
+     * when it was made, so a file from an older version lacks settings added since, and a setting
+     * that still has its default may not be stored at all. Importing must not turn such a setting
+     * back to its default, so a setting the file lacks keeps its current value unless the file
+     * has one.
      */
-    private fun keysKeptIfMissing(): Set<String> =
-        setOf(application.getString(R.string.pref_key_file_list_restore_tabs))
+    private fun keysKeptIfMissing(): Set<String> = defaultPreferences().all.keys
 
     /**
      * Replaces all [preferences] with [values]. A key of [keepIfMissing] that [values] lacks keeps
