@@ -26,6 +26,8 @@ abstract class PrincipalListAdapter(
 
     override fun getItemId(position: Int): Long = getItem(position).id.toLong()
 
+    override fun getItemId(item: PrincipalItem): Long = item.id.toLong()
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
         ViewHolder(PrincipalItemBinding.inflate(parent.context.layoutInflater, parent, false))
 
