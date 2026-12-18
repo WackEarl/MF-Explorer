@@ -22,7 +22,8 @@
         android:layout_marginStart="@dimen/screen_edge_margin"
         android:layout_marginEnd="@dimen/content_start_from_screen_edge_margin_minus_24dp"
         android:scaleType="centerCrop"
-        app:tint="?colorControlNormal"/>
+        app:tint="?colorControlNormal"
+        android:importantForAccessibility="no" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -57,6 +58,7 @@
         android:layout_marginStart="@dimen/content_start_from_screen_edge_margin_minus_36dp_considering_at_least_8dp"
         android:layout_marginEnd="@dimen/screen_edge_margin_minus_12dp_at_least_8dp"
         android:padding="@dimen/touch_target_icon_padding"
+        android:importantForAccessibility="no"
         android:src="@drawable/drag_handle_icon_white_24dp"
         app:tint="?colorControlNormal" />
 </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>

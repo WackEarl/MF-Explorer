@@ -313,6 +313,7 @@
     <string name="file_list_breadcrumb_action_open_in_new_task">Open in new window</string>
     <string name="file_list_breadcrumb_action_open_in_new_tab">Open in new tab</string>
     <string name="file_list_tab_close">Close tab</string>
+    <string name="file_item_menu_description">More options</string>
     <string name="file_list_tabs_full">Can\'t open more than 10 tabs</string>
     <string name="file_list_select_title_format">%1$,d</string>
     <string name="file_list_select_action_extract" translatable="false">@string/file_item_action_extract</string>
