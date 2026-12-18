@@ -52,6 +52,8 @@
     <string name="copied_to_clipboard_format" translatable="false">@string/preference_copied</string>
     <string name="open_settings">Open settings</string>
     <string name="shortcut_created">Shortcut created</string>
+    <string name="shortcut_outdated">Shortcut updated, please tap it again</string>
+    <string name="shortcut_invalid">This shortcut cannot be opened</string>
 
     <plurals name="size_in_bytes_format">
         <item quantity="one">%1$,d byte</item>
@@ -743,6 +745,35 @@
     <string name="image_viewer_subtitle_format">%1$,d/%2$,d</string>
     <string name="image_viewer_error">Cannot show this image</string>
     <string name="image_viewer_error_retry">Tap to try again</string>
+    <string name="video_player_title">Video player</string>
+    <string name="video_player_play">Play</string>
+    <string name="video_player_pause">Pause</string>
+    <string name="video_player_seek">Position</string>
+    <string name="video_player_loop">Repeat the video</string>
+    <string name="video_player_speed">Playback speed</string>
+    <string name="video_player_fullscreen">Full screen</string>
+    <string name="video_player_exit_fullscreen">Leave full screen</string>
+    <string name="video_player_open_with">Open with</string>
+    <string name="video_player_retry">Try again</string>
+    <string name="video_player_ab_off">A-B</string>
+    <string name="video_player_ab_a_format">A %1$s</string>
+    <string name="video_player_ab_ab_format">A-B %1$s–%2$s</string>
+    <string name="video_player_ab_range_needs_length">B must be after A</string>
+    <string name="video_player_state_on">On</string>
+    <string name="video_player_state_off">Off</string>
+    <string name="video_player_ab_state_a_set">Start point set</string>
+    <string name="video_player_brightness_format">Brightness %1$d%%</string>
+    <string name="video_player_volume_format">Volume %1$d%%</string>
+    <string name="video_player_cannot_open">Cannot open this video</string>
+    <string name="video_player_error_not_found">This video does not exist any more</string>
+    <string name="video_player_error_no_permission">This app is not allowed to read this video</string>
+    <string name="video_player_error_read_failed">Cannot read this video. Check the connection to the storage and try again</string>
+    <string name="video_player_error_damaged">This video file is damaged or incomplete</string>
+    <string name="video_player_error_unsupported">This device cannot play this video format. Try another app</string>
+    <string name="video_player_error_decoder">The video decoder of this device failed. Try again or use another app</string>
+    <string name="video_player_error_other">Cannot play this video</string>
+    <string name="pdf_viewer_title">PDF viewer</string>
+    <string name="pdf_viewer_cannot_open">Cannot open this PDF document</string>
     <string name="image_viewer_delete_message_format" translatable="false">@string/file_delete_message_file_format</string>
     <string name="save_as_title">Save as</string>
     <string name="save_as_error">Error while saving file</string>
@@ -918,4 +949,42 @@
     <string name="file_job_batch_rename_leftover_format">Still under a temporary name: %1$s</string>
     <string name="batch_rename_conflict_existing_name">Existing</string>
     <string name="batch_rename_conflict_renaming_name">Renaming</string>
+    <string name="settings_trash_enabled_title">Use trash</string>
+    <string name="settings_trash_enabled_summary">Move deleted files to a trash folder on the same storage instead of deleting them</string>
+    <string name="settings_trash_auto_empty_days_title">Empty trash automatically after (days)</string>
+    <string name="settings_trash_auto_empty_days_summary">0 keeps items in the trash until you delete them</string>
+    <string name="navigation_trash">Trash</string>
+    <string name="trash_title">Trash</string>
+    <string name="trash_delete_permanently_checkbox">Delete permanently</string>
+    <string name="trash_delete_permanently">Delete permanently</string>
+    <string name="trash_cannot_move_title">Can\'t move to trash</string>
+    <string name="trash_cannot_move_message_format">%1$s can\'t be moved to the trash of its storage, for example because the storage root is not writable or moving is not supported. Delete it permanently?
+
+%2$s</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_empty">Empty trash</string>
+    <string name="trash_empty_confirm_message">Permanently delete everything in this trash? This cannot be undone.</string>
+    <string name="trash_delete_permanently_confirm_message_format">Permanently delete %1$s? This cannot be undone.</string>
+    <string name="trash_original_location_format">Original location: %1$s</string>
+    <string name="trash_original_location_unknown">Original location unknown</string>
+    <string name="trash_deleted_at_format">Deleted: %1$s</string>
+    <string name="trash_empty_view">The trash is empty</string>
+    <string name="trash_no_storages">No storage available</string>
+    <string name="trash_storage_item_content_description_format">Trash of %1$s</string>
+    <string name="trash_restore_error_format">Can\'t restore %1$s: %2$s</string>
+    <string name="trash_delete_error_format">Can\'t delete %1$s: %2$s</string>
+    <string name="trash_restore_type_conflict_format">Can\'t replace %1$s: a file and a folder can\'t replace each other. Choose rename or skip.</string>
+    <string name="trash_more_actions">More actions</string>
+    <plurals name="trash_moved_format">
+        <item quantity="one">Moved %1$d item to the trash</item>
+        <item quantity="other">Moved %1$d items to the trash</item>
+    </plurals>
+    <plurals name="trash_restore_unknown_format">
+        <item quantity="one">%1$d item can\'t be restored because its original location is unknown</item>
+        <item quantity="other">%1$d items can\'t be restored because their original location is unknown</item>
+    </plurals>
+    <plurals name="trash_storage_item_count_format">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
 </resources>

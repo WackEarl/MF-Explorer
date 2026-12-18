@@ -7,6 +7,7 @@ package me.zhanghai.android.files.filelist
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -67,7 +68,6 @@ import me.zhanghai.android.files.databinding.FileListFragmentIncludeBinding
 import me.zhanghai.android.files.databinding.FileListFragmentSpeedDialIncludeBinding
 import me.zhanghai.android.files.databinding.FileListTabBinding
 import me.zhanghai.android.files.batchrename.BatchRenameDialogFragment
-import me.zhanghai.android.files.batchrename.BatchRenameTrash
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeTypeOrNull
@@ -90,6 +90,7 @@ import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.terminal.Terminal
+import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.ui.AppBarLayoutExpandHackListener
 import me.zhanghai.android.files.ui.CollapseActionViewOnBackPressedCallback
 import me.zhanghai.android.files.ui.CoordinatorAppBarLayout
@@ -130,6 +131,15 @@ import me.zhanghai.android.files.util.isOrientationLandscape
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOnEditorConfirmActionListener
 import me.zhanghai.android.files.util.setOwnImageViewerComponent
+import me.zhanghai.android.files.util.setOwnVideoPlayerComponent
+import me.zhanghai.android.files.BuildConfig
+import me.zhanghai.android.files.file.isVideo
+import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnVideoPlayer
+import me.zhanghai.android.files.util.setOwnPdfViewerComponent
+import me.zhanghai.android.files.file.isPdf
+import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnPdfViewer
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.supportsExternalStorageManager
@@ -1126,7 +1136,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (viewModel.searchState.isSearching) viewModel.currentPath else null
 
     private fun displayedFiles(files: List<FileItem>): List<FileItem> {
-        var result = files
+        var result = files.filterNot {
+            TrashLocations.isTrashDirectory(it.path)
+        }
         if (!Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat) {
             result = result.filterNot { it.isHidden }
         }
@@ -1309,7 +1321,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             menu.findItem(R.id.action_archive).isVisible = !isCurrentPathReadOnly
             menu.findItem(R.id.action_batch_rename).isVisible =
                 files.size >= 2 && !isAnyFileReadOnly && files.none { it.path.isArchivePath } &&
-                    !isInTrash(viewModel.currentPath) && files.none { isInTrash(it.path) }
+                    !TrashLocations.isInTrash(viewModel.currentPath) &&
+                    files.none { TrashLocations.isInTrash(it.path) }
         }
         if (!overlayActionMode.isActive) {
             binding.appBarLayout.setExpanded(true)
@@ -1407,8 +1420,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         ConfirmDeleteFilesDialogFragment.show(files, this)
     }
 
-    override fun deleteFiles(files: FileItemSet) {
-        FileJobService.delete(makePathListForJob(files), requireContext())
+    override fun deleteFiles(files: FileItemSet, permanently: Boolean) {
+        val paths = makePathListForJob(files)
+        if (permanently) {
+            FileJobService.delete(paths, requireContext())
+        } else {
+            FileJobService.moveToTrash(paths, requireContext())
+        }
         viewModel.selectFiles(files, false)
     }
 
@@ -1690,14 +1708,38 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     maybeAddImageViewerActivityExtras(this, path, mimeType)
                 }
                 .setOwnImageViewerComponent(mimeType, withChooser)
+                .setOwnVideoPlayerComponent(mimeType, withChooser)
+                .setOwnPdfViewerComponent(mimeType, withChooser)
                 .let {
                     if (withChooser) {
-                        it.withChooser(
-                            EditFileActivity::class.createIntent()
-                                .putArgs(EditFileActivity.Args(path, mimeType)),
-                            OpenFileAsDialogActivity::class.createIntent()
-                                .putArgs(OpenFileAsDialogFragment.Args(path))
-                        )
+                        val edit = EditFileActivity::class.createIntent()
+                        val openAs = OpenFileAsDialogActivity::class.createIntent()
+                            .putArgs(OpenFileAsDialogFragment.Args(path))
+                        if (mimeType.isVideo) {
+                            it.chooserWithOwnVideoPlayer(
+                                Intent(it).setComponent(
+                                    ComponentName(
+                                        BuildConfig.APPLICATION_ID, INTERNAL_VIDEO_PLAYER_CLASS_NAME
+                                    )
+                                ),
+                                edit.putArgs(EditFileActivity.Args(path, mimeType)),
+                                openAs
+                            )
+                        } else if (mimeType.isPdf) {
+                            it.chooserWithOwnPdfViewer(
+                                Intent(it).setComponent(
+                                    ComponentName(
+                                        BuildConfig.APPLICATION_ID, INTERNAL_PDF_VIEWER_CLASS_NAME
+                                    )
+                                ),
+                                edit.putArgs(EditFileActivity.Args(path, mimeType)),
+                                openAs
+                            )
+                        } else {
+                            it.withChooser(
+                                edit.putArgs(EditFileActivity.Args(path, mimeType)), openAs
+                            )
+                        }
                     } else {
                         it
                     }
@@ -1830,7 +1872,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     FileListActivity.createViewIntent(path)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 } else {
-                    OpenFileActivity.createIntent(path, mimeType)
+                    ShortcutToken.attach(OpenFileActivity.createIntent(path, mimeType), path)
                 }
             )
             .setIcon(
@@ -2181,7 +2223,3 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
     }
 }
-
-/** Whether [path] is the trash folder or lies inside one; batch rename is not offered there. */
-private fun isInTrash(path: java8.nio.file.Path): Boolean =
-    BatchRenameTrash.isTrashRelated((0 until path.nameCount).map { path.getName(it).toString() })

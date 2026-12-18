@@ -5,6 +5,9 @@
 
 package me.zhanghai.android.files.batchrename
 
+import java.io.File
+import java8.nio.file.Path
+import me.zhanghai.android.files.trash.TrashLocations
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,11 +73,13 @@ class BatchRenameReviewFixesTest {
     // M-4: the trash folder and anything inside it cannot be batch renamed.
     @Test
     fun trashPathsAreRecognised() {
-        assertTrue(BatchRenameTrash.isTrashRelated(listOf(".mfexplorer-trash")))
-        assertTrue(BatchRenameTrash.isTrashRelated(listOf("storage", ".mfexplorer-trash", "1")))
-        assertFalse(BatchRenameTrash.isTrashRelated(listOf("storage", "emulated", "0", "DCIM")))
-        assertFalse(BatchRenameTrash.isTrashRelated(listOf("mfexplorer-trash")))
+        assertTrue(TrashLocations.isInTrash(testPath("/.mfexplorer-trash")))
+        assertTrue(TrashLocations.isInTrash(testPath("/.mfexplorer-trash/1/a.txt")))
+        assertFalse(TrashLocations.isInTrash(testPath("/storage/emulated/0/DCIM")))
+        assertFalse(TrashLocations.isInTrash(testPath("/.mfexplorer-trash-other")))
     }
+
+    private fun testPath(path: String): Path = JvmTestFileSystem(File(".")).path(path)
 
     // M-5/M-7: which storages compare names case-insensitively and reject certain characters.
     @Test

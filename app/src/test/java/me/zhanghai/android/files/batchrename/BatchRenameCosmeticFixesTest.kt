@@ -9,6 +9,7 @@ import java.io.File
 import java.io.IOException
 import java8.nio.file.Path
 import me.zhanghai.android.files.provider.common.moveTo
+import me.zhanghai.android.files.trash.TrashLocations
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,15 +32,17 @@ class BatchRenameCosmeticFixesTest {
     // N-1: the trash folder is recognised regardless of case, as the trash itself does.
     @Test
     fun trashPathsAreRecognisedRegardlessOfCase() {
-        assertTrue(BatchRenameTrash.isTrashRelated(listOf(".MFEXPLORER-TRASH")))
-        assertTrue(BatchRenameTrash.isTrashRelated(listOf("storage", "1234-ABCD", ".Mfexplorer-Trash")))
-        assertTrue(
-            BatchRenameTrash.isTrashRelated(listOf("storage", ".MFExplorer-Trash", "files", "a"))
-        )
-        assertTrue(BatchRenameTrash.isTrashRelated(listOf(".mfexplorer-trash")))
-        assertFalse(BatchRenameTrash.isTrashRelated(listOf("storage", "emulated", "0", "DCIM")))
-        assertFalse(BatchRenameTrash.isTrashRelated(listOf("mfexplorer-trash")))
+        assertTrue(TrashLocations.isInTrash(testPath("/.MFEXPLORER-TRASH")))
+        assertTrue(TrashLocations.isInTrash(testPath("/.Mfexplorer-Trash/1/a.txt")))
+        assertTrue(TrashLocations.isInTrash(testPath("/.MFExplorer-Trash/files/a")))
+        assertTrue(TrashLocations.isInTrash(testPath("/.mfexplorer-trash")))
+        assertFalse(TrashLocations.isInTrash(testPath("/storage/emulated/0/DCIM")))
+        assertFalse(TrashLocations.isInTrash(testPath("/.mfexplorer-trash-other")))
+        // A folder of that name outside the root of a storage belongs to the user.
+        assertFalse(TrashLocations.isInTrash(testPath("/home/me/.mfexplorer-trash/a")))
     }
+
+    private fun testPath(path: String): Path = JvmTestFileSystem(File(".")).path(path)
 
     // N-2: leftover temporary names are reported with their folder.
     @Test
