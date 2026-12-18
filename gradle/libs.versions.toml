@@ -1,0 +1,135 @@
+[versions]
+agp = "9.5.3"
+kotlin = "2.5.0"
+detekt = "1.23.8"
+desugarJdkLibs = "2.1.5"
+junit = "4.13.2"
+androidxArchCoreTesting = "2.2.0"
+robolectric = "4.18.1"
+androidxTestCore = "1.7.0"
+androidxTestExtJunit = "1.3.0"
+androidxTestEspresso = "3.7.0"
+androidxTestUiautomator = "2.4.1"
+kotlinxCoroutines = "1.11.0"
+androidxActivity = "1.13.1"
+androidxAppcompat = "1.8.0"
+androidxCore = "1.20.0"
+androidxDrawerlayout = "1.2.0"
+androidxExifinterface = "1.4.2"
+androidxFragment = "1.9.2"
+androidxLifecycle = "2.11.1"
+androidxMedia3 = "1.11.1"
+# No stable release yet; the beta is the newest version.
+androidxPdf = "1.0.0-beta01"
+androidxPreference = "1.2.1"
+androidxRecyclerview = "1.4.0"
+androidxSwiperefreshlayout = "1.2.0"
+material = "1.14.0"
+dav4jvm = "02fe1a95e6b86e323bec3784d7d2fe2d4081dde6"
+photoView = "2.3.0"
+libsu = "6.0.0"
+androidsvg = "1.4"
+subsamplingScaleImageView = "3.10.0"
+drakeetDrawer = "1.0.3"
+materialShadowNinePatch = "1.0.0"
+advrecyclerview = "1.0.0"
+smbj = "0.15.0"
+bouncyCastle = "1.87"
+sshj = "0.50.0"
+speedDial = "3.3.0"
+smbjRpc = "0.12.13"
+guava = "33.8.0-android"
+preferencex = "1.1.0"
+commonsNet = "3.13.0"
+licensesdialog = "2.2.0"
+simplemenuPreference = "1.0.3"
+shizuku = "13.1.5"
+jcifsNg = "2.1.10"
+coil = "2.7.0"
+appiconloader = "1.5.0"
+fastscroll = "1.3.0"
+libarchive = "1.1.7"
+libselinux = "2.1.1"
+retrofile = "1.2.0"
+ftpserver = "1.2.1"
+mina = "2.2.10"
+slf4j = "1.7.36"
+
+[libraries]
+desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugarJdkLibs" }
+
+junit = { module = "junit:junit", version.ref = "junit" }
+androidx-arch-core-testing = { module = "androidx.arch.core:core-testing", version.ref = "androidxArchCoreTesting" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+
+androidx-test-core-ktx = { module = "androidx.test:core-ktx", version.ref = "androidxTestCore" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestCore" }
+androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidxTestCore" }
+androidx-test-ext-junit-ktx = { module = "androidx.test.ext:junit-ktx", version.ref = "androidxTestExtJunit" }
+androidx-test-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "androidxTestEspresso" }
+androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "androidxTestUiautomator" }
+
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+
+androidx-activity-ktx = { module = "androidx.activity:activity-ktx", version.ref = "androidxActivity" }
+androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "androidxAppcompat" }
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
+androidx-drawerlayout = { module = "androidx.drawerlayout:drawerlayout", version.ref = "androidxDrawerlayout" }
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "androidxExifinterface" }
+androidx-fragment-ktx = { module = "androidx.fragment:fragment-ktx", version.ref = "androidxFragment" }
+androidx-lifecycle-common-java8 = { module = "androidx.lifecycle:lifecycle-common-java8", version.ref = "androidxLifecycle" }
+androidx-lifecycle-livedata-ktx = { module = "androidx.lifecycle:lifecycle-livedata-ktx", version.ref = "androidxLifecycle" }
+androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "androidxLifecycle" }
+androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "androidxLifecycle" }
+androidx-lifecycle-viewmodel-ktx = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "androidxLifecycle" }
+androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "androidxMedia3" }
+androidx-media3-ui = { module = "androidx.media3:media3-ui", version.ref = "androidxMedia3" }
+androidx-pdf-viewer-fragment = { module = "androidx.pdf:pdf-viewer-fragment", version.ref = "androidxPdf" }
+androidx-preference-ktx = { module = "androidx.preference:preference-ktx", version.ref = "androidxPreference" }
+androidx-recyclerview = { module = "androidx.recyclerview:recyclerview", version.ref = "androidxRecyclerview" }
+androidx-swiperefreshlayout = { module = "androidx.swiperefreshlayout:swiperefreshlayout", version.ref = "androidxSwiperefreshlayout" }
+material = { module = "com.google.android.material:material", version.ref = "material" }
+
+# Pinned to a commit on purpose, see app/build.gradle.
+dav4jvm = { module = "com.github.bitfireAT:dav4jvm", version.ref = "dav4jvm" }
+photoview = { module = "com.github.chrisbanes:PhotoView", version.ref = "photoView" }
+libsu-service = { module = "com.github.topjohnwu.libsu:service", version.ref = "libsu" }
+androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvg" }
+subsampling-scale-image-view = { module = "com.davemorrissey.labs:subsampling-scale-image-view-androidx", version.ref = "subsamplingScaleImageView" }
+drakeet-drawer = { module = "com.drakeet.drawer:drawer", version.ref = "drakeetDrawer" }
+materialshadowninepatch = { module = "com.h6ah4i.android.materialshadowninepatch:materialshadowninepatch", version.ref = "materialShadowNinePatch" }
+advrecyclerview = { module = "com.h6ah4i.android.widget.advrecyclerview:advrecyclerview", version.ref = "advrecyclerview" }
+smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
+bcprov = { module = "org.bouncycastle:bcprov-jdk15to18", version.ref = "bouncyCastle" }
+bcpkix = { module = "org.bouncycastle:bcpkix-jdk15to18", version.ref = "bouncyCastle" }
+sshj = { module = "com.hierynomus:sshj", version.ref = "sshj" }
+speed-dial = { module = "com.leinardi.android:speed-dial", version.ref = "speedDial" }
+smbj-rpc = { module = "com.rapid7.client:dcerpc", version.ref = "smbjRpc" }
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
+# Guava conflicts with com.google.guava:listenablefuture:1.0 pulled in by AndroidX Core.
+guava-listenablefuture-empty = { module = "com.google.guava:listenablefuture", version = "9999.0-empty-to-avoid-conflict-with-guava" }
+preferencex = { module = "com.takisoft.preferencex:preferencex", version.ref = "preferencex" }
+commons-net = { module = "commons-net:commons-net", version.ref = "commonsNet" }
+licensesdialog = { module = "de.psdev.licensesdialog:licensesdialog", version.ref = "licensesdialog" }
+simplemenu-preference = { module = "dev.rikka.rikkax.preference:simplemenu-preference", version.ref = "simplemenuPreference" }
+shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
+shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
+jcifs-ng = { module = "eu.agno3.jcifs:jcifs-ng", version.ref = "jcifsNg" }
+coil-bom = { module = "io.coil-kt:coil-bom", version.ref = "coil" }
+coil = { module = "io.coil-kt:coil" }
+coil-gif = { module = "io.coil-kt:coil-gif" }
+coil-svg = { module = "io.coil-kt:coil-svg" }
+appiconloader = { module = "me.zhanghai.android.appiconloader:appiconloader", version.ref = "appiconloader" }
+fastscroll = { module = "me.zhanghai.android.fastscroll:library", version.ref = "fastscroll" }
+libarchive = { module = "me.zhanghai.android.libarchive:library", version.ref = "libarchive" }
+libselinux = { module = "me.zhanghai.android.libselinux:library", version.ref = "libselinux" }
+retrofile = { module = "me.zhanghai.android.retrofile:library", version.ref = "retrofile" }
+ftpserver-core = { module = "org.apache.ftpserver:ftpserver-core", version.ref = "ftpserver" }
+mina-core = { module = "org.apache.mina:mina-core", version.ref = "mina" }
+slf4j-android = { module = "org.slf4j:slf4j-android", version.ref = "slf4j" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref = "kotlin" }
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
