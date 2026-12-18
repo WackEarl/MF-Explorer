@@ -2,12 +2,10 @@
 
 Launcher, shortcut, and banner artwork for the app.
 
-The launcher icon is an adaptive icon: a gold folder with "MF" lettering on a
-single server slab with a slot and a status LED, on a background that fades
-from violet (`#3B3486`) to navy (`#1B1740`). The lettering is Outfit SemiBold
-converted to paths (SIL Open Font License v1.1,
-https://github.com/Outfitio/Outfit-Fonts). No font file is bundled with the
-app.
+The launcher icon is an adaptive icon: a lime (`#C6F432`) folder with an offset
+back plane, carrying an "MF" monogram cut out in negative space, on a
+near-black background (`#0B0F0C`). The monogram is drawn geometrically, so no
+font is used or bundled.
 
 `launcher_icon.svg` is the full icon, `launcher_icon_foreground.svg` and
 `launcher_icon_background.svg` are the adaptive icon layers, and

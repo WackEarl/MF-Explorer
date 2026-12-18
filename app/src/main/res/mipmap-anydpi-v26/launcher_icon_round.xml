@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 <!--
-  Launcher icon. The “MF” lettering is Outfit SemiBold converted to paths
-  (SIL Open Font License v1.1, https://github.com/Outfitio/Outfit-Fonts).
+  Launcher icon: a lime folder with an offset back plane and an "MF" monogram
+  cut out in negative space, on a near-black background.
   -->
 
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
