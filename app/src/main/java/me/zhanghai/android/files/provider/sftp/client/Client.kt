@@ -227,6 +227,15 @@ object Client {
         LocalWatchService.onEntryDeleted(path as Java8Path)
     }
 
+
+    /** Closes and forgets the cached clients, see RemoteConnectionInvalidator. */
+    fun dropCachedClients() {
+        val dropped = synchronized(clients) {
+            clients.values.toList().also { clients.clear() }
+        }
+        dropped.forEach { it.closeSafe() }
+    }
+
     @Throws(ClientException::class)
     private fun getClient(authority: Authority): SFTPClient {
         synchronized(clients) {

@@ -604,6 +604,18 @@ object Client {
         }
     }
 
+
+    /** Closes and forgets the cached sessions, see RemoteConnectionInvalidator. */
+    fun dropCachedSessions() {
+        val dropped = synchronized(sessions) {
+            sessions.values.toList().also { sessions.clear() }
+        }
+        for (session in dropped) {
+            session.closeSafe()
+            session.connection.closeSafe()
+        }
+    }
+
     @Throws(ClientException::class)
     private fun getSession(authority: Authority): Session {
         synchronized(sessions) {
