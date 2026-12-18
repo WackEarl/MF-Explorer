@@ -48,6 +48,7 @@ import androidx.fragment.app.commit
 import androidx.lifecycle.LifecycleOwner
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.tabs.TabLayout
 import com.leinardi.android.speeddial.SpeedDialView
@@ -67,6 +68,7 @@ import me.zhanghai.android.files.databinding.FileListFragmentContentIncludeBindi
 import me.zhanghai.android.files.databinding.FileListFragmentIncludeBinding
 import me.zhanghai.android.files.databinding.FileListFragmentSpeedDialIncludeBinding
 import me.zhanghai.android.files.databinding.FileListTabBinding
+import me.zhanghai.android.files.batchrename.BatchRenameDialogFragment
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeTypeOrNull
@@ -154,6 +156,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     ConfirmReplaceFileDialogFragment.Listener, OpenApkDialogFragment.Listener,
     ConfirmDeleteFilesDialogFragment.Listener, CreateArchiveDialogFragment.Listener,
     RenameFileDialogFragment.Listener, CreateFileDialogFragment.Listener,
+    BatchRenameDialogFragment.Listener,
     CreateDirectoryDialogFragment.Listener, NavigateToPathDialogFragment.Listener,
     NavigationFragment.Listener, ShowRequestAllFilesAccessRationaleDialogFragment.Listener,
     ShowRequestNotificationPermissionRationaleDialogFragment.Listener,
@@ -293,6 +296,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.recyclerView.layoutManager = layoutManager
         adapter = FileListAdapter(this)
         binding.recyclerView.adapter = adapter
+        // A change animation swaps the row for a new view, which cancels a touch on the old one.
+        // Rows are rebound when their content changes, so they keep their view instead.
+        (binding.recyclerView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         // Thumbnails that failed while the share was unreachable load again once it may be back.
         viewLifecycleOwner.lifecycle.addObserver(
             NetworkAvailableObserver(activity.applicationContext) {
@@ -1317,6 +1323,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             menu.findItem(R.id.action_extract).isVisible = areAllFilesArchiveFiles
             val isCurrentPathReadOnly = viewModel.currentPath.fileSystem.isReadOnly
             menu.findItem(R.id.action_archive).isVisible = !isCurrentPathReadOnly
+            menu.findItem(R.id.action_batch_rename).isVisible =
+                files.size >= 2 && !isAnyFileReadOnly && files.none { it.path.isArchivePath } &&
+                    !TrashLocations.isInTrash(viewModel.currentPath) &&
+                    files.none { TrashLocations.isInTrash(it.path) }
         }
         if (!overlayActionMode.isActive) {
             binding.appBarLayout.setExpanded(true)
@@ -1364,6 +1374,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
             R.id.action_archive -> {
                 showCreateArchiveDialog(viewModel.selectedFiles)
+                true
+            }
+            R.id.action_batch_rename -> {
+                BatchRenameDialogFragment.show(viewModel.selectedFiles, this)
                 true
             }
             R.id.action_share -> {
@@ -1789,6 +1803,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             return null
         }
         return fileListData.value.find { it.name == name }
+    }
+
+    override fun batchRenameFiles(paths: List<java8.nio.file.Path>, newNames: List<String>) {
+        FileJobService.batchRename(paths, newNames, requireContext())
+        viewModel.clearSelectedFiles()
     }
 
     override fun renameFile(file: FileItem, newName: String) {

@@ -763,6 +763,55 @@
     <string name="about_upstream_title">Material Files auf GitHub</string>
     <string name="about_author_github_title">Auf GitHub folgen</string>
     <string name="about_author_twitter_title">Auf Twitter folgen</string>
+
+    <string name="batch_rename_title_format">%1$d Elemente umbenennen</string>
+    <string name="batch_rename_mode_pattern">Muster</string>
+    <string name="batch_rename_mode_search_replace">Suchen &amp; Ersetzen</string>
+    <string name="batch_rename_pattern">Muster</string>
+    <string name="batch_rename_pattern_help">{name} Name ohne Endung, {ext} Endung, {n} Nummer, {n:3} Nummer mit 3 Stellen, {date} Änderungsdatum</string>
+    <string name="batch_rename_start_number">Startnummer</string>
+    <string name="batch_rename_padding">Stellen</string>
+    <string name="batch_rename_search">Suchen nach</string>
+    <string name="batch_rename_replacement">Ersetzen durch</string>
+    <string name="batch_rename_regex">Regulärer Ausdruck</string>
+    <string name="batch_rename_ignore_case">Groß-/Kleinschreibung ignorieren</string>
+    <string name="batch_rename_full_name">Im ganzen Namen suchen, einschließlich Endung</string>
+    <string name="batch_rename_preview">Vorschau</string>
+    <string name="batch_rename_preview_new_format">→ %1$s</string>
+    <string name="batch_rename_preview_description_format">%1$s wird in %2$s umbenannt</string>
+    <string name="batch_rename_preview_problem_description_format">%1$s zu %2$s: %3$s</string>
+    <string name="batch_rename_problem_empty">Name ist leer</string>
+    <string name="batch_rename_problem_invalid">Name enthält \/ oder ist nicht erlaubt</string>
+    <string name="batch_rename_problem_duplicate">Gleicher Name wie ein anderes Element in dieser Auswahl</string>
+    <string name="batch_rename_error_invalid_regex">Ungültiger regulärer Ausdruck</string>
+    <string name="batch_rename_error_invalid_pattern">Unbekannter Platzhalter; {name}, {ext}, {n}, {n:3} oder {date} verwenden</string>
+    <plurals name="batch_rename_error_count_format">
+        <item quantity="one">%1$d Name kann nicht verwendet werden</item>
+        <item quantity="other">%1$d Namen können nicht verwendet werden</item>
+    </plurals>
+    <plurals name="file_job_batch_rename_done_format">
+        <item quantity="one">%1$d Element umbenannt</item>
+        <item quantity="other">%1$d Elemente umbenannt</item>
+    </plurals>
+    <string name="batch_rename_conflict_title_format">„%1$s“ existiert bereits</string>
+    <string name="batch_rename_conflict_message_format">Ein Element mit demselben Namen existiert bereits in „%1$s“. Es kann hier nicht ersetzt werden; anderen Namen wählen oder überspringen.</string>
+    <string name="batch_rename_problem_too_long">Name ist länger als 255 Byte</string>
+    <plurals name="file_job_batch_rename_skipped_format">
+        <item quantity="one">%1$d übersprungen</item>
+        <item quantity="other">%1$d übersprungen</item>
+    </plurals>
+    <plurals name="file_job_batch_rename_failed_format">
+        <item quantity="one">%1$d fehlgeschlagen</item>
+        <item quantity="other">%1$d fehlgeschlagen</item>
+    </plurals>
+    <plurals name="file_job_batch_rename_not_run_format">
+        <item quantity="one">%1$d nicht umbenannt</item>
+        <item quantity="other">%1$d nicht umbenannt</item>
+    </plurals>
+    <string name="file_job_batch_rename_canceled">Umbenennen abgebrochen</string>
+    <string name="file_job_batch_rename_leftover_format">Noch unter temporärem Namen: %1$s</string>
+    <string name="batch_rename_conflict_existing_name">Vorhanden</string>
+    <string name="batch_rename_conflict_renaming_name">Umbenennen von</string>
     <string name="settings_trash_enabled_title">Papierkorb verwenden</string>
     <string name="settings_trash_enabled_summary">Gelöschte Dateien in einen Papierkorb auf demselben Speicher verschieben, statt sie zu löschen</string>
     <string name="settings_trash_auto_empty_days_title">Papierkorb automatisch leeren nach (Tagen)</string>

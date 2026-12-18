@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.provider.sftp.client
 
 import java8.nio.channels.SeekableByteChannel
+import me.zhanghai.android.files.provider.common.AuthorityLocks
 import me.zhanghai.android.files.provider.common.LocalWatchService
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedSeekableByteChannel
 import me.zhanghai.android.files.util.closeSafe
@@ -22,6 +23,7 @@ import net.schmizz.sshj.transport.TransportException
 import net.schmizz.sshj.userauth.UserAuthException
 import java.io.IOException
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.WeakHashMap
 import java8.nio.file.Path as Java8Path
 
@@ -29,7 +31,14 @@ object Client {
     @Volatile
     lateinit var authenticator: Authenticator
 
-    private val clients = mutableMapOf<Authority, SFTPClient>()
+    private const val CONNECT_TIMEOUT_MILLIS = 15_000
+    private const val SOCKET_TIMEOUT_MILLIS = 30_000
+
+    private val clients = ConcurrentHashMap<Authority, SFTPClient>()
+
+    // Connecting and authenticating happen under the lock of that server only, so that a server
+    // that does not answer does not block the others.
+    private val clientLocks = AuthorityLocks<Authority>()
 
     private val directoryFileAttributesCache =
         Collections.synchronizedMap(WeakHashMap<Path, FileAttributes>())
@@ -228,39 +237,41 @@ object Client {
     }
 
     @Throws(ClientException::class)
-    private fun getClient(authority: Authority): SFTPClient {
-        synchronized(clients) {
-            var client = clients[authority]
-            if (client != null) {
-                if (client.sftpEngine.subsystem.isOpen) {
-                    return client
-                } else {
-                    client.closeSafe()
-                    clients -= authority
-                }
+    private fun getClient(authority: Authority): SFTPClient = clientLocks.withLock(authority) {
+        var client = clients[authority]
+        if (client != null) {
+            if (client.sftpEngine.subsystem.isOpen) {
+                return client
+            } else {
+                client.closeSafe()
+                clients -= authority
             }
-            val authentication = authenticator.getAuthentication(authority)
-                ?: throw ClientException("No authentication found for $authority")
-            val sshClient = SSHClient().apply { addHostKeyVerifier(HostKeys) }
-            try {
-                sshClient.connect(authority.host, authority.port)
-            } catch (e: IOException) {
-                sshClient.closeSafe()
-                throw ClientException(e)
-            }
-            try {
-                sshClient.auth(authority.username, authentication.toAuthMethod())
-            } catch (e: UserAuthException) {
-                sshClient.closeSafe()
-                throw ClientException(e)
-            } catch (e: TransportException) {
-                sshClient.closeSafe()
-                throw ClientException(e)
-            }
-            client = sshClient.newSFTPClient()
-            clients[authority] = client
-            return client
         }
+        val authentication = authenticator.getAuthentication(authority)
+            ?: throw ClientException("No authentication found for $authority")
+        val sshClient = SSHClient().apply {
+            addHostKeyVerifier(HostKeys)
+            connectTimeout = CONNECT_TIMEOUT_MILLIS
+            timeout = SOCKET_TIMEOUT_MILLIS
+        }
+        try {
+            sshClient.connect(authority.host, authority.port)
+        } catch (e: IOException) {
+            sshClient.closeSafe()
+            throw ClientException(e)
+        }
+        try {
+            sshClient.auth(authority.username, authentication.toAuthMethod())
+        } catch (e: UserAuthException) {
+            sshClient.closeSafe()
+            throw ClientException(e)
+        } catch (e: TransportException) {
+            sshClient.closeSafe()
+            throw ClientException(e)
+        }
+        client = sshClient.newSFTPClient()
+        clients[authority] = client
+        client
     }
 
     interface Path {
