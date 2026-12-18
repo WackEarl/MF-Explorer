@@ -11,6 +11,7 @@ import java8.nio.file.Path
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.loadFileItem
 import me.zhanghai.android.files.provider.common.newDirectoryStream
+import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.util.CloseableLiveData
 import me.zhanghai.android.files.util.Failure
 import me.zhanghai.android.files.util.Loading
@@ -43,6 +44,10 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
                 path.newDirectoryStream().use { directoryStream ->
                     val fileList = mutableListOf<FileItem>()
                     for (path in directoryStream) {
+                        // The trash folder is never listed, not even with hidden files shown.
+                        if (TrashLocations.isTrashDirectory(path)) {
+                            continue
+                        }
                         try {
                             fileList.add(path.loadFileItem())
                         } catch (e: DirectoryIteratorException) {

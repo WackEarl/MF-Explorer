@@ -113,13 +113,6 @@
     </notice>
 
     <notice>
-        <name>Insetter</name>
-        <url>https://github.com/chrisbanes/insetter</url>
-        <copyright>Copyright 2019 Google LLC</copyright>
-        <license>Apache Software License 2.0</license>
-    </notice>
-
-    <notice>
         <name>RikkaX</name>
         <url>https://github.com/RikkaApps/RikkaX</url>
         <copyright>Copyright 2017 Rikka</copyright>
@@ -157,13 +150,6 @@
     <notice>
         <name>AndroidFastScroll</name>
         <url>https://github.com/zhanghai/AndroidFastScroll</url>
-        <copyright>Copyright 2019 Google LLC</copyright>
-        <license>Apache Software License 2.0</license>
-    </notice>
-
-    <notice>
-        <name>AndroidForegroundCompat</name>
-        <url>https://github.com/google/AndroidForegroundCompat</url>
         <copyright>Copyright 2019 Google LLC</copyright>
         <license>Apache Software License 2.0</license>
     </notice>
@@ -222,13 +208,6 @@
         <url>https://github.com/zhanghai/AndroidRetroFile</url>
         <copyright>Copyright 2018 Hai Zhang</copyright>
         <license>GNU General Public License 2.0</license>
-    </notice>
-
-    <notice>
-        <name>SystemUiHelper</name>
-        <url>https://github.com/zhanghai/SystemUiHelper</url>
-        <copyright>Copyright 2015 Hai Zhang</copyright>
-        <license>Apache Software License 2.0</license>
     </notice>
 
     <notice>
