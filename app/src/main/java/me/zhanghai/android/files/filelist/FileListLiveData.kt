@@ -45,7 +45,7 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
                     val fileList = mutableListOf<FileItem>()
                     for (path in directoryStream) {
                         // The trash folder is never listed, not even with hidden files shown.
-                        if (TrashLocations.isTrashDirectoryName(path.fileName?.toString())) {
+                        if (TrashLocations.isTrashDirectory(path)) {
                             continue
                         }
                         try {

@@ -208,7 +208,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             // when the trash cannot be used. The image stays until the job has ended and the
             // file is really gone, so Skip on that question keeps it in the viewer.
             trashingPaths.add(path)
-            TrashMoveResults.takeFinished(path)
+            TrashMoveResults.expect(path)
             FileJobService.moveToTrash(listOf(path), requireContext())
             return
         }
@@ -261,6 +261,16 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         super.onStop()
 
         TrashMoveResults.removeListener(trashMoveListener)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+
+        // A viewer that is only recreated keeps waiting; a viewer that is closed stops waiting,
+        // so its results are not kept.
+        if (activity?.isChangingConfigurations != true) {
+            TrashMoveResults.forget(trashingPaths)
+        }
     }
 
     private fun onDeleted(path: Path) {

@@ -756,6 +756,7 @@
     <string name="trash_storage_item_content_description_format">Papierkorb von %1$s</string>
     <string name="trash_restore_error_format">%1$s kann nicht wiederhergestellt werden: %2$s</string>
     <string name="trash_delete_error_format">%1$s kann nicht gelöscht werden: %2$s</string>
+    <string name="trash_restore_type_conflict_format">%1$s kann nicht ersetzt werden: Eine Datei und ein Ordner können einander nicht ersetzen. Bitte umbenennen oder überspringen.</string>
     <string name="trash_more_actions">Weitere Aktionen</string>
     <plurals name="trash_moved_format">
         <item quantity="one">%1$d Element in den Papierkorb verschoben</item>

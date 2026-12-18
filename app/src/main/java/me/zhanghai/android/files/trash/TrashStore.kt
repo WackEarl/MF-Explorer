@@ -73,23 +73,29 @@ class TrashStore(
                 candidate = trashDirectory.resolve(UUID.randomUUID().toString())
             } while (candidate.exists(LinkOption.NOFOLLOW_LINKS))
             candidate.createDirectory()
+            TrashRoots.remember(storageRoot)
             candidate
         } catch (e: IOException) {
             return MoveResult.NotMoved(e)
         }
-        val target = container.resolve(name)
+        // The item lives in its own subfolder, so its name can never collide with the metadata
+        // file next to it (for example an item that is itself named .trashinfo.json).
+        val target = container.resolve(ITEM_DIRECTORY_NAME).resolve(name)
+        val deletedAt = clock()
+        // The metadata is written before the move, so an item in the trash always has its
+        // original location, even if the process ends right after the move.
+        try {
+            container.resolve(ITEM_DIRECTORY_NAME).createDirectory()
+            writeMetadata(container, name, relative, deletedAt)
+        } catch (e: IOException) {
+            deleteTreeQuietly(container)
+            return MoveResult.NotMoved(e)
+        }
         try {
             path.moveTo(target, LinkOption.NOFOLLOW_LINKS, StandardCopyOption.ATOMIC_MOVE)
         } catch (e: IOException) {
-            deleteQuietly(container)
+            deleteTreeQuietly(container)
             return MoveResult.NotMoved(e)
-        }
-        val deletedAt = clock()
-        try {
-            writeMetadata(container, name, relative, deletedAt)
-        } catch (e: IOException) {
-            // The item is in the trash; only its original location is lost.
-            e.logFailure(TAG, "Cannot write the trash metadata")
         }
         return MoveResult.Moved(TrashEntry(container, target, name, relative, deletedAt))
     }
@@ -109,20 +115,25 @@ class TrashStore(
     }
 
     private fun readEntry(container: Path): TrashEntry? {
-        val children = try {
+        try {
             if (!container.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
                     .isDirectory
             ) {
                 return null
             }
-            container.newDirectoryStream().use { it.toList() }
         } catch (e: IOException) {
             return null
         }
         val metadataFile = container.resolve(METADATA_FILE_NAME)
         val metadata = readMetadata(metadataFile)
-        val item = children.firstOrNull { it.fileName.toString() != METADATA_FILE_NAME }
-            ?: return null
+        val itemDirectory = container.resolve(ITEM_DIRECTORY_NAME)
+        // A container without the item was left behind when the process ended between writing
+        // the metadata and moving the item, or the item was restored.
+        val item = try {
+            itemDirectory.newDirectoryStream().use { it.toList() }.firstOrNull()
+        } catch (e: IOException) {
+            null
+        } ?: return null
         val name = item.fileName.toString()
         val modified = try {
             container.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
@@ -176,21 +187,35 @@ class TrashStore(
      */
     fun prepareRestore(entry: TrashEntry): RestoreTarget {
         val relative = entry.originalRelativePath ?: return RestoreTarget.Unknown
-        var target = storageRoot
-        for (segment in relative.split('/')) {
-            target = target.resolve(segment)
+        val segments = relative.split('/')
+        var parent = storageRoot
+        // Only the parent folders are checked: a symbolic link at the target itself is a name
+        // conflict and is handled by the caller without following it.
+        for (segment in segments.dropLast(1)) {
+            parent = parent.resolve(segment)
+            if (parent.exists(LinkOption.NOFOLLOW_LINKS)) {
+                val attributes = parent.readAttributes(
+                    BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS
+                )
+                if (attributes.isSymbolicLink) {
+                    // Following it could restore the item outside this storage.
+                    throw IOException("A folder on the way to the original location is a symbolic link")
+                }
+                if (!attributes.isDirectory) {
+                    throw IOException("A folder on the way to the original location is a file")
+                }
+            } else {
+                parent.createDirectory()
+            }
         }
-        val parent = target.parent
-        if (parent != null && !parent.exists()) {
-            parent.createDirectoriesIfMissing()
-        }
-        return RestoreTarget.Ready(target)
+        return RestoreTarget.Ready(parent.resolve(segments.last()))
     }
 
     /** Removes the metadata and the folder of an entry whose item has been restored. */
     fun removeRestoredContainer(entry: TrashEntry) {
         try {
             entry.container.resolve(METADATA_FILE_NAME).deleteIfExistsQuietly()
+            entry.container.resolve(ITEM_DIRECTORY_NAME).deleteIfExistsQuietly()
             entry.container.delete()
         } catch (e: IOException) {
             e.logFailure(TAG, "Cannot remove the trash folder of a restored item")
@@ -199,7 +224,7 @@ class TrashStore(
 
     /** Deletes [entry] for good. */
     fun deletePermanently(entry: TrashEntry) {
-        deleteRecursively(entry.container)
+        deleteTree(entry.container)
     }
 
     fun empty() {
@@ -247,6 +272,9 @@ class TrashStore(
     companion object {
         private const val TAG = "TrashStore"
         const val METADATA_FILE_NAME = ".trashinfo.json"
+
+        /** The subfolder of a container that holds the item under its original name. */
+        const val ITEM_DIRECTORY_NAME = "item"
         private const val KEY_VERSION = "version"
         private const val KEY_NAME = "name"
         private const val KEY_ORIGINAL_PATH = "originalPath"
@@ -256,6 +284,55 @@ class TrashStore(
         fun isSafeRelativePath(path: String): Boolean =
             path.isNotEmpty() && !path.startsWith('/') &&
                 path.split('/').none { it.isEmpty() || it == "." || it == ".." }
+    }
+}
+
+/** Removes a container that was not filled, with the item subfolder and metadata in it. */
+@Throws(IOException::class)
+private fun deleteTree(path: Path) {
+    java8.nio.file.Files.walkFileTree(path, object : java8.nio.file.SimpleFileVisitor<Path>() {
+        override fun visitFile(
+            file: Path,
+            attrs: BasicFileAttributes
+        ): java8.nio.file.FileVisitResult {
+            file.delete()
+            return java8.nio.file.FileVisitResult.CONTINUE
+        }
+
+        override fun postVisitDirectory(
+            dir: Path,
+            exc: IOException?
+        ): java8.nio.file.FileVisitResult {
+            if (exc != null) {
+                throw exc
+            }
+            dir.delete()
+            return java8.nio.file.FileVisitResult.CONTINUE
+        }
+    })
+}
+
+private fun deleteTreeQuietly(path: Path) {
+    try {
+        java8.nio.file.Files.walkFileTree(path, object : java8.nio.file.SimpleFileVisitor<Path>() {
+            override fun visitFile(
+                file: Path,
+                attrs: BasicFileAttributes
+            ): java8.nio.file.FileVisitResult {
+                file.delete()
+                return java8.nio.file.FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(
+                dir: Path,
+                exc: IOException?
+            ): java8.nio.file.FileVisitResult {
+                dir.delete()
+                return java8.nio.file.FileVisitResult.CONTINUE
+            }
+        })
+    } catch (e: IOException) {
+        // Ignored.
     }
 }
 

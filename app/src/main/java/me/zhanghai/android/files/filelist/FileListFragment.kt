@@ -1125,7 +1125,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun displayedFiles(files: List<FileItem>): List<FileItem> {
         var result = files.filterNot {
-            TrashLocations.isTrashDirectoryName(it.path.fileName?.toString())
+            TrashLocations.isTrashDirectory(it.path)
         }
         if (!Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat) {
             result = result.filterNot { it.isHidden }

@@ -19,8 +19,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class TrashSearchExclusionTest {
     private val fileSystem = InMemoryFileSystem()
-        .directory("/storage/.mfexplorer-trash")
-        .file("/storage/.mfexplorer-trash/id1/report-trashed.txt")
+        .directory("/.mfexplorer-trash")
+        .file("/.mfexplorer-trash/id1/report-trashed.txt")
         .file("/storage/docs/report.txt")
         .directory("/storage/docs/.mfexplorer-trash")
         .file("/storage/docs/.mfexplorer-trash/report-nested.txt")
@@ -35,26 +35,34 @@ class TrashSearchExclusionTest {
 
     @Test
     fun searchDoesNotFindTheTrashFolderOrAnythingInIt() {
-        val results = search("/storage", "report")
+        val results = search("/", "report")
 
-        assertEquals(setOf("/storage/docs/report.txt"), results)
+        // A folder with the trash name outside a storage root belongs to the user.
+        assertEquals(
+            setOf("/storage/docs/report.txt", "/storage/docs/.mfexplorer-trash/report-nested.txt"),
+            results
+        )
     }
 
     @Test
     fun searchDoesNotFindTheTrashFolderByItsName() {
-        assertTrue(search("/storage", "mfexplorer").isEmpty())
+        assertEquals(
+            setOf("/storage/docs/.mfexplorer-trash"),
+            search("/", "mfexplorer")
+        )
     }
 
     @Test
     fun searchStartedInsideTheTrashFindsNothing() {
-        assertTrue(search("/storage/.mfexplorer-trash", "report").isEmpty())
+        assertTrue(search("/.mfexplorer-trash", "report").isEmpty())
     }
 
     @Test
     fun theTrashFolderNameIsRecognized() {
         assertTrue(TrashLocations.isTrashDirectoryName(".mfexplorer-trash"))
         assertFalse(TrashLocations.isTrashDirectoryName(".mfexplorer-trash-other"))
-        assertTrue(TrashLocations.isInTrash(fileSystem.path("/storage/.mfexplorer-trash/id1/a")))
+        assertTrue(TrashLocations.isInTrash(fileSystem.path("/.mfexplorer-trash/id1/a")))
+        assertFalse(TrashLocations.isInTrash(fileSystem.path("/storage/.mfexplorer-trash/id1/a")))
         assertFalse(TrashLocations.isInTrash(fileSystem.path("/storage/docs/a")))
     }
 }

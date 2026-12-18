@@ -17,6 +17,7 @@ import java8.nio.file.attribute.BasicFileAttributes
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.loadFileItem
 import me.zhanghai.android.files.filejob.CopyMoveType
+import me.zhanghai.android.files.filejob.deleteRecursivelyWithPrompts
 import me.zhanghai.android.files.filejob.FileJob
 import me.zhanghai.android.files.filejob.FileJobConflictAction
 import me.zhanghai.android.files.filejob.FileJobErrorAction
@@ -72,7 +73,7 @@ class MoveToTrashJob(private val paths: List<Path>) : FileJob() {
                         }
                     }
                     if (deletePermanently) {
-                        deleteRecursively(path)
+                        deleteRecursivelyWithPrompts(path)
                     }
                 }
             }
@@ -111,24 +112,6 @@ class MoveToTrashJob(private val paths: List<Path>) : FileJob() {
     companion object {
         private const val TAG = "MoveToTrashJob"
     }
-}
-
-@Throws(IOException::class)
-internal fun deleteRecursively(path: Path) {
-    Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
-        override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-            file.delete()
-            return FileVisitResult.CONTINUE
-        }
-
-        override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
-            if (exc != null) {
-                throw exc
-            }
-            dir.delete()
-            return FileVisitResult.CONTINUE
-        }
-    })
 }
 
 /** Restores entries of the trash of [storageRoot] to their original locations. */
@@ -195,15 +178,19 @@ class RestoreFromTrashJob(
                     if (isMerge) {
                         mergeDirectories(source, target)
                         return !source.exists(LinkOption.NOFOLLOW_LINKS)
-                    } else if (!sourceIsDirectory && !targetIsDirectory) {
+                    } else if (!isRestoreTypeConflict(sourceIsDirectory, targetIsDirectory)) {
                         source.moveTo(
                             target, LinkOption.NOFOLLOW_LINKS, StandardCopyOption.ATOMIC_MOVE,
                             StandardCopyOption.REPLACE_EXISTING
                         )
                         return true
                     } else {
-                        // A file and a folder cannot replace each other.
-                        return false
+                        // A file and a folder cannot replace each other. Say so and ask again,
+                        // so the user can rename or skip instead of nothing happening.
+                        showToast(
+                            getString(R.string.trash_restore_type_conflict_format, getFileName(target))
+                        )
+                        continue
                     }
                 }
                 FileJobConflictAction.RENAME -> target = target.resolveSibling(result.name)
@@ -224,6 +211,10 @@ class RestoreFromTrashJob(
         }
     }
 
+    override fun onFinished() {
+        TrashJobCompletions.onFinished()
+    }
+
     companion object {
         private const val TAG = "RestoreFromTrashJob"
     }
@@ -240,7 +231,8 @@ class DeleteFromTrashJob(
         val entries = store.list().filter { containers == null || it.container in containers }
         for (entry in entries) {
             try {
-                store.deletePermanently(entry)
+                // The same delete as elsewhere: it can be cancelled and asks on errors.
+                deleteRecursivelyWithPrompts(entry.container)
             } catch (e: IOException) {
                 e.logFailure(TAG, "Cannot delete from the trash")
                 showToast(
@@ -250,7 +242,15 @@ class DeleteFromTrashJob(
         }
     }
 
+    override fun onFinished() {
+        TrashJobCompletions.onFinished()
+    }
+
     companion object {
         private const val TAG = "DeleteFromTrashJob"
     }
 }
+
+/** Whether restoring [sourceIsDirectory] over [targetIsDirectory] would replace a file by a folder or back. */
+internal fun isRestoreTypeConflict(sourceIsDirectory: Boolean, targetIsDirectory: Boolean): Boolean =
+    sourceIsDirectory != targetIsDirectory

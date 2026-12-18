@@ -31,20 +31,58 @@ object TrashLocations {
 
     fun isTrashDirectoryName(name: String?): Boolean = name == DIRECTORY_NAME
 
-    /** Whether [path] is a trash folder or lies inside one. */
-    fun isInTrash(path: Path): Boolean =
-        (0 until path.nameCount).any { isTrashDirectoryName(path.getName(it).toString()) }
+    /**
+     * Whether [path] is a trash folder or lies inside one. Only a folder named like the trash
+     * directly in the root of a storage or share counts; a folder of that name elsewhere belongs
+     * to the user and is treated like any other folder.
+     */
+    fun isInTrash(path: Path, localRoots: List<Path>? = null): Boolean {
+        if (!path.isAbsolute) {
+            return false
+        }
+        for (index in 0 until path.nameCount) {
+            if (!isTrashDirectoryName(path.getName(index).toString())) {
+                continue
+            }
+            val candidate = path.prefix(index + 1)
+            val parent = candidate.parent ?: continue
+            val root = storageRootIgnoringTrash(parent, localRoots)
+            if (root != null && root == parent) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Whether [path] is the trash folder of the storage listed in [directory]. */
+    fun isTrashDirectory(path: Path): Boolean =
+        isTrashDirectoryName(path.fileName?.toString()) && isInTrash(path)
+
+    private fun Path.prefix(nameCount: Int): Path {
+        var result = root ?: this
+        for (index in 0 until nameCount) {
+            result = result.resolve(getName(index).toString())
+        }
+        return result
+    }
 
     /**
      * The root of the storage or share that holds [path], where its trash folder goes. Null when
      * the path cannot have a trash, for example inside an archive or when it already is in one.
      */
-    fun storageRootOf(path: Path, localRoots: List<Path> = localStorageRoots()): Path? {
-        if (!path.isAbsolute || path.isArchivePath || isInTrash(path)) {
+    fun storageRootOf(path: Path, localRoots: List<Path>? = null): Path? {
+        if (isInTrash(path, localRoots)) {
+            return null
+        }
+        return storageRootIgnoringTrash(path, localRoots)
+    }
+
+    private fun storageRootIgnoringTrash(path: Path, localRoots: List<Path>?): Path? {
+        if (!path.isAbsolute || path.isArchivePath) {
             return null
         }
         if (path.isLinuxPath) {
-            return localRoots
+            return (localRoots ?: localStorageRoots())
                 .filter { path.startsWith(it) }
                 .maxByOrNull { it.nameCount }
                 ?: path.root

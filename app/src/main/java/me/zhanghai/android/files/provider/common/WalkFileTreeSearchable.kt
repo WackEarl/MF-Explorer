@@ -13,6 +13,7 @@ import java8.nio.file.attribute.BasicFileAttributes
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.ArrayDeque
+import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.util.logFailure
 
 object WalkFileTreeSearchable {
@@ -24,10 +25,8 @@ object WalkFileTreeSearchable {
         listener: (List<Path>) -> Unit
     ) {
         val paths = mutableListOf<Path>()
-        for (index in 0 until directory.nameCount) {
-            if (directory.getName(index).toString() == TRASH_DIRECTORY_NAME) {
-                return
-            }
+        if (TrashLocations.isInTrash(directory)) {
+            return
         }
         // We cannot use Files.find() or Files.walk() because it cannot ignore exceptions.
         walkFileTreeForSearch(directory, object : FileVisitor<Path> {
@@ -132,7 +131,7 @@ object WalkFileTreeSearchable {
                     continue
                 }
                 // The trash folder and everything in it is excluded from search.
-                if (childName == TRASH_DIRECTORY_NAME) {
+                if (TrashLocations.isTrashDirectory(child)) {
                     continue
                 }
                 if (!child.startsWith(start)) {
@@ -238,4 +237,3 @@ interface MountAbsoluteLink {
 }
 
 private const val FAILURE_LOG_TAG = "WalkFileTreeSearchable"
-private const val TRASH_DIRECTORY_NAME = ".mfexplorer-trash"

@@ -16,6 +16,11 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.MenuProvider
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java8.nio.file.Path
@@ -47,7 +52,6 @@ class TrashFragment : Fragment() {
     private var storageAdapter: TrashStorageAdapter? = null
     private var entryAdapter: TrashEntryAdapter? = null
 
-    private val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -105,50 +109,54 @@ class TrashFragment : Fragment() {
         }
     }
 
+    private val jobCompletionListener: () -> Unit = { reload() }
+
     override fun onResume() {
         super.onResume()
 
+        TrashJobCompletions.addListener(jobCompletionListener)
         reload()
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    override fun onPause() {
+        super.onPause()
 
-        executor.shutdownNow()
+        TrashJobCompletions.removeListener(jobCompletionListener)
     }
 
     private fun reload() {
         val root = args.root
-        if (executor.isShutdown) {
+        if (view == null) {
             return
         }
-        executor.execute {
+        // A newer reload replaces one that is still running, so the list always shows the
+        // latest state.
+        reloadJob?.cancel()
+        reloadJob = viewLifecycleOwner.lifecycleScope.launch {
             if (root == null) {
-                val context = context ?: return@execute
-                val storages = TrashLocations.trashStorages(context).map { storage ->
-                    val store = TrashStore(storage.root)
-                    store.autoEmpty(Settings.TRASH_AUTO_EMPTY_DAYS.valueCompat)
-                    TrashStorageAdapter.Item(storage, store.list().size)
+                val context = context ?: return@launch
+                val storages = withContext(Dispatchers.IO) {
+                    TrashLocations.trashStorages(context).map { storage ->
+                        val store = TrashStore(storage.root)
+                        store.autoEmpty(Settings.TRASH_AUTO_EMPTY_DAYS.valueCompat)
+                        TrashStorageAdapter.Item(storage, store.list().size)
+                    }
                 }
-                post { showStorages(storages) }
+                showStorages(storages)
             } else {
-                val store = TrashStore(root)
-                // Auto-empty compares the stored deletion times with the current time, so items
-                // expire even if the app has not run for a long time.
-                store.autoEmpty(Settings.TRASH_AUTO_EMPTY_DAYS.valueCompat)
-                val entries = store.list()
-                post { showEntries(entries) }
+                val entries = withContext(Dispatchers.IO) {
+                    val store = TrashStore(root)
+                    // Auto-empty compares the stored deletion times with the current time, so
+                    // items expire even if the app has not run for a long time.
+                    store.autoEmpty(Settings.TRASH_AUTO_EMPTY_DAYS.valueCompat)
+                    store.list()
+                }
+                showEntries(entries)
             }
         }
     }
 
-    private fun post(action: () -> Unit) {
-        view?.post {
-            if (view != null) {
-                action()
-            }
-        }
-    }
+    private var reloadJob: Job? = null
 
     private fun showStorages(storages: List<TrashStorageAdapter.Item>) {
         binding.progress.visibility = View.GONE
@@ -168,7 +176,6 @@ class TrashFragment : Fragment() {
         FileJobService.restoreFromTrash(
             args.root!!, entries.map { it.container }, requireContext()
         )
-        binding.recyclerView.postDelayed({ if (view != null) reload() }, RELOAD_DELAY_MILLIS)
     }
 
     private fun confirmDelete(entry: TrashEntry) {
@@ -176,8 +183,7 @@ class TrashFragment : Fragment() {
             .setMessage(getString(R.string.trash_delete_permanently_confirm_message_format, entry.name))
             .setPositiveButton(R.string.trash_delete_permanently) { _, _ ->
                 FileJobService.deleteFromTrash(args.root!!, listOf(entry.container), requireContext())
-                binding.recyclerView.postDelayed({ if (view != null) reload() }, RELOAD_DELAY_MILLIS)
-            }
+                    }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -190,8 +196,7 @@ class TrashFragment : Fragment() {
             .setMessage(R.string.trash_empty_confirm_message)
             .setPositiveButton(R.string.trash_empty) { _, _ ->
                 FileJobService.deleteFromTrash(args.root!!, null, requireContext())
-                binding.recyclerView.postDelayed({ if (view != null) reload() }, RELOAD_DELAY_MILLIS)
-            }
+                    }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -201,8 +206,4 @@ class TrashFragment : Fragment() {
         val root: @WriteWith<ParcelableParceler> Path?,
         val name: String?
     ) : ParcelableArgs
-
-    companion object {
-        private const val RELOAD_DELAY_MILLIS = 1500L
-    }
 }

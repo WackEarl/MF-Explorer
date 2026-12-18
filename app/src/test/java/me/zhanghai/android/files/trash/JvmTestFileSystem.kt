@@ -46,7 +46,7 @@ import me.zhanghai.android.files.provider.common.toByteString
  * folders behave like on a device. The native syscalls of the Linux provider are not available
  * in unit tests.
  */
-class JvmTestFileSystem(private val base: File, private val scheme: String = "jvmtest") :
+class JvmTestFileSystem(private val base: File, private val schemeName: String = "jvmtest") :
     FileSystem(), ByteStringListPathCreator {
     private val provider = Provider()
 
@@ -55,7 +55,7 @@ class JvmTestFileSystem(private val base: File, private val scheme: String = "jv
     private fun real(path: Path): File = File(base, path.toString().trimStart('/'))
 
     private inner class Provider : FileSystemProvider() {
-        override fun getScheme(): String = scheme
+        override fun getScheme(): String = schemeName
 
         override fun newFileSystem(uri: java.net.URI, env: Map<String, *>): FileSystem = unsupported()
 
@@ -141,7 +141,7 @@ class JvmTestFileSystem(private val base: File, private val scheme: String = "jv
 
         override fun checkAccess(path: Path, vararg modes: AccessMode) {
             val file = real(path)
-            if (!file.exists()) throw NoSuchFileException(path.toString())
+            if (!file.exists() && !isSymbolicLink(file)) throw NoSuchFileException(path.toString())
             if (AccessMode.WRITE in modes && !file.canWrite()) {
                 throw AccessDeniedException(path.toString())
             }
@@ -174,7 +174,7 @@ class JvmTestFileSystem(private val base: File, private val scheme: String = "jv
             vararg options: LinkOption
         ): A {
             @Suppress("UNCHECKED_CAST")
-            return attributes(real(path), path) as A
+            return attributes(real(path), path, options) as A
         }
 
         override fun readAttributes(
@@ -187,15 +187,24 @@ class JvmTestFileSystem(private val base: File, private val scheme: String = "jv
             unsupported()
     }
 
-    private fun attributes(file: File, path: Path): BasicFileAttributes {
-        if (!file.exists()) throw NoSuchFileException(path.toString())
+    private fun isSymbolicLink(file: File): Boolean =
+        java.nio.file.Files.isSymbolicLink(file.toPath())
+
+    private fun attributes(
+        file: File,
+        path: Path,
+        options: Array<out LinkOption> = emptyArray()
+    ): BasicFileAttributes {
+        val noFollow = LinkOption.NOFOLLOW_LINKS in options
+        val link = isSymbolicLink(file)
+        if (!file.exists() && !link) throw NoSuchFileException(path.toString())
         return object : BasicFileAttributes {
             override fun lastModifiedTime(): FileTime = FileTime.fromMillis(file.lastModified())
             override fun lastAccessTime(): FileTime = lastModifiedTime()
             override fun creationTime(): FileTime = lastModifiedTime()
-            override fun isRegularFile(): Boolean = file.isFile
-            override fun isDirectory(): Boolean = file.isDirectory
-            override fun isSymbolicLink(): Boolean = false
+            override fun isRegularFile(): Boolean = if (noFollow && link) false else file.isFile
+            override fun isDirectory(): Boolean = if (noFollow && link) false else file.isDirectory
+            override fun isSymbolicLink(): Boolean = noFollow && link
             override fun isOther(): Boolean = false
             override fun size(): Long = file.length()
             override fun fileKey(): Any? = null

@@ -5,7 +5,13 @@
 
 package me.zhanghai.android.files.app
 
+import java8.nio.file.Path
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import me.zhanghai.android.files.trash.TrashLocations
+import me.zhanghai.android.files.trash.TrashRoots
 import me.zhanghai.android.files.trash.TrashStore
 import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.valueCompat
@@ -116,14 +122,19 @@ private fun createNotificationChannels() {
  * run for a long time. No background service is kept for this.
  */
 private fun autoEmptyTrash() {
-    AsyncTask.THREAD_POOL_EXECUTOR.execute {
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
         val days = Settings.TRASH_AUTO_EMPTY_DAYS.valueCompat
         if (days <= 0) {
-            return@execute
+            return@launch
         }
-        for (storage in TrashLocations.trashStorages(application)) {
+        // The storages of the settings and the drawer, plus every storage root on which
+        // something was moved to the trash, for example a share opened only by its path.
+        val roots = LinkedHashSet<Path>()
+        TrashLocations.trashStorages(application).mapTo(roots) { it.root }
+        roots.addAll(TrashRoots.remembered())
+        for (root in roots) {
             try {
-                TrashStore(storage.root).autoEmpty(days)
+                TrashStore(root).autoEmpty(days)
             } catch (e: Exception) {
                 e.logFailure("Trash", "Cannot auto-empty the trash")
             }

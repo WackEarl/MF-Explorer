@@ -157,25 +157,6 @@ private const val PROGRESS_INTERVAL_MILLIS = 200L
 
 private const val NOTIFICATION_INTERVAL_MILLIS = 500L
 
-internal fun FileJob.showToast(textRes: Int, duration: Int = Toast.LENGTH_SHORT) {
-    service.mainExecutorCompat.execute {
-        service.showToast(textRes, duration)
-    }
-}
-
-internal fun FileJob.showToast(text: CharSequence, duration: Int = Toast.LENGTH_SHORT) {
-    service.mainExecutorCompat.execute {
-        service.showToast(text, duration)
-    }
-}
-
-internal fun FileJob.getFileName(path: Path): String =
-    if (path.isAbsolute && path.nameCount == 0) {
-        path.fileSystem.separator
-    } else {
-        path.fileName.toString()
-    }
-
 private fun FileJob.getTargetFileName(source: Path): Path {
     if (source.isArchivePath) {
         val archiveFile = source.archiveFile.asByteStringListPath()
@@ -231,7 +212,7 @@ private fun FileJob.walkFileTreeForSettingAttributes(
 }
 
 @Throws(InterruptedIOException::class)
-private fun FileJob.throwIfInterrupted() {
+internal fun FileJob.throwIfInterrupted() {
     if (Thread.interrupted()) {
         throw InterruptedIOException()
     }
@@ -313,7 +294,7 @@ private fun FileJob.postScanNotification(scanInfo: ScanInfo, @PluralsRes titleRe
     postNotification(title, null, null, null, 0, 0, true, true)
 }
 
-private class ScanInfo {
+internal class ScanInfo {
     var fileCount = 0
         private set
     var size = 0L
@@ -427,7 +408,7 @@ private fun FileJob.postTransferCountNotification(
     postNotification(title, text, null, null, max, progress, indeterminate, true)
 }
 
-private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
+internal class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
     var fileCount: Int = scanInfo.fileCount
         private set
     var transferredFileCount = 0
@@ -500,79 +481,6 @@ private fun FileJob.showUserAction(exception: UserActionRequiredException): Bool
         throw InterruptedIOException().apply { initCause(e) }
     }
 
-@Throws(InterruptedIOException::class)
-internal fun FileJob.showErrorDialog(
-    title: CharSequence,
-    message: CharSequence,
-    readOnlyFileStore: PosixFileStore?,
-    showAll: Boolean,
-    positiveButtonText: CharSequence?,
-    negativeButtonText: CharSequence?,
-    neutralButtonText: CharSequence?
-): ErrorResult =
-    try {
-        runBlocking {
-            suspendCoroutine { continuation ->
-                BackgroundActivityStarter.startActivity(
-                    FileJobErrorDialogActivity::class.createIntent().putArgs(
-                        FileJobErrorDialogFragment.Args(
-                            title, message, readOnlyFileStore, showAll, positiveButtonText,
-                            negativeButtonText, neutralButtonText
-                        ) { action, isAll ->
-                            continuation.resume(ErrorResult(action, isAll))
-                        }
-                    ), title, message, service
-                )
-            }
-        }
-    } catch (e: InterruptedException) {
-        throw InterruptedIOException().apply { initCause(e) }
-    }
-
-internal fun FileJob.getReadOnlyFileStore(path: Path, exception: IOException): PosixFileStore? {
-    if (exception !is ReadOnlyFileSystemException || !path.isLinuxPath) {
-        return null
-    }
-    val fileStore = try {
-        path.getFileStore() as PosixFileStore
-    } catch (e: IOException) {
-        e.logFailure(FAILURE_LOG_TAG, "Cannot get the file store")
-        return null
-    }
-    return if (fileStore.isReadOnly) fileStore else null
-}
-
-internal class ErrorResult(
-    val action: FileJobErrorAction,
-    val isAll: Boolean
-)
-
-@Throws(IOException::class)
-internal fun FileJob.showConflictDialog(
-    sourceFile: FileItem,
-    targetFile: FileItem,
-    type: CopyMoveType
-): ConflictResult =
-    try {
-        runBlocking {
-            suspendCoroutine { continuation ->
-                BackgroundActivityStarter.startActivity(
-                    FileJobConflictDialogActivity::class.createIntent().putArgs(
-                        FileJobConflictDialogFragment.Args(
-                            sourceFile, targetFile, type
-                        ) { action, name, all ->
-                            continuation.resume(ConflictResult(action, name, all))
-                        }
-                    ), FileJobConflictDialogFragment.getTitle(sourceFile, targetFile, service),
-                    FileJobConflictDialogFragment.getMessage(sourceFile, targetFile, type, service),
-                    service
-                )
-            }
-        }
-    } catch (e: InterruptedException) {
-        throw InterruptedIOException().apply { initCause(e) }
-    }
-
 enum class CopyMoveType {
     COPY,
     EXTRACT,
@@ -596,7 +504,7 @@ internal class ConflictResult(
     val isAll: Boolean
 )
 
-private class ActionAllInfo(
+internal class ActionAllInfo(
     var skipCopyMoveIntoItself: Boolean = false,
     var skipCopyMoveOverItself: Boolean = false,
     var merge: Boolean = false,
@@ -957,9 +865,9 @@ class DeleteFileJob(private val paths: List<Path>) : FileJob() {
     }
 
     @Throws(IOException::class)
-    private fun deleteRecursively(
+    internal fun deleteRecursively(
         path: Path,
-        transferInfo: TransferInfo,
+        transferInfo: TransferInfo?,
         actionAllInfo: ActionAllInfo
     ) {
         Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
@@ -1065,6 +973,15 @@ private fun FileJob.delete(
             }
         }
     } while (retry)
+}
+
+/**
+ * Deletes [path] recursively like a normal delete job, with the same retry, skip and cancel
+ * questions and the same reaction to a cancellation from the notification.
+ */
+@Throws(IOException::class)
+internal fun FileJob.deleteRecursivelyWithPrompts(path: Path) {
+    with(DeleteFileJob(emptyList())) { deleteRecursively(path, null, ActionAllInfo()) }
 }
 
 private fun FileJob.postDeleteNotification(transferInfo: TransferInfo, currentPath: Path) {

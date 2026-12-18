@@ -893,6 +893,7 @@
     <string name="trash_storage_item_content_description_format">Trash of %1$s</string>
     <string name="trash_restore_error_format">Can\'t restore %1$s: %2$s</string>
     <string name="trash_delete_error_format">Can\'t delete %1$s: %2$s</string>
+    <string name="trash_restore_type_conflict_format">Can\'t replace %1$s: a file and a folder can\'t replace each other. Choose rename or skip.</string>
     <string name="trash_more_actions">More actions</string>
     <plurals name="trash_moved_format">
         <item quantity="one">Moved %1$d item to the trash</item>

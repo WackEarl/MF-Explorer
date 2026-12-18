@@ -59,13 +59,18 @@ class ProviderFtpFile(
     private val isTrash: Boolean
         get() = TrashLocations.isInTrash(path)
 
-    override fun isFile(): Boolean = path.isRegularFile()
+    override fun isFile(): Boolean = !isTrash && path.isRegularFile()
 
     override fun doesExist(): Boolean = !isTrash && path.exists()
 
-    override fun isReadable(): Boolean = path.isReadable
+    override fun isReadable(): Boolean = !isTrash && path.isReadable
 
     override fun isWritable(): Boolean {
+        // The trash is not only hidden but also protected: clients that know its fixed name
+        // must not write, rename or delete anything in it.
+        if (isTrash) {
+            return false
+        }
         if (user.authorize(WriteRequest(absolutePath)) == null) {
             return false
         }
@@ -73,6 +78,9 @@ class ProviderFtpFile(
     }
 
     override fun isRemovable(): Boolean {
+        if (isTrash) {
+            return false
+        }
         if (relativePath.nameCount == 1 && relativePath.getName(0).toString().isEmpty()) {
             return false
         }
@@ -166,6 +174,9 @@ class ProviderFtpFile(
         }
 
     override fun move(destination: FtpFile): Boolean {
+        if ((destination as ProviderFtpFile).isTrash) {
+            return false
+        }
         if (!(isRemovable && destination.isWritable)) {
             return false
         }
@@ -187,7 +198,7 @@ class ProviderFtpFile(
             return null
         }
         return directoryStream
-            .filterNot { TrashLocations.isTrashDirectoryName(it.fileName?.toString()) }
+            .filterNot { TrashLocations.isTrashDirectory(path.resolve(it)) }
             .map { ProviderFtpFile(path.resolve(it), relativePath.resolve(it), user) }
             .sorted()
     }
@@ -226,6 +237,9 @@ class ProviderFtpFile(
 
     @Throws(IOException::class)
     override fun createInputStream(offset: Long): InputStream {
+        if (isTrash) {
+            throw IOException("Not found: $absolutePath")
+        }
         return if (offset == 0L) {
             path.newInputStream()
         } else {
