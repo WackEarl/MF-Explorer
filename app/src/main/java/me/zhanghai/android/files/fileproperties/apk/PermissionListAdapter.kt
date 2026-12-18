@@ -24,6 +24,8 @@ class PermissionListAdapter : SimpleAdapter<PermissionItem, PermissionListAdapte
 
     override fun getItemId(position: Int): Long = getItem(position).name.hashCode().toLong()
 
+    override fun getItemId(item: PermissionItem): Long = item.name.hashCode().toLong()
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
         ViewHolder(PermissionItemBinding.inflate(parent.context.layoutInflater, parent, false))
 

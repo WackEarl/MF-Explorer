@@ -154,6 +154,9 @@ class NavigationListAdapter(
     override fun getItemId(position: Int): Long =
         getItem(position)?.id ?: list.subList(0, position).count { it == null }.toLong()
 
+    // Separators have no ID of their own; they are all the same item.
+    override fun getItemId(item: NavigationItem?): Long = item?.id ?: Long.MIN_VALUE
+
     override fun getItemViewType(position: Int): Int {
         val viewType = if (getItem(position) != null) ViewType.ITEM else ViewType.DIVIDER
         return viewType.ordinal
