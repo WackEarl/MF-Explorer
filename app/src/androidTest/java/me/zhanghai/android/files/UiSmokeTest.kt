@@ -365,6 +365,9 @@ class UiSmokeTest {
         ImageViewerActivity.putExtras(intent, listOf(path), 0)
         ActivityScenario.launch<ImageViewerActivity>(intent).useCapturing {
             waitUntilDisplayed(visibleImage())
+            // The indicator hides with an animation, so it can still be on screen for a moment
+            // after the image is shown.
+            waitUntilCondition("viewer progress is hidden") { !isProgressDisplayed() }
             onView(seenWithId(R.id.errorText)).check(doesNotExist())
             onView(seenWithId(R.id.progress)).check(doesNotExist())
             onView(withText(UiSmokeFixture.IMAGE_NAME)).check(matches(isDisplayed()))
