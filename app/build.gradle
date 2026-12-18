@@ -24,7 +24,7 @@ android {
         versionName '2.3.0-rc2'
         testInstrumentationRunner 'me.zhanghai.android.files.StorageAccessRunner'
         resValue 'string', 'app_version', versionName + ' (' + versionCode + ')'
-        buildConfigField 'String', 'FILE_PROVIDIER_AUTHORITY', 'APPLICATION_ID + ".file_provider"'
+        buildConfigField 'String', 'FILE_PROVIDER_AUTHORITY', 'APPLICATION_ID + ".file_provider"'
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=none'
