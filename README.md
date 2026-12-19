@@ -83,8 +83,8 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 </tr>
 </table>
 
-> [!WARNING]
-> The settings export file contains server passwords, the FTP server password, SFTP private keys with their passphrases and WebDAV access tokens in plain text. Keep it somewhere safe.
+> [!NOTE]
+> The settings export file contains no credentials: server passwords, SFTP private keys and their passphrases, WebDAV access tokens and the FTP server password are left out. It does contain the server addresses, ports, user names and paths, and the known SFTP host keys. After an import on another device, enter the credentials again in each server's edit screen; on the same device the existing credentials are kept.
 
 ## Install
 
@@ -107,6 +107,7 @@ If you cloned without submodules, run `git submodule update --init` first.
 Checks that CI runs on every push and pull request:
 
 ```sh
+./gradlew :app:testPipeDepth
 ./gradlew :app:detekt
 ./gradlew testDebugUnitTest :app:jacocoTestReport
 ./gradlew assembleDebug lintDebug lintVitalRelease
