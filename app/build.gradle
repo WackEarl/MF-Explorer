@@ -13,6 +13,11 @@ plugins {
 apply from: '../signing.gradle'
 
 android {
+    // Leave out the encrypted dependency metadata block; F-Droid and IzzyOnDroid cannot verify it.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
     namespace 'me.zhanghai.android.files'
     buildToolsVersion = '37.0.0'
     compileSdk = 37
