@@ -52,6 +52,20 @@ class VideoPlayerResumePositionTest {
                 .setDataAndType(Uri.parse(uri), "video/mp4")
         ).create().start().resume().visible()
 
+    // Overrides the fake duration, e.g. C.TIME_UNSET for a duration that is not known yet.
+    private var fakeDurationMs: Long? = null
+    private var seekCount = 0
+
+    private fun timelineChanged(activity: VideoPlayerActivity) =
+        playerListener(activity).onTimelineChanged(
+            androidx.media3.common.Timeline.EMPTY,
+            Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE
+        )
+
+    private fun storeAt(uri: String, positionMs: Long) =
+        PlaybackPositionStore.getInstance(context)
+            .save(PlaybackPositionStore.keyFor(Uri.parse(uri)), positionMs, 600_000L)
+
     private fun installFakePlaybackState(
         activity: VideoPlayerActivity,
         durationMs: Long,
@@ -67,11 +81,12 @@ class VideoPlayerResumePositionTest {
             arrayOf(ExoPlayer::class.java)
         ) { _, method, args ->
             when (method.name) {
-                "getDuration" -> durationMs
+                "getDuration" -> fakeDurationMs ?: durationMs
                 "getCurrentPosition" -> positionMs
                 "getPlaybackState" -> playbackState
                 "seekTo" -> {
                     val target = args?.lastOrNull() as? Long
+                    seekCount++
                     if (target != null) {
                         positionMs = target.coerceIn(0L, durationMs)
                     }
@@ -250,5 +265,116 @@ class VideoPlayerResumePositionTest {
         assertEquals(null, storedPosition(uri))
         controller.pause().stop().destroy()
     }
-}
 
+    @Test
+    fun aSecondTimelineChangeDoesNotSeekAgain() {
+        val uri = "content://com.example.documents/movies/two-timelines.mp4"
+        storeAt(uri, 150_000L)
+        val controller = start(uri)
+        val activity = controller.get()
+        val (_, position) = installFakePlaybackState(
+            activity, durationMs = 600_000L, playbackState = Player.STATE_BUFFERING
+        )
+
+        timelineChanged(activity)
+        timelineChanged(activity)
+
+        assertEquals(150_000L, position())
+        assertEquals(1, seekCount)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun aDurationThatIsKnownOnlyLaterStillAppliesThePosition() {
+        val uri = "content://com.example.documents/movies/late-duration.mkv"
+        storeAt(uri, 150_000L)
+        val controller = start(uri)
+        val activity = controller.get()
+        val (_, position) = installFakePlaybackState(
+            activity, durationMs = 600_000L, playbackState = Player.STATE_BUFFERING
+        )
+        fakeDurationMs = androidx.media3.common.C.TIME_UNSET
+
+        timelineChanged(activity)
+        assertEquals(0, seekCount)
+
+        fakeDurationMs = null
+        timelineChanged(activity)
+
+        assertEquals(150_000L, position())
+        assertEquals(1, seekCount)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun aPendingPositionIsDroppedOncePlaybackStarted() {
+        val uri = "content://com.example.documents/movies/late-duration.ts"
+        storeAt(uri, 150_000L)
+        val controller = start(uri)
+        val activity = controller.get()
+        val (_, position) = installFakePlaybackState(
+            activity, durationMs = 600_000L, initialPositionMs = 3_000L
+        )
+        fakeDurationMs = androidx.media3.common.C.TIME_UNSET
+        timelineChanged(activity)
+
+        playerListener(activity).onIsPlayingChanged(true)
+        fakeDurationMs = null
+        timelineChanged(activity)
+
+        assertEquals(3_000L, position())
+        assertEquals(0, seekCount)
+        // Only the pending jump is dropped, the stored entry stays for the next opening.
+        assertEquals(150_000L, storedPosition(uri))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun aPendingPositionIsDroppedAfterASeekByTheUser() {
+        val uri = "content://com.example.documents/movies/user-seek.mkv"
+        storeAt(uri, 150_000L)
+        val controller = start(uri)
+        val activity = controller.get()
+        val (_, position) = installFakePlaybackState(
+            activity, durationMs = 600_000L, initialPositionMs = 40_000L,
+            playbackState = Player.STATE_BUFFERING
+        )
+        val info = Player.PositionInfo(
+            null, 0, null, null, 0, 0L, 0L,
+            androidx.media3.common.C.INDEX_UNSET, androidx.media3.common.C.INDEX_UNSET
+        )
+        playerListener(activity).onPositionDiscontinuity(
+            info, info, Player.DISCONTINUITY_REASON_SEEK
+        )
+
+        timelineChanged(activity)
+
+        assertEquals(40_000L, position())
+        assertEquals(0, seekCount)
+        assertEquals(150_000L, storedPosition(uri))
+        controller.stop().destroy()
+    }
+
+    @Test
+    fun rotationWithAPendingPositionAppliesItOnceAfterwards() {
+        val uri = "content://com.example.documents/movies/rotated-while-loading.mp4"
+        storeAt(uri, 150_000L)
+        val controller = start(uri)
+
+        val recreated = controller.recreate().get()
+        val playerField = VideoPlayerActivity::class.java.getDeclaredField("player")
+            .apply { isAccessible = true }
+        // The recreated player does not start at the unchecked position either.
+        assertEquals(0L, (playerField.get(recreated) as ExoPlayer).currentPosition)
+
+        val (_, position) = installFakePlaybackState(
+            recreated, durationMs = 600_000L, playbackState = Player.STATE_BUFFERING
+        )
+        timelineChanged(recreated)
+        timelineChanged(recreated)
+
+        assertEquals(150_000L, position())
+        assertEquals(1, seekCount)
+        controller.pause().stop().destroy()
+    }
+}

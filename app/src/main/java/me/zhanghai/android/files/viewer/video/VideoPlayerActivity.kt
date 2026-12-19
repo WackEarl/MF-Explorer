@@ -416,6 +416,8 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
             binding.playerView.keepScreenOn = isPlaying
             handler.removeCallbacks(ticker)
             if (isPlaying) {
+                // Once the video plays, a late jump to the stored position would interrupt it.
+                pendingStoredPositionMs = 0L
                 handler.post(ticker)
                 scheduleHideControls()
             } else {
@@ -431,6 +433,10 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
             @Player.DiscontinuityReason reason: Int
         ) {
             // A loop that wraps around has played the file to its end.
+            // A seek by the user decides the position, the stored one no longer applies.
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                pendingStoredPositionMs = 0L
+            }
             if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
                 positionKey?.let { positionStore?.remove(it) }
             }
