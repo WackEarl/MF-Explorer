@@ -52,15 +52,16 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 **🎬 Viewers**
 - Video player (AndroidX Media3) for local and network files, with A-B repeat, repeat of the whole video, slow motion down to 0.25× and pinch zoom with pan
 - PDF viewer (AndroidX PDF) for local and network files; with SDK extension 13 also text search, text selection and password prompts, otherwise page rendering with "Open with" as a fallback
-- Image viewer built for network shares:
-  - Large photos are decoded in tiles, so pinch zoom stays sharp; EXIF orientation including mirroring is honoured
-  - The file list's thumbnail, or a large JPEG's embedded EXIF thumbnail, shows instantly while the full image loads
-  - The image on screen reads from the share first; only one neighbour on each side preloads, and pages swiped past are cancelled
-  - Remote bytes are cached in memory (up to 12 MiB per file) and on disk for larger images (up to 256 MiB), so going back or resuming a cancelled read does not start over
-  - Image info is cached per file, size and modification time
-  - Stalled loads time out and show a readable error page; tap it to retry
-  - Falls back to a sampled full decode, capped at 100 MiB, when tiling fails
-  - Immersive full screen, share, and delete to the trash or permanently
+- Image viewer built for photos on network shares:
+  - Swipe through the images of a folder in the order of the file list, with the position shown in the toolbar
+  - Animated GIFs (on Android 9+ also animated WebP via the system decoder) and SVG
+  - Large photos and panoramas are shown in tiles: zoom in to full resolution without running out of memory; EXIF rotation and mirroring are respected
+  - A thumbnail appears instantly while the full image loads, for large JPEGs straight from their EXIF preview
+  - The image you look at loads first; only its direct neighbours preload, and images you swiped past stop loading
+  - Images already read from a share are not read again when you go back, and an interrupted large image resumes where it stopped
+  - A slow or unreachable share shows a readable error page instead of an endless spinner; tap it to retry
+  - Full-screen mode, share, and delete to the trash or permanently
+  - Images opened from inside the app go straight to the built-in viewer, and other apps can open images in it too
 - Text editor
 - "Open with" still offers other apps
 
