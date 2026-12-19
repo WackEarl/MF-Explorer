@@ -12,6 +12,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.provider.FileSystemProviders
+import me.zhanghai.android.files.settings.Settings as AppSettings
 import me.zhanghai.android.files.util.getColorByAttr
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -42,6 +43,8 @@ class VideoPlayerThemeAndAccessibilityTest {
         if (!FileSystemProviders.isInstalled) {
             FileSystemProviders.install()
         }
+        AppSettings.VIDEO_PLAYER_LOOP.putValue(false)
+        AppSettings.VIDEO_PLAYER_SPEED.putValue(PlaybackSpeeds.NORMAL)
     }
 
     private fun start() = Robolectric.buildActivity(

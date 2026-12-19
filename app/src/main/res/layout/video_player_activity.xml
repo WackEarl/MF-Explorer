@@ -31,6 +31,36 @@
     </me.zhanghai.android.files.viewer.video.VideoGestureLayout>
 
     <TextView
+        android:id="@+id/seekBackwardOverlay"
+        tools:ignore="RtlHardcoded"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="left|center_vertical"
+        android:layout_marginLeft="32dp"
+        android:importantForAccessibility="no"
+        android:background="@drawable/video_player_seek_overlay_background"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="10dp"
+        android:textColor="@android:color/white"
+        android:textSize="20sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/seekForwardOverlay"
+        tools:ignore="RtlHardcoded"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="right|center_vertical"
+        android:layout_marginRight="32dp"
+        android:importantForAccessibility="no"
+        android:background="@drawable/video_player_seek_overlay_background"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="10dp"
+        android:textColor="@android:color/white"
+        android:textSize="20sp"
+        android:visibility="gone" />
+
+    <TextView
         android:id="@+id/overlayText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
