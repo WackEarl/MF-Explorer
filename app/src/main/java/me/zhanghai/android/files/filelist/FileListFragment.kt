@@ -56,6 +56,8 @@ import com.leinardi.android.speeddial.SpeedDialView
 import java8.nio.file.Path
 import java8.nio.file.Paths
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
@@ -486,6 +488,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         Settings.READ_REMOTE_FILES_FOR_THUMBNAIL.observe(viewLifecycleOwner) {
             adapter.refreshFolderPreviews()
+        }
+        // File jobs and the local watch service invalidate the shared cache off the main thread
+        // without changing the FileItems the list shows, so rebind the folder tiles explicitly.
+        viewLifecycleOwner.lifecycleScope.launch {
+            FolderPreviewLoader.sharedCache.invalidations.drop(1).collect {
+                adapter.refreshFolderPreviews()
+            }
         }
         viewModel.fileListLiveData.observe(viewLifecycleOwner) { onFileListChanged(it) }
         Settings.FILE_LIST_SHOW_HIDDEN_FILES.observe(viewLifecycleOwner) {
@@ -1127,7 +1136,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun refresh() {
-        FolderPreviewLoader.sharedCache.invalidateDirectoryAndChildren(currentPath)
+        adapter.reloadFolderPreviews(currentPath)
         viewModel.reload()
     }
 

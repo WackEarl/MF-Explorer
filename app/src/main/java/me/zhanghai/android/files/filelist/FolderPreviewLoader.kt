@@ -15,6 +15,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -110,6 +113,19 @@ class FolderPreviewCache(
         ): Boolean = size > maxEntries
     }
 
+    private val _invalidations = MutableStateFlow(0L)
+
+    /**
+     * Generation counter bumped whenever an invalidation actually removed entries, so visible
+     * folder tiles can be rebound even when their [FileItem] (and thus the folder mtime) is
+     * unchanged and DiffUtil would not rebind them.
+     */
+    val invalidations: StateFlow<Long> = _invalidations.asStateFlow()
+
+    private fun onEntriesRemoved() {
+        _invalidations.value += 1
+    }
+
     @Synchronized
     fun get(key: FolderPreviewCacheKey): FolderPreviewSummary? {
         val entry = entries[key] ?: return null
@@ -131,12 +147,8 @@ class FolderPreviewCache(
         if (entries.isEmpty()) {
             return
         }
-        val uri = FolderPreviewCacheKey.pathUriOf(path)
-        val iterator = entries.keys.iterator()
-        while (iterator.hasNext()) {
-            if (iterator.next().pathUri == uri) {
-                iterator.remove()
-            }
+        if (removeIf(path, includeChildren = false)) {
+            onEntriesRemoved()
         }
     }
 
@@ -145,15 +157,24 @@ class FolderPreviewCache(
         if (entries.isEmpty()) {
             return
         }
+        if (removeIf(path, includeChildren = true)) {
+            onEntriesRemoved()
+        }
+    }
+
+    private fun removeIf(path: Path, includeChildren: Boolean): Boolean {
         val uri = FolderPreviewCacheKey.pathUriOf(path)
         val prefix = if (uri.endsWith("/")) uri else "$uri/"
+        var removed = false
         val iterator = entries.keys.iterator()
         while (iterator.hasNext()) {
             val keyUri = iterator.next().pathUri
-            if (keyUri == uri || keyUri.startsWith(prefix)) {
+            if (keyUri == uri || (includeChildren && keyUri.startsWith(prefix))) {
                 iterator.remove()
+                removed = true
             }
         }
+        return removed
     }
 
     @Synchronized
@@ -161,9 +182,13 @@ class FolderPreviewCache(
         if (entries.isEmpty()) {
             return
         }
+        var removed = false
         for (path in paths) {
-            invalidateDirectoryAndChildren(path)
-            path.parent?.let { invalidate(it) }
+            removed = removeIf(path, includeChildren = true) or removed
+            path.parent?.let { removed = removeIf(it, includeChildren = false) or removed }
+        }
+        if (removed) {
+            onEntriesRemoved()
         }
     }
 
@@ -353,6 +378,14 @@ class FolderPreviewLoader(
 ) {
     private val semaphore = Semaphore(maxConcurrency.coerceAtLeast(1))
     private val ftpSemaphore = Semaphore(DEFAULT_FTP_MAX_CONCURRENCY)
+
+    /** See [FolderPreviewCache.invalidations]. */
+    val invalidations: StateFlow<Long>
+        get() = cache.invalidations
+
+    fun invalidateDirectoryAndChildren(path: Path) {
+        cache.invalidateDirectoryAndChildren(path)
+    }
 
     fun peekCached(
         path: Path,

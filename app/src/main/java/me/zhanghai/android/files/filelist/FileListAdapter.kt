@@ -48,7 +48,7 @@ import java.util.Locale
 
 class FileListAdapter(
     private val listener: Listener,
-    folderPreviewLoader: FolderPreviewLoader = FolderPreviewLoader(),
+    private val folderPreviewLoader: FolderPreviewLoader = FolderPreviewLoader(),
     mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     loadFolderPreviewImage: FolderPreviewImageLoader = defaultFolderPreviewImageLoader,
     previewScope: CoroutineScope? = null
@@ -120,6 +120,16 @@ class FileListAdapter(
             folderPreviewBinder.showFolderPreview = value
             refreshFolderPreviews()
         }
+
+    /**
+     * Drops cached previews of [directory] and its children and rebinds all folder tiles. Needed on
+     * reload because DiffUtil compares [FileItem]s by value and does not rebind a folder whose mtime
+     * did not change, e.g. after a file in a subfolder was overwritten or a scan failed.
+     */
+    fun reloadFolderPreviews(directory: Path) {
+        folderPreviewLoader.invalidateDirectoryAndChildren(directory)
+        refreshFolderPreviews()
+    }
 
     fun refreshFolderPreviews() {
         if (::_viewType.isInitialized && _viewType == FileViewType.GRID && itemCount > 0) {
