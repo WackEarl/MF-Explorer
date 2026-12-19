@@ -19,6 +19,7 @@ import coil.dispose
 import coil.load
 import java8.nio.file.Path
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import me.zhanghai.android.fastscroll.PopupTextProvider
@@ -49,7 +50,8 @@ class FileListAdapter(
     private val listener: Listener,
     folderPreviewLoader: FolderPreviewLoader = FolderPreviewLoader(),
     mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-    loadFolderPreviewImage: FolderPreviewImageLoader = defaultFolderPreviewImageLoader
+    loadFolderPreviewImage: FolderPreviewImageLoader = defaultFolderPreviewImageLoader,
+    previewScope: CoroutineScope? = null
 ) : AnimatedListAdapter<FileItem, FileListAdapter.ViewHolder>(CALLBACK), PopupTextProvider {
     private var isSearching = false
 
@@ -106,7 +108,7 @@ class FileListAdapter(
     private val failedThumbnails = FailedThumbnails()
 
     private val folderPreviewBinder = FolderPreviewBinder(
-        folderPreviewLoader, mainDispatcher, loadFolderPreviewImage
+        folderPreviewLoader, mainDispatcher, loadFolderPreviewImage, previewScope
     )
 
     var showFolderPreview: Boolean
@@ -643,12 +645,20 @@ class FileListAdapter(
             binding.menuButton
         ) {
             folderInfoLayout = binding.folderInfoLayout
+            folderCountsLayout = binding.folderCountsLayout
+            folderEmptyText = binding.folderEmptyText
             folderFileCountText = binding.folderFileCountText
             folderSubfolderCountText = binding.folderSubfolderCountText
             folderDateText = binding.folderDateText
         }
 
         var folderInfoLayout: View? = null
+            private set
+
+        var folderCountsLayout: View? = null
+            private set
+
+        var folderEmptyText: TextView? = null
             private set
 
         var folderFileCountText: TextView? = null

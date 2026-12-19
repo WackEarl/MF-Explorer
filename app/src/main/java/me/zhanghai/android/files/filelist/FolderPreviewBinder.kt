@@ -13,6 +13,7 @@ import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
@@ -45,7 +46,8 @@ internal val defaultFolderPreviewImageLoader: FolderPreviewImageLoader =
 internal class FolderPreviewBinder(
     private val loader: FolderPreviewLoader,
     private val mainDispatcher: CoroutineDispatcher,
-    private val loadImage: FolderPreviewImageLoader = defaultFolderPreviewImageLoader
+    private val loadImage: FolderPreviewImageLoader = defaultFolderPreviewImageLoader,
+    private val parentScope: CoroutineScope? = null
 ) {
     private var scope: CoroutineScope? = null
 
@@ -56,7 +58,8 @@ internal class FolderPreviewBinder(
         if (existing != null && existing.isActive) {
             return existing
         }
-        return CoroutineScope(SupervisorJob() + mainDispatcher).also { scope = it }
+        val parentJob = parentScope?.coroutineContext?.get(Job)
+        return CoroutineScope(SupervisorJob(parentJob) + mainDispatcher).also { scope = it }
     }
 
     fun cancelAll() {
@@ -75,19 +78,20 @@ internal class FolderPreviewBinder(
     fun bind(holder: FileListAdapter.ViewHolder, file: FileItem) {
         val path = file.path
         val lastModifiedMillis = file.attributes.lastModifiedTime().toMillis()
-        val cached = loader.peekCached(path, lastModifiedMillis)
+        val isRemotePath = path.isRemotePath
+        val cached = loader.peekCached(path, lastModifiedMillis, isRemotePath)
         if (cached != null) {
-            applySummary(holder, file, cached)
+            applySummary(holder, file, cached, lastModifiedMillis)
             return
         }
         holder.folderPreviewJob = ensureScope().launch {
             val summary = loader.load(
                 path = path,
                 lastModifiedMillis = lastModifiedMillis,
-                isRemotePath = path.isRemotePath
+                isRemotePath = isRemotePath
             )
             if (holder.boundFolderPath == path && summary != null) {
-                applySummary(holder, file, summary)
+                applySummary(holder, file, summary, lastModifiedMillis)
             }
         }
     }
@@ -95,23 +99,46 @@ internal class FolderPreviewBinder(
     private fun applySummary(
         holder: FileListAdapter.ViewHolder,
         file: FileItem,
-        summary: FolderPreviewSummary
+        summary: FolderPreviewSummary,
+        lastModifiedMillis: Long
     ) {
         val context = holder.itemLayout.context
+        val isEmpty = summary.fileCount == 0 && summary.subfolderCount == 0 && !summary.truncated
         val fileCountText = formatFolderCount(summary.fileCount, summary.truncated)
         val subfolderCountText = formatFolderCount(summary.subfolderCount, summary.truncated)
-        val dateText = file.attributes.lastModifiedTime().toInstant().formatShort(context)
-        holder.itemLayout.contentDescription = context.getString(
-            R.string.file_item_folder_grid_description,
-            file.name,
-            fileCountText,
-            subfolderCountText,
-            dateText
-        )
-        if (showFolderPreview && summary.previewCandidates.isNotEmpty()) {
-            loadCandidate(holder, file, summary, candidateIndex = 0)
+        val dateText = if (lastModifiedMillis > 0L) {
+            file.attributes.lastModifiedTime().toInstant().formatShort(context)
         } else {
-            showFolderInfo(holder, fileCountText, subfolderCountText, dateText)
+            null
+        }
+        holder.itemLayout.contentDescription = when {
+            isEmpty && dateText != null -> context.getString(
+                R.string.file_item_folder_grid_description_empty,
+                file.name,
+                dateText
+            )
+            isEmpty -> context.getString(
+                R.string.file_item_folder_grid_description_empty_no_date,
+                file.name
+            )
+            dateText != null -> context.getString(
+                R.string.file_item_folder_grid_description,
+                file.name,
+                fileCountText,
+                subfolderCountText,
+                dateText
+            )
+            else -> context.getString(
+                R.string.file_item_folder_grid_description_no_date,
+                file.name,
+                fileCountText,
+                subfolderCountText
+            )
+        }
+        if (showFolderPreview && summary.previewCandidates.isNotEmpty()) {
+            loadCandidate(holder, file, summary, lastModifiedMillis, candidateIndex = 0)
+        } else {
+            showFolderInfo(holder, isEmpty, fileCountText, subfolderCountText, dateText)
         }
     }
 
@@ -119,16 +146,24 @@ internal class FolderPreviewBinder(
         holder: FileListAdapter.ViewHolder,
         file: FileItem,
         summary: FolderPreviewSummary,
+        lastModifiedMillis: Long,
         candidateIndex: Int
     ) {
         val candidate = summary.previewCandidates.getOrNull(candidateIndex)
         if (candidate == null) {
             val context = holder.itemLayout.context
+            val isEmpty = summary.fileCount == 0 && summary.subfolderCount == 0 && !summary.truncated
+            val dateText = if (lastModifiedMillis > 0L) {
+                file.attributes.lastModifiedTime().toInstant().formatShort(context)
+            } else {
+                null
+            }
             showFolderInfo(
                 holder,
+                isEmpty,
                 formatFolderCount(summary.fileCount, summary.truncated),
                 formatFolderCount(summary.subfolderCount, summary.truncated),
-                file.attributes.lastModifiedTime().toInstant().formatShort(context)
+                dateText
             )
             return
         }
@@ -149,7 +184,7 @@ internal class FolderPreviewBinder(
                 },
                 {
                     if (holder.boundFolderPath == file.path) {
-                        loadCandidate(holder, file, summary, candidateIndex + 1)
+                        loadCandidate(holder, file, summary, lastModifiedMillis, candidateIndex + 1)
                     }
                 }
             )
@@ -158,9 +193,10 @@ internal class FolderPreviewBinder(
 
     private fun showFolderInfo(
         holder: FileListAdapter.ViewHolder,
+        isEmpty: Boolean,
         fileCountText: String,
         subfolderCountText: String,
-        dateText: String
+        dateText: String?
     ) {
         val infoLayout = holder.folderInfoLayout ?: return
         holder.directoryThumbnailImage?.isVisible = false
@@ -170,9 +206,16 @@ internal class FolderPreviewBinder(
             isVisible = false
         }
         holder.thumbnailOutlineView?.isVisible = true
-        holder.folderFileCountText?.text = fileCountText
-        holder.folderSubfolderCountText?.text = subfolderCountText
-        holder.folderDateText?.text = dateText
+        holder.folderCountsLayout?.isVisible = !isEmpty
+        holder.folderEmptyText?.isVisible = isEmpty
+        if (!isEmpty) {
+            holder.folderFileCountText?.text = fileCountText
+            holder.folderSubfolderCountText?.text = subfolderCountText
+        }
+        holder.folderDateText?.apply {
+            text = dateText
+            isVisible = dateText != null
+        }
         infoLayout.isVisible = true
     }
 }

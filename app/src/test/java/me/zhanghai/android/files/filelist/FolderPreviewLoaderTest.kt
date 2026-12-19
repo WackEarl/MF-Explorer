@@ -303,4 +303,201 @@ class FolderPreviewLoaderTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun ftpScansAreSerializedToMaxOneConcurrent() = runBlocking {
+        val active = AtomicInteger(0)
+        val maxActive = AtomicInteger(0)
+        val loader = FolderPreviewLoader(
+            cache = FolderPreviewCache(),
+            scanner = {
+                val now = active.incrementAndGet()
+                maxActive.updateAndGet { prev -> maxOf(prev, now) }
+                delay(40)
+                active.decrementAndGet()
+                FolderPreviewSummary(null, null, 1, 0, false)
+            },
+            ioDispatcher = Dispatchers.Default,
+            maxConcurrency = 3,
+            readRemoteFilesForThumbnail = { true }
+        )
+        val jobs = (1..3).map { index ->
+            async { loader.load(fakePath("ftp://nas/dir$index"), 1L, isRemotePath = true, isFtpPath = true) }
+        }
+        jobs.awaitAll()
+        assertEquals(1, maxActive.get())
+    }
+
+    @Test
+    fun defaultScannerSkipsZeroBytePreviewCandidates() = runBlocking {
+        val root = File.createTempFile("mf-folder-zerobyte", "").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            File(root, "cover.jpg").writeBytes(byteArrayOf())
+            File(root, "folder.jpg").writeBytes(byteArrayOf())
+            File(root, "poster.jpg").writeBytes(byteArrayOf())
+            File(root, "photo.jpg").writeBytes(byteArrayOf(1, 2, 3))
+
+            val fs = JvmTestFileSystem(root)
+            val summary = DefaultFolderPreviewScanner().scan(fs.path("/"))!!
+            assertEquals(4, summary.fileCount)
+            assertEquals(listOf("photo.jpg"), summary.previewCandidates.map { it.first.name })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun defaultScannerSkipsSubfoldersInsideTrash() = runBlocking {
+        val root = File.createTempFile("mf-folder-in-trash", "").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val nestedInTrash = File(root, "${TrashLocations.DIRECTORY_NAME}/deleted-album").apply { mkdirs() }
+            File(nestedInTrash, "cover.jpg").writeBytes(byteArrayOf(1))
+
+            val fs = JvmTestFileSystem(root)
+            assertNull(DefaultFolderPreviewScanner().scan(fs.path("/${TrashLocations.DIRECTORY_NAME}/deleted-album")))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun defaultScannerCountsHiddenFilesWhenEnabledAndExcludesFromPreview() = runBlocking {
+        val root = File.createTempFile("mf-folder-hidden", "").apply {
+            delete()
+            mkdirs()
+        }
+        val previous = me.zhanghai.android.files.settings.Settings.FILE_LIST_SHOW_HIDDEN_FILES.value
+        me.zhanghai.android.files.settings.Settings.FILE_LIST_SHOW_HIDDEN_FILES.putValue(true)
+        try {
+            File(root, ".secret.jpg").writeBytes(byteArrayOf(1, 2))
+            File(root, ".hidden-sub").apply { mkdirs() }
+            File(root, "visible.txt").writeBytes(byteArrayOf(1))
+
+            val fs = JvmTestFileSystem(root)
+            val summary = DefaultFolderPreviewScanner().scan(fs.path("/"))!!
+            assertEquals(2, summary.fileCount)
+            assertEquals(1, summary.subfolderCount)
+            assertTrue(summary.previewCandidates.isEmpty())
+        } finally {
+            me.zhanghai.android.files.settings.Settings.FILE_LIST_SHOW_HIDDEN_FILES.putValue(previous ?: false)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun peekCachedRespectsRemoteThumbnailToggleOnWarmCache() = runBlocking {
+        val readRemote = AtomicBoolean(true)
+        val scans = AtomicInteger(0)
+        val loader = FolderPreviewLoader(
+            cache = FolderPreviewCache(),
+            scanner = {
+                scans.incrementAndGet()
+                FolderPreviewSummary(null, null, 5, 1, false)
+            },
+            ioDispatcher = Dispatchers.Unconfined,
+            readRemoteFilesForThumbnail = { readRemote.get() }
+        )
+        val remotePath = fakePath("smb://nas/share/Photos")
+        assertNotNull(loader.load(remotePath, 1_000L, isRemotePath = true))
+        assertNotNull(loader.peekCached(remotePath, 1_000L, isRemotePath = true))
+
+        readRemote.set(false)
+        assertNull(loader.peekCached(remotePath, 1_000L, isRemotePath = true))
+        assertNull(loader.load(remotePath, 1_000L, isRemotePath = true))
+        assertEquals(1, scans.get())
+    }
+
+    @Test
+    fun cacheDistinguishesDifferentUsersOnSameHost() {
+        val cache = FolderPreviewCache()
+        val alice = fakePath("smb://alice@nas/share")
+        val bob = fakePath("smb://bob@nas/share")
+        cache.put(FolderPreviewCacheKey.of(alice, 100L), FolderPreviewSummary(null, null, 3, 0, false))
+        cache.put(FolderPreviewCacheKey.of(bob, 100L), FolderPreviewSummary(null, null, 9, 2, false))
+
+        assertEquals(3, cache.get(FolderPreviewCacheKey.of(alice, 100L))?.fileCount)
+        assertEquals(9, cache.get(FolderPreviewCacheKey.of(bob, 100L))?.fileCount)
+    }
+
+    @Test
+    fun cacheTtlBoundaryExactExpiry() {
+        val now = AtomicLong(5_000L)
+        val cache = FolderPreviewCache(ttlMillis = 1_000L, clockMillis = { now.get() })
+        val key = FolderPreviewCacheKey.of(fakePath("file:///photos"), 10L)
+        cache.put(key, FolderPreviewSummary(null, null, 4, 1, false))
+
+        now.set(5_999L)
+        assertEquals(4, cache.get(key)?.fileCount)
+
+        now.set(6_000L)
+        assertNull(cache.get(key))
+    }
+
+    @Test
+    fun cacheInvalidateDirectoryAndChildrenAndAffectedPaths() {
+        val root = File.createTempFile("mf-folder-inv", "").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val fs = JvmTestFileSystem(root)
+            val cache = FolderPreviewCache()
+            val photos = fs.path("/photos")
+            val vacation = fs.path("/photos/vacation")
+            val sibling = fs.path("/photos2")
+            val otherHost = fakePath("smb://nas/photos/vacation")
+            val s = FolderPreviewSummary(null, null, 1, 0, false)
+
+            cache.put(FolderPreviewCacheKey.of(photos, 1L), s)
+            cache.put(FolderPreviewCacheKey.of(vacation, 1L), s)
+            cache.put(FolderPreviewCacheKey.of(sibling, 1L), s)
+            cache.put(FolderPreviewCacheKey.of(otherHost, 1L), s)
+
+            cache.invalidateDirectoryAndChildren(photos)
+            assertNull(cache.get(FolderPreviewCacheKey.of(photos, 1L)))
+            assertNull(cache.get(FolderPreviewCacheKey.of(vacation, 1L)))
+            assertNotNull(cache.get(FolderPreviewCacheKey.of(sibling, 1L)))
+            assertNotNull(cache.get(FolderPreviewCacheKey.of(otherHost, 1L)))
+
+            cache.put(FolderPreviewCacheKey.of(photos, 1L), s)
+            cache.put(FolderPreviewCacheKey.of(vacation, 1L), s)
+            val photoFile = fs.path("/photos/vacation/img.jpg")
+            cache.invalidateAffected(listOf(photoFile))
+            assertNull(cache.get(FolderPreviewCacheKey.of(vacation, 1L)))
+            assertNotNull(cache.get(FolderPreviewCacheKey.of(photos, 1L)))
+            assertNotNull(cache.get(FolderPreviewCacheKey.of(sibling, 1L)))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun scanTimeoutReturnsNullWithoutCachingAndReleasesPermit() = runBlocking {
+        val cache = FolderPreviewCache()
+        val fastPath = fakePath("file:///fast")
+        val slowPath = fakePath("file:///slow")
+        val loader = FolderPreviewLoader(
+            cache = cache,
+            scanner = { path ->
+                if (path == slowPath) {
+                    delay(500)
+                }
+                FolderPreviewSummary(null, null, 2, 0, false)
+            },
+            ioDispatcher = Dispatchers.Default,
+            maxConcurrency = 1,
+            scanTimeoutMillis = 50L,
+            readRemoteFilesForThumbnail = { true }
+        )
+
+        assertNull(loader.load(slowPath, 1L, isRemotePath = false))
+        assertNull(cache.get(FolderPreviewCacheKey.of(slowPath, 1L)))
+        assertEquals(2, loader.load(fastPath, 1L, isRemotePath = false)?.fileCount)
+    }
 }

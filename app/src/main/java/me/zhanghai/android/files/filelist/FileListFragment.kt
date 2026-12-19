@@ -41,6 +41,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.GravityCompat
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import androidx.core.view.updatePaddingRelative
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
@@ -294,7 +295,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.swipeRefreshLayout.setOnRefreshListener { this.refresh() }
         layoutManager = GridLayoutManager(activity, 1)
         binding.recyclerView.layoutManager = layoutManager
-        adapter = FileListAdapter(this)
+        adapter = FileListAdapter(this, previewScope = viewLifecycleOwner.lifecycleScope)
         binding.recyclerView.adapter = adapter
         // Sorting finishes after the listing was handed to the adapter, so a folder created with
         // "New folder" can only be revealed once the sorted list is applied.
@@ -526,6 +527,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (requireActivity().isFinishing && viewModel.pickOptions == null) {
             OpenTabsPersistence.app.forget()
         }
+    }
+
+    override fun onDestroyView() {
+        binding.recyclerView.adapter = null
+        super.onDestroyView()
     }
 
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
@@ -1121,6 +1127,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun refresh() {
+        FolderPreviewLoader.sharedCache.invalidateDirectoryAndChildren(currentPath)
         viewModel.reload()
     }
 
@@ -1130,6 +1137,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun onShowHiddenFilesChanged(showHiddenFiles: Boolean) {
         updateAdapterFileList()
+        adapter.refreshFolderPreviews()
         updateShowHiddenFilesMenuItem()
     }
 

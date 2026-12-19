@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.filelist
 
+import android.os.SystemClock
 import java8.nio.file.DirectoryIteratorException
 import java8.nio.file.LinkOption
 import java8.nio.file.Path
@@ -17,6 +18,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.zhanghai.android.files.provider.common.newDirectoryStream
 import me.zhanghai.android.files.provider.common.readAttributes
 import me.zhanghai.android.files.provider.ftp.isFtpPath
@@ -28,16 +30,21 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Cache key combining the full path URI (including scheme and connection/host authority) with the
- * folder's last-modified timestamp.
+ * Cache key combining the full path URI (including scheme and connection/host authority), the
+ * folder's last-modified timestamp, and whether hidden files are included in the counts.
  */
 data class FolderPreviewCacheKey(
     val pathUri: String,
-    val lastModifiedMillis: Long
+    val lastModifiedMillis: Long,
+    val showHiddenFiles: Boolean = false
 ) {
     companion object {
-        fun of(path: Path, lastModifiedMillis: Long): FolderPreviewCacheKey =
-            FolderPreviewCacheKey(pathUriOf(path), lastModifiedMillis)
+        fun of(
+            path: Path,
+            lastModifiedMillis: Long,
+            showHiddenFiles: Boolean = false
+        ): FolderPreviewCacheKey =
+            FolderPreviewCacheKey(pathUriOf(path), lastModifiedMillis, showHiddenFiles)
 
         internal fun pathUriOf(path: Path): String =
             try {
@@ -80,13 +87,13 @@ data class FolderPreviewSummary(
 
 /**
  * Thread-safe bounded in-memory LRU cache keyed by full path URI (incl. host/authority) and
- * last-modified timestamp, with a TTL so overwritten files inside a folder still refresh even when
- * the folder's mtime does not change.
+ * last-modified timestamp, with a monotonic TTL so overwritten files inside a folder still refresh
+ * even when the folder's mtime does not change.
  */
 class FolderPreviewCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
-    private val clockMillis: () -> Long = System::currentTimeMillis
+    private val clockMillis: () -> Long = SystemClock::elapsedRealtime
 ) {
     private data class CachedEntry(
         val summary: FolderPreviewSummary,
@@ -121,12 +128,42 @@ class FolderPreviewCache(
 
     @Synchronized
     fun invalidate(path: Path) {
+        if (entries.isEmpty()) {
+            return
+        }
         val uri = FolderPreviewCacheKey.pathUriOf(path)
         val iterator = entries.keys.iterator()
         while (iterator.hasNext()) {
             if (iterator.next().pathUri == uri) {
                 iterator.remove()
             }
+        }
+    }
+
+    @Synchronized
+    fun invalidateDirectoryAndChildren(path: Path) {
+        if (entries.isEmpty()) {
+            return
+        }
+        val uri = FolderPreviewCacheKey.pathUriOf(path)
+        val prefix = if (uri.endsWith("/")) uri else "$uri/"
+        val iterator = entries.keys.iterator()
+        while (iterator.hasNext()) {
+            val keyUri = iterator.next().pathUri
+            if (keyUri == uri || keyUri.startsWith(prefix)) {
+                iterator.remove()
+            }
+        }
+    }
+
+    @Synchronized
+    fun invalidateAffected(paths: Iterable<Path>) {
+        if (entries.isEmpty()) {
+            return
+        }
+        for (path in paths) {
+            invalidateDirectoryAndChildren(path)
+            path.parent?.let { invalidate(it) }
         }
     }
 
@@ -168,62 +205,85 @@ object FolderPreviewDispatchers {
 }
 
 /**
- * Scans a single directory level (non-recursive) up to [maxEntries], counting visible files and
- * subfolders and picking up to [maxCandidates] ranked preview files.
+ * Scans a single directory level (non-recursive) up to [maxEntries], counting files and subfolders
+ * and picking up to [maxCandidates] ranked non-empty preview files.
  *
- * - Returns `null` for the trash directory (no preview and no counters).
+ * - Returns `null` for the trash directory and any subfolder inside it (no preview and no counters).
  * - Suppresses preview images when the directory contains a `.nomedia` file (counters only).
  */
 class DefaultFolderPreviewScanner(
     private val maxEntries: Int = DEFAULT_MAX_SCAN_ENTRIES,
-    private val maxCandidates: Int = DEFAULT_MAX_PREVIEW_CANDIDATES
+    private val maxCandidates: Int = DEFAULT_MAX_PREVIEW_CANDIDATES,
+    private val showHiddenFiles: () -> Boolean = { Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat },
+    private val scanTimeoutMillis: Long = FolderPreviewLoader.DEFAULT_SCAN_TIMEOUT_MILLIS,
+    private val clockMillis: () -> Long = SystemClock::elapsedRealtime
 ) : FolderPreviewScanner {
     override suspend fun scan(directory: Path): FolderPreviewSummary? {
-        if (TrashLocations.isTrashDirectory(directory)) {
+        if (TrashLocations.isInTrash(directory)) {
             return null
         }
+        val includeHidden = showHiddenFiles()
+        val deadlineMillis = if (scanTimeoutMillis > 0L) {
+            clockMillis() + scanTimeoutMillis
+        } else {
+            Long.MAX_VALUE
+        }
         val state = ScanAccumulator()
+        var timedOut = false
+        var keepScanning = true
         directory.newDirectoryStream().use { stream ->
             val iterator = stream.iterator()
-            while (iterator.hasNext()) {
+            while (keepScanning && iterator.hasNext()) {
                 currentCoroutineContext().ensureActive()
-                if (!collectNextEntry(iterator, state)) {
-                    break
+                if (clockMillis() >= deadlineMillis) {
+                    timedOut = true
+                    keepScanning = false
+                } else {
+                    keepScanning = collectNextEntry(iterator, state, includeHidden)
                 }
             }
         }
-        val ranked = if (state.hasNoMedia) {
-            emptyList()
+        return if (timedOut) {
+            null
         } else {
-            rankFolderPreviews(state.candidates, directory.name, maxCandidates)
+            val ranked = if (state.hasNoMedia) {
+                emptyList()
+            } else {
+                rankFolderPreviews(state.candidates, directory.name, maxCandidates)
+            }
+            FolderPreviewSummary(
+                previewCandidates = ranked,
+                fileCount = state.fileCount,
+                subfolderCount = state.subfolderCount,
+                truncated = state.truncated
+            )
         }
-        return FolderPreviewSummary(
-            previewCandidates = ranked,
-            fileCount = state.fileCount,
-            subfolderCount = state.subfolderCount,
-            truncated = state.truncated
-        )
     }
 
-    private fun collectNextEntry(iterator: Iterator<Path>, state: ScanAccumulator): Boolean {
+    private fun collectNextEntry(
+        iterator: Iterator<Path>,
+        state: ScanAccumulator,
+        includeHidden: Boolean
+    ): Boolean {
         val child = nextEntryOrNull(iterator)
-        val shouldContinue = when {
+        val isNoMedia = child != null && child.name.equals(NO_MEDIA_FILE_NAME, ignoreCase = true)
+        if (isNoMedia) {
+            state.hasNoMedia = true
+        }
+        val isHidden = child != null && child.name.startsWith(".")
+        return when {
             child == null -> true
-            child.name.equals(NO_MEDIA_FILE_NAME, ignoreCase = true) -> {
-                state.hasNoMedia = true
-                true
-            }
-            TrashLocations.isTrashDirectory(child) || child.name.startsWith(".") -> true
+            TrashLocations.isTrashDirectory(child) -> true
+            isHidden && !includeHidden -> true
             state.totalVisible >= maxEntries -> {
                 state.truncated = true
                 false
             }
             else -> {
-                readAttributesOrNull(child)?.let { state.record(child, it) }
+                readAttributesOrNull(child)?.let { state.record(child, it, isHidden) }
                 true
             }
         }
-        return shouldContinue
     }
 
     private fun nextEntryOrNull(iterator: Iterator<Path>): Path? =
@@ -250,20 +310,22 @@ class DefaultFolderPreviewScanner(
         var truncated = false
         var hasNoMedia = false
 
-        fun record(child: Path, attrs: BasicFileAttributes) {
+        fun record(child: Path, attrs: BasicFileAttributes, isHidden: Boolean) {
             totalVisible++
             if (attrs.isDirectory) {
                 subfolderCount++
             } else {
                 fileCount++
-                candidates.add(
-                    FolderPreviewCandidate(
-                        name = child.name,
-                        isDirectory = false,
-                        isHidden = false,
-                        payload = child to attrs
+                if (!isHidden && attrs.size() > 0L) {
+                    candidates.add(
+                        FolderPreviewCandidate(
+                            name = child.name,
+                            isDirectory = false,
+                            isHidden = false,
+                            payload = child to attrs
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -276,21 +338,35 @@ class DefaultFolderPreviewScanner(
 
 /**
  * Lazily lists folders for grid-view previews on a dedicated low-priority dispatcher with bounded
- * concurrency, host-aware TTL caching, and silent fallback on errors or disabled remote thumbnails.
+ * concurrency, host-aware TTL caching, scan timeouts, and silent fallback on errors or disabled
+ * remote thumbnails.
  */
 class FolderPreviewLoader(
     private val cache: FolderPreviewCache = sharedCache,
     private val scanner: FolderPreviewScanner = DefaultFolderPreviewScanner(),
     private val ioDispatcher: CoroutineDispatcher = FolderPreviewDispatchers.io,
     maxConcurrency: Int = DEFAULT_MAX_CONCURRENCY,
+    private val scanTimeoutMillis: Long = DEFAULT_SCAN_TIMEOUT_MILLIS,
     private val readRemoteFilesForThumbnail: () -> Boolean = {
         Settings.READ_REMOTE_FILES_FOR_THUMBNAIL.valueCompat
     }
 ) {
     private val semaphore = Semaphore(maxConcurrency.coerceAtLeast(1))
+    private val ftpSemaphore = Semaphore(DEFAULT_FTP_MAX_CONCURRENCY)
 
-    fun peekCached(path: Path, lastModifiedMillis: Long): FolderPreviewSummary? =
-        cache.get(FolderPreviewCacheKey.of(path, lastModifiedMillis))
+    fun peekCached(
+        path: Path,
+        lastModifiedMillis: Long,
+        isRemotePath: Boolean = path.isRemotePath
+    ): FolderPreviewSummary? {
+        if (isRemotePath && !readRemoteFilesForThumbnail()) {
+            return null
+        }
+        val key = FolderPreviewCacheKey.of(
+            path, lastModifiedMillis, Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat
+        )
+        return cache.get(key)
+    }
 
     suspend fun load(
         path: Path,
@@ -301,24 +377,49 @@ class FolderPreviewLoader(
         if (isRemotePath && !readRemoteFilesForThumbnail()) {
             return null
         }
-        val key = FolderPreviewCacheKey.of(path, lastModifiedMillis)
-        return cache.get(key) ?: semaphore.withPermit {
-            cache.get(key) ?: runScan(path, key, isFtpPath)
-        }
+        val key = FolderPreviewCacheKey.of(
+            path, lastModifiedMillis, Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat
+        )
+        return cache.get(key) ?: loadUncached(path, key, isFtpPath)
     }
+
+    private suspend fun loadUncached(
+        path: Path,
+        key: FolderPreviewCacheKey,
+        isFtpPath: Boolean
+    ): FolderPreviewSummary? =
+        if (isFtpPath) {
+            ftpSemaphore.withPermit {
+                semaphore.withPermit {
+                    cache.get(key) ?: runScan(path, key, isFtpPath = true)
+                }
+            }
+        } else {
+            semaphore.withPermit {
+                cache.get(key) ?: runScan(path, key, isFtpPath = false)
+            }
+        }
 
     private suspend fun runScan(
         path: Path,
         key: FolderPreviewCacheKey,
         isFtpPath: Boolean
     ): FolderPreviewSummary? {
-        // Apache Commons Net FTPClient uses a pooled blocking control connection that cannot be
-        // safely interrupted mid-listing. Let an already-started FTP listing finish and cache its
-        // result, then drop it if the caller was cancelled while scrolling.
-        val context = if (isFtpPath) ioDispatcher + NonCancellable else ioDispatcher
         val summary = try {
-            withContext(context) {
-                scanner.scan(path)?.also { cache.put(key, it) }
+            if (isFtpPath) {
+                // Apache Commons Net FTPClient uses a pooled blocking control connection that
+                // cannot be safely interrupted mid-listing. Let an already-started FTP listing
+                // finish and cache its result, then drop it if the caller was cancelled while
+                // scrolling.
+                withContext(ioDispatcher + NonCancellable) {
+                    scanner.scan(path)?.also { cache.put(key, it) }
+                }
+            } else {
+                withContext(ioDispatcher) {
+                    withTimeoutOrNull(scanTimeoutMillis) {
+                        scanner.scan(path)?.also { cache.put(key, it) }
+                    }
+                }
             }
         } catch (_: IOException) {
             null
@@ -333,6 +434,8 @@ class FolderPreviewLoader(
 
     companion object {
         const val DEFAULT_MAX_CONCURRENCY = 3
+        const val DEFAULT_FTP_MAX_CONCURRENCY = 1
+        const val DEFAULT_SCAN_TIMEOUT_MILLIS = 8_000L
         val sharedCache = FolderPreviewCache()
     }
 }

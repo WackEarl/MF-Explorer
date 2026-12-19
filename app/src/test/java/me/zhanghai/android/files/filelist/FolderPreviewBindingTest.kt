@@ -6,23 +6,19 @@
 package me.zhanghai.android.files.filelist
 
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.view.ContextThemeWrapper
-import android.view.View
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import androidx.core.view.isVisible
 import java8.nio.file.Path
 import java8.nio.file.Paths
 import java8.nio.file.attribute.BasicFileAttributes
 import java8.nio.file.attribute.FileTime
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.MimeType
@@ -30,6 +26,7 @@ import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -39,13 +36,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.lang.reflect.Proxy
 import java.text.Collator
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -378,78 +373,201 @@ class FolderPreviewBindingTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun renderGridPreviewShotsWhenRequested() {
-        val outDirPath = System.getenv("MF_RENDER_FOLDER_PREVIEW_SHOTS") ?: return
-        val outDir = File(outDirPath).apply { mkdirs() }
-        renderThemeShot(outDir, "grid_light.png", nightMode = false, bgColor = Color.parseColor("#FDFBFF"))
-        renderThemeShot(outDir, "grid_dark.png", nightMode = true, bgColor = Color.parseColor("#1B1B1F"))
+    fun missingLastModifiedHidesDateAndOmitsYearFromTalkBack() {
+        val path = Paths.get("/tmp/NoMtimeFolder")
+        val loader = FolderPreviewLoader(
+            cache = FolderPreviewCache(),
+            scanner = { FolderPreviewSummary(null, null, 3, 1, false) },
+            ioDispatcher = Dispatchers.Unconfined,
+            readRemoteFilesForThumbnail = { true }
+        )
+        val item = FileItem(
+            path = path,
+            nameCollationKey = Collator.getInstance().getCollationKey("NoMtimeFolder"),
+            attributesNoFollowLinks = attrs(isDirectory = true, epochSeconds = 0L),
+            symbolicLinkTarget = null,
+            symbolicLinkTargetAttributes = null,
+            isHidden = false,
+            mimeType = MimeType.DIRECTORY
+        )
+        val (_, holder) = createAdapterWithItem(
+            item = item,
+            viewType = FileViewType.GRID,
+            loader = loader,
+            showPreview = false
+        )
+        assertFalse(holder.folderDateText!!.isVisible)
+        assertFalse(holder.itemLayout.contentDescription.toString().contains("1970"))
     }
 
-    private fun samplePreviewLoader(): FolderPreviewLoader = FolderPreviewLoader(
-        cache = FolderPreviewCache(),
-        scanner = { p ->
-            when (p.name) {
-                "Vacation" -> FolderPreviewSummary(
-                    Paths.get("/tmp/Vacation/cover.jpg"), attrs(isDirectory = false), 42, 2, false
-                )
-                "Documents" -> FolderPreviewSummary(null, null, 128, 6, false)
-                else -> throw IOException("denied")
-            }
-        },
-        ioDispatcher = Dispatchers.Unconfined,
-        readRemoteFilesForThumbnail = { true }
-    )
-
-    private fun renderThemeShot(outDir: File, fileName: String, nightMode: Boolean, bgColor: Int) {
-        val app = RuntimeEnvironment.getApplication()
-        val config = Configuration(app.resources.configuration).apply {
-            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
-                if (nightMode) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
-        }
-        val ctx = ContextThemeWrapper(app.createConfigurationContext(config), R.style.Theme_MaterialFiles_Material3)
-        val row = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(bgColor)
-            setPadding(16, 16, 16, 16)
-        }
-        val items = listOf(
-            folderItem(Paths.get("/tmp/Vacation")),
-            folderItem(Paths.get("/tmp/Documents")),
-            folderItem(Paths.get("/tmp/Restricted"))
+    @Test
+    fun emptyFolderShowsEmptyLabelAndTalkBackDescription() {
+        val path = Paths.get("/tmp/EmptyFolder")
+        val loader = FolderPreviewLoader(
+            cache = FolderPreviewCache(),
+            scanner = { FolderPreviewSummary(null, null, 0, 0, false) },
+            ioDispatcher = Dispatchers.Unconfined,
+            readRemoteFilesForThumbnail = { true }
         )
-        val adapter = FileListAdapter(stubListener(), samplePreviewLoader(), Dispatchers.Unconfined).apply {
+        val (_, holder) = createAdapterWithItem(
+            viewType = FileViewType.GRID,
+            item = folderItem(path),
+            loader = loader,
+            showPreview = false
+        )
+        assertTrue(holder.folderInfoLayout!!.isVisible)
+        assertFalse(holder.folderCountsLayout!!.isVisible)
+        assertTrue(holder.folderEmptyText!!.isVisible)
+        assertTrue(holder.itemLayout.contentDescription.toString().contains("EmptyFolder"))
+    }
+
+    @Test
+    fun cancellingParentScopeCancelsInFlightFolderPreviewJob() {
+        val parentScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val gate = CompletableDeferred<FolderPreviewSummary?>()
+        val loader = FolderPreviewLoader(
+            cache = FolderPreviewCache(),
+            scanner = { gate.await() },
+            ioDispatcher = Dispatchers.Unconfined,
+            readRemoteFilesForThumbnail = { true }
+        )
+        val item = folderItem(Paths.get("/tmp/ScopeLeakFolder"))
+        val adapter = FileListAdapter(
+            listener = stubListener(),
+            folderPreviewLoader = loader,
+            mainDispatcher = Dispatchers.Unconfined,
+            previewScope = parentScope
+        )
+        adapter.viewType = FileViewType.GRID
+        adapter.nameEllipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        adapter.showFolderPreview = true
+        adapter.replaceListAndIsSearching(listOf(item), isSearching = true, searchDirectory = null)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val holder = adapter.onCreateViewHolder(FrameLayout(themedContext), FileViewType.GRID.ordinal)
+        adapter.onBindViewHolder(holder, 0, emptyList())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val job = holder.folderPreviewJob
+        assertNotNull(job)
+        assertFalse(job!!.isCancelled)
+
+        parentScope.cancel()
+        assertTrue(job.isCancelled)
+    }
+
+    private fun fakeRemoteFolderPath(uri: String, name: String): Path = Proxy.newProxyInstance(
+        Path::class.java.classLoader,
+        arrayOf(Path::class.java)
+    ) { _, method, args ->
+        when (method.name) {
+            "toUri" -> java.net.URI.create(uri)
+            "toString" -> "/$name"
+            "getFileName" -> Paths.get(name)
+            "getFileSystem" -> Paths.get("/").fileSystem
+            "hashCode" -> uri.hashCode()
+            "equals" -> args?.firstOrNull()?.toString() == "/$name"
+            else -> throw UnsupportedOperationException(method.name)
+        }
+    } as Path
+
+    @Test
+    fun disablingRemoteThumbnailsWithWarmCacheShowsGenericFolderAndSkipsImageLoad() {
+        val readRemote = AtomicBoolean(true)
+        val imageLoads = AtomicInteger(0)
+        val coverPath = Paths.get("/tmp/RemoteAlbum/cover.jpg")
+        val folderPath = fakeRemoteFolderPath("smb://nas/share/RemoteAlbum", "RemoteAlbum")
+        assertTrue(folderPath.isRemotePath)
+        val loader = FolderPreviewLoader(
+            cache = FolderPreviewCache(),
+            scanner = { FolderPreviewSummary(listOf(coverPath to attrs(isDirectory = false)), 5, 0, false) },
+            ioDispatcher = Dispatchers.Unconfined,
+            readRemoteFilesForThumbnail = { readRemote.get() }
+        )
+        val adapter = FileListAdapter(
+            listener = stubListener(),
+            folderPreviewLoader = loader,
+            mainDispatcher = Dispatchers.Unconfined,
+            loadFolderPreviewImage = { _, _, onSuccess, _ ->
+                imageLoads.incrementAndGet()
+                onSuccess()
+            }
+        ).apply {
             viewType = FileViewType.GRID
             nameEllipsize = android.text.TextUtils.TruncateAt.MIDDLE
             showFolderPreview = true
-            replaceListAndIsSearching(items, isSearching = true, searchDirectory = null)
+            replaceListAndIsSearching(listOf(folderItem(folderPath)), isSearching = true, searchDirectory = null)
         }
         shadowOf(Looper.getMainLooper()).idle()
-        for (i in items.indices) {
-            val holder = adapter.onCreateViewHolder(row, FileViewType.GRID.ordinal)
-            adapter.onBindViewHolder(holder, i, emptyList())
-            shadowOf(Looper.getMainLooper()).idle()
-            if (i == 0) {
-                holder.directoryThumbnailImage?.isVisible = false
-                holder.thumbnailImage.setImageDrawable(
-                    GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(Color.parseColor("#2E7D9B"), Color.parseColor("#66BB6A"))
-                    )
-                )
+
+        val holder = adapter.onCreateViewHolder(FrameLayout(themedContext), FileViewType.GRID.ordinal)
+        adapter.onBindViewHolder(holder, 0, emptyList())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, imageLoads.get())
+
+        readRemote.set(false)
+        adapter.onBindViewHolder(holder, 0, emptyList())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, imageLoads.get())
+        assertTrue(holder.directoryThumbnailImage!!.isVisible)
+        assertFalse(holder.folderInfoLayout!!.isVisible)
+    }
+
+    @Test
+    fun delayedScanAndDelayedImageCallbackAfterRebindAreIgnored() {
+        val folderA = Paths.get("/tmp/FolderA")
+        val folderB = Paths.get("/tmp/FolderB")
+        val coverA = Paths.get("/tmp/FolderA/cover.jpg")
+        var pendingOnSuccess: (() -> Unit)? = null
+        var pendingOnError: (() -> Unit)? = null
+        val imageLoads = AtomicInteger(0)
+        val loader = FolderPreviewLoader(
+            cache = FolderPreviewCache(),
+            scanner = { path ->
+                if (path == folderA) {
+                    FolderPreviewSummary(listOf(coverA to attrs(isDirectory = false)), 10, 1, false)
+                } else {
+                    FolderPreviewSummary(null, null, 2, 3, false)
+                }
+            },
+            ioDispatcher = Dispatchers.Unconfined,
+            readRemoteFilesForThumbnail = { true }
+        )
+        val adapter = FileListAdapter(
+            listener = stubListener(),
+            folderPreviewLoader = loader,
+            mainDispatcher = Dispatchers.Unconfined,
+            loadFolderPreviewImage = { _, _, onSuccess, onError ->
+                imageLoads.incrementAndGet()
+                pendingOnSuccess = onSuccess
+                pendingOnError = onError
             }
-            val lp = LinearLayout.LayoutParams(280, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = 12
-            }
-            row.addView(holder.itemView, lp)
+        ).apply {
+            viewType = FileViewType.GRID
+            nameEllipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            showFolderPreview = true
+            replaceListAndIsSearching(
+                listOf(folderItem(folderA), folderItem(folderB)), isSearching = true, searchDirectory = null
+            )
         }
-        val widthSpec = View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY)
-        val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        row.measure(widthSpec, heightSpec)
-        row.layout(0, 0, row.measuredWidth, row.measuredHeight)
-        val bitmap = Bitmap.createBitmap(row.measuredWidth, row.measuredHeight, Bitmap.Config.ARGB_8888)
-        row.draw(Canvas(bitmap))
-        FileOutputStream(File(outDir, fileName)).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val holder = adapter.onCreateViewHolder(FrameLayout(themedContext), FileViewType.GRID.ordinal)
+        adapter.onBindViewHolder(holder, 0, emptyList())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, imageLoads.get())
+
+        adapter.onViewRecycled(holder)
+        adapter.onBindViewHolder(holder, 1, emptyList())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(holder.folderInfoLayout!!.isVisible)
+        assertEquals("2", holder.folderFileCountText!!.text.toString())
+
+        pendingOnSuccess!!.invoke()
+        pendingOnError!!.invoke()
+        assertEquals(1, imageLoads.get())
+        assertTrue(holder.folderInfoLayout!!.isVisible)
+        assertEquals("2", holder.folderFileCountText!!.text.toString())
+        assertEquals("3", holder.folderSubfolderCountText!!.text.toString())
     }
 }

@@ -198,7 +198,7 @@ class FolderPreviewRankingTest {
             Case(1000, false, "999+"),
             Case(1500, true, "999+"),
             Case(800, true, "800+"),
-            Case(0, true, "0"),
+            Case(0, true, "0+"),
             Case(-5, false, "0")
         )
 

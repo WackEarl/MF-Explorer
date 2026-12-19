@@ -317,6 +317,10 @@
     <string name="file_list_tab_close">Close tab</string>
     <string name="file_item_menu_description">More options</string>
     <string name="file_item_folder_grid_description">%1$s, %2$s files, %3$s folders, %4$s</string>
+    <string name="file_item_folder_grid_description_no_date">%1$s, %2$s files, %3$s folders</string>
+    <string name="file_item_folder_grid_description_empty">%1$s, empty, %2$s</string>
+    <string name="file_item_folder_grid_description_empty_no_date">%1$s, empty</string>
+    <string name="file_item_folder_empty">Empty</string>
     <string name="file_list_tabs_full">Can\'t open more than 10 tabs</string>
     <string name="file_list_select_title_format">%1$,d</string>
     <string name="file_list_select_action_extract" translatable="false">@string/file_item_action_extract</string>

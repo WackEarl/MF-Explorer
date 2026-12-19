@@ -181,7 +181,7 @@ fun formatFolderCount(
     val safeCount = count.coerceAtLeast(0)
     return when {
         safeCount > cap -> "$cap+"
-        truncated && safeCount > 0 -> "$safeCount+"
+        truncated -> "$safeCount+"
         else -> safeCount.toString()
     }
 }

@@ -537,6 +537,8 @@ class ArchiveFileJob(
     private val filter: Int,
     private val password: String?
 ) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(archiveFile)
     @Throws(IOException::class)
     override fun run() {
         val scanInfo = scan(sources, R.plurals.file_job_archive_scan_notification_title_format)
@@ -653,6 +655,8 @@ private fun FileJob.postArchiveNotification(transferInfo: TransferInfo, currentF
 }
 
 class CopyFileJob(private val sources: List<Path>, private val targetDirectory: Path) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(targetDirectory)
     @Throws(IOException::class)
     override fun run() {
         val isExtract = sources.all { it.isArchivePath }
@@ -810,6 +814,8 @@ private fun FileJob.copy(
     )
 
 class CreateFileJob(private val path: Path, private val createDirectory: Boolean) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(path)
     @Throws(IOException::class)
     override fun run() {
         create(path, createDirectory)
@@ -863,6 +869,8 @@ private fun FileJob.create(path: Path, createDirectory: Boolean) {
 }
 
 class DeleteFileJob(private val paths: List<Path>) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = paths
     @Throws(IOException::class)
     override fun run() {
         val scanInfo = scan(paths, R.plurals.file_job_delete_scan_notification_title_format)
@@ -1002,6 +1010,11 @@ private fun FileJob.postDeleteNotification(transferInfo: TransferInfo, currentPa
 }
 
 class MoveFileJob(private val sources: List<Path>, private val targetDirectory: Path) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = buildList {
+        addAll(sources)
+        add(targetDirectory)
+    }
     @Throws(IOException::class)
     override fun run() {
         val sourcesToMove = mutableListOf<Path>()
@@ -1493,6 +1506,8 @@ private fun FileJob.open(
 }
 
 class RenameFileJob(private val path: Path, private val newName: String) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(path, path.resolveSibling(newName))
     @Throws(IOException::class)
     override fun run() {
         val newPath = path.resolveSibling(newName)
@@ -1667,6 +1682,8 @@ private fun FileJob.postRestoreSeLinuxContextNotification(
 }
 
 class SaveFileJob(private val source: Path, private val target: Path) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(target)
     override fun run() {
         save(source, target)
     }
@@ -2212,6 +2229,8 @@ class WriteFileJob(
     private val content: ByteArray,
     private val listener: ((Boolean) -> Unit)?
 ) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(file)
     @Throws(IOException::class)
     override fun run() {
         val successful = write(file, content)
