@@ -80,9 +80,10 @@ class VideoPlayerActivityTest {
             .create().start().resume().visible()
 
     /**
-     * Runs the main looper until [condition] holds. Work of other threads, like the loading thread
-     * of ExoPlayer, reaches the main looper at an unknown time, so it is waited for as an event and
-     * not with a fixed delay. The limit only turns a lost event into a failure instead of a hang.
+     * Runs the main looper until [condition] holds. ExoPlayer schedules the work of its playback
+     * thread by SystemClock, which Robolectric only moves forward when the test advances it, so
+     * the clock is advanced in small steps while the loading thread does its real I/O. The limit
+     * only turns a lost event into a failure instead of a hang.
      */
     private fun idleMainLooperUntil(condition: () -> Boolean) {
         val looper = shadowOf(Looper.getMainLooper())
@@ -90,8 +91,8 @@ class VideoPlayerActivityTest {
         looper.idle()
         while (!condition()) {
             check(System.nanoTime() < deadline) { "Condition not met on the main looper" }
-            Thread.sleep(5)
-            looper.idle()
+            Thread.sleep(2)
+            looper.idleFor(java.time.Duration.ofMillis(10))
         }
     }
 

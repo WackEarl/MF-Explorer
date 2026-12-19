@@ -96,7 +96,22 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 
 MF Explorer needs **Android 12 (API 31)** or newer.
 
-Download the signed APK (`MF-Explorer-<version>.apk`) from the [releases page](https://github.com/WackEarl/MF-Explorer/releases) and install it. The application id is `com.wackearl.mfexplorer` and the APK is signed with its own key, so it installs as a separate app next to Material Files.
+The application id is `com.wackearl.mfexplorer` and the APK is signed with its own key, so it installs as a separate app next to Material Files.
+
+### Install via F-Droid repo
+
+You can install MF Explorer and receive updates through the [WackEarl F-Droid repository](https://wackearl.github.io/fdroid/) using [F-Droid](https://f-droid.org/), [Neo Store](https://github.com/NeoApplications/Neo-Store), or [Droid-ify](https://github.com/Droid-ify/client):
+
+<p>
+  <img src="art/readme/fdroid-qr.png" alt="WackEarl F-Droid repository QR code" width="180">
+</p>
+
+- **Repository URL:** `https://wackearl.github.io/fdroid/repo`
+- **Fingerprint (SHA-256):** `57C8 423A 7E74 6B05 D7CC 904E 7556 2EE2 694E 589F 7BB8 DD32 83FA 6EE0 F5AA D548`
+
+### Direct APK download
+
+Download the signed APK (`MF-Explorer-<version>.apk`) from the [releases page](https://github.com/WackEarl/MF-Explorer/releases) and install it.
 
 ## Build
 

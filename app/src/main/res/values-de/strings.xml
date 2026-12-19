@@ -311,6 +311,11 @@
     <string name="file_list_breadcrumb_action_open_in_new_tab">In neuem Tab öffnen</string>
     <string name="file_list_tab_close">Tab schließen</string>
     <string name="file_item_menu_description">Weitere Optionen</string>
+    <string name="file_item_folder_grid_description">%1$s, %2$s Dateien, %3$s Ordner, %4$s</string>
+    <string name="file_item_folder_grid_description_no_date">%1$s, %2$s Dateien, %3$s Ordner</string>
+    <string name="file_item_folder_grid_description_empty">%1$s, leer, %2$s</string>
+    <string name="file_item_folder_grid_description_empty_no_date">%1$s, leer</string>
+    <string name="file_item_folder_empty">Leer</string>
     <string name="file_list_tabs_full">Höchstens 10 Tabs</string>
     <string name="file_list_select_title_format">%1$,d</string>
     <string name="file_list_create_file_name_hint">Dateiname</string>
@@ -702,6 +707,8 @@
     </string-array>
     <string name="settings_black_night_mode">Schwarzer Nachtmodus</string>
     <string name="settings_file_list_animation_title">Dateiliste animieren</string>
+    <string name="settings_show_folder_preview_title">Ordnervorschau anzeigen</string>
+    <string name="settings_show_folder_preview_summary">Zeigt ein Bild oder Video als Vorschau auf Ordnerkacheln im Raster; aus zeigt Zähler und Datum</string>
     <string name="settings_file_name_ellipsize_title">Langen Dateinamen anzeigen</string>
     <string-array name="settings_file_name_ellipsize_entries">
         <item>Den Anfang kürzen</item>
