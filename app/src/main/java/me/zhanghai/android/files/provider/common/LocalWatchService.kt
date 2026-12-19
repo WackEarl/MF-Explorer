@@ -9,6 +9,7 @@ import java8.nio.channels.SeekableByteChannel
 import java8.nio.file.Path
 import java8.nio.file.StandardWatchEventKinds
 import java8.nio.file.WatchEvent
+import me.zhanghai.android.files.filelist.FolderPreviewLoader
 import me.zhanghai.android.files.provider.FileSystemProviders
 import java.io.IOException
 import java.io.OutputStream
@@ -96,6 +97,7 @@ class LocalWatchService : AbstractWatchService<LocalWatchKey>() {
         }
 
         private fun onWatchEvent(path: Path, kind: WatchEvent.Kind<Path>) {
+            FolderPreviewLoader.sharedCache.invalidateAffected(listOf(path))
             synchronized(services) {
                 services.forEach { it.onWatchEvent(path, kind) }
             }

@@ -316,6 +316,11 @@
     <string name="file_list_breadcrumb_action_open_in_new_tab">Open in new tab</string>
     <string name="file_list_tab_close">Close tab</string>
     <string name="file_item_menu_description">More options</string>
+    <string name="file_item_folder_grid_description">%1$s, %2$s files, %3$s folders, %4$s</string>
+    <string name="file_item_folder_grid_description_no_date">%1$s, %2$s files, %3$s folders</string>
+    <string name="file_item_folder_grid_description_empty">%1$s, empty, %2$s</string>
+    <string name="file_item_folder_grid_description_empty_no_date">%1$s, empty</string>
+    <string name="file_item_folder_empty">Empty</string>
     <string name="file_list_tabs_full">Can\'t open more than 10 tabs</string>
     <string name="file_list_select_title_format">%1$,d</string>
     <string name="file_list_select_action_extract" translatable="false">@string/file_item_action_extract</string>
@@ -827,6 +832,8 @@
     </string-array>
     <string name="settings_black_night_mode">Black night mode</string>
     <string name="settings_file_list_animation_title">File list animation</string>
+    <string name="settings_show_folder_preview_title">Show folder preview</string>
+    <string name="settings_show_folder_preview_summary">Show an image or video preview on folder tiles in grid view; off shows item counts and date</string>
     <string name="settings_file_name_ellipsize_title">Display long file name</string>
     <string-array name="settings_file_name_ellipsize_entries">
         <item>Ellipsize the beginning</item>

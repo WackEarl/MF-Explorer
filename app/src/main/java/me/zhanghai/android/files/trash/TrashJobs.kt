@@ -49,6 +49,8 @@ object Trash {
  * silently: the user is asked whether to delete it permanently.
  */
 class MoveToTrashJob(private val paths: List<Path>) : FileJob() {
+    override fun previewCachePathsToInvalidate(): Collection<Path> = paths
+
     @Throws(IOException::class)
     override fun run() {
         var deleteAllPermanently = false
@@ -119,6 +121,8 @@ class RestoreFromTrashJob(
     private val storageRoot: Path,
     private val containers: List<Path>
 ) : FileJob() {
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(storageRoot)
+
     @Throws(IOException::class)
     override fun run() {
         val store = TrashStore(storageRoot)

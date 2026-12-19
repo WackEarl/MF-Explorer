@@ -41,6 +41,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.GravityCompat
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import androidx.core.view.updatePaddingRelative
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
@@ -55,6 +56,8 @@ import com.leinardi.android.speeddial.SpeedDialView
 import java8.nio.file.Path
 import java8.nio.file.Paths
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
@@ -294,7 +297,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         binding.swipeRefreshLayout.setOnRefreshListener { this.refresh() }
         layoutManager = GridLayoutManager(activity, 1)
         binding.recyclerView.layoutManager = layoutManager
-        adapter = FileListAdapter(this)
+        adapter = FileListAdapter(this, previewScope = viewLifecycleOwner.lifecycleScope)
         binding.recyclerView.adapter = adapter
         // Sorting finishes after the listing was handed to the adapter, so a folder created with
         // "New folder" can only be revealed once the sorted list is applied.
@@ -480,6 +483,19 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         viewModel.selectedFilesLiveData.observe(viewLifecycleOwner) { onSelectedFilesChanged(it) }
         viewModel.pasteStateLiveData.observe(viewLifecycleOwner) { onPasteStateChanged(it) }
         Settings.FILE_NAME_ELLIPSIZE.observe(viewLifecycleOwner) { onFileNameEllipsizeChanged(it) }
+        Settings.SHOW_FOLDER_PREVIEW.observe(viewLifecycleOwner) {
+            onShowFolderPreviewChanged(it)
+        }
+        Settings.READ_REMOTE_FILES_FOR_THUMBNAIL.observe(viewLifecycleOwner) {
+            adapter.refreshFolderPreviews()
+        }
+        // File jobs and the local watch service invalidate the shared cache off the main thread
+        // without changing the FileItems the list shows, so rebind the folder tiles explicitly.
+        viewLifecycleOwner.lifecycleScope.launch {
+            FolderPreviewLoader.sharedCache.invalidations.drop(1).collect {
+                adapter.refreshFolderPreviews()
+            }
+        }
         viewModel.fileListLiveData.observe(viewLifecycleOwner) { onFileListChanged(it) }
         Settings.FILE_LIST_SHOW_HIDDEN_FILES.observe(viewLifecycleOwner) {
             onShowHiddenFilesChanged(it)
@@ -520,6 +536,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (requireActivity().isFinishing && viewModel.pickOptions == null) {
             OpenTabsPersistence.app.forget()
         }
+    }
+
+    override fun onDestroyView() {
+        binding.recyclerView.adapter = null
+        super.onDestroyView()
     }
 
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
@@ -1115,6 +1136,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun refresh() {
+        adapter.reloadFolderPreviews(currentPath)
         viewModel.reload()
     }
 
@@ -1124,6 +1146,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun onShowHiddenFilesChanged(showHiddenFiles: Boolean) {
         updateAdapterFileList()
+        adapter.refreshFolderPreviews()
         updateShowHiddenFilesMenuItem()
     }
 
@@ -1628,6 +1651,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun onFileNameEllipsizeChanged(fileNameEllipsize: TextUtils.TruncateAt) {
         adapter.nameEllipsize = fileNameEllipsize
+    }
+
+    private fun onShowFolderPreviewChanged(showFolderPreview: Boolean) {
+        adapter.showFolderPreview = showFolderPreview
     }
 
     override fun clearSelectedFiles() {
