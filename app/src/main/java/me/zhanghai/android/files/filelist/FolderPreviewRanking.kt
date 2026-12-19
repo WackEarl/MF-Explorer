@@ -193,6 +193,12 @@ fun <T> selectFolderPreview(
  * Formats a folder item counter, capping at [cap] and appending `+` when the count exceeds [cap]
  * or is not [complete] because the scan stopped before the end of the folder.
  */
+/**
+ * Whether a counter is shown at all: an incomplete zero means the scan stopped before it saw an
+ * entry of that type, so it is left out like a missing number instead of reading "0+".
+ */
+fun isFolderCountShown(count: Int, complete: Boolean): Boolean = count > 0 || complete
+
 fun formatFolderCount(
     count: Int,
     complete: Boolean,

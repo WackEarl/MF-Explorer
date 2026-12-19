@@ -625,4 +625,37 @@ class FolderPreviewListBindingTest {
             assertEquals(description, grid.itemLayout.contentDescription.toString())
         }
     }
+
+    @Test
+    fun incompleteZeroCounterIsLeftOutEverywhere() {
+        val p = FOLDER_COUNT_ICON_PLACEHOLDER
+        data class Case(val summary: FolderPreviewSummary, val listText: String, val description: String)
+        val cases = listOf(
+            Case(
+                FolderPreviewSummary(null, null, 200, 0, false, false),
+                "$p\u00A099+",
+                "Mix, 99+ files, $dateText"
+            ),
+            Case(
+                FolderPreviewSummary(null, null, 0, 200, false, false),
+                "$p\u00A099+",
+                "Mix, 99+ folders, $dateText"
+            )
+        )
+        for (case in cases) {
+            val list = mixedOf(FileViewType.LIST, case.summary)
+            assertEquals(dateText + separator + case.listText, list.descriptionText!!.text.toString())
+            assertEquals(case.description, list.itemLayout.contentDescription.toString())
+            val grid = mixedOf(FileViewType.GRID, case.summary)
+            assertEquals(case.description, grid.itemLayout.contentDescription.toString())
+            val files = grid.folderFileCountText!!
+            val folders = grid.folderSubfolderCountText!!
+            val shown = listOf(files, folders).filter { it.isVisible }.map { it.text.toString() }
+            assertEquals(listOf("99+"), shown)
+            for (text in listOf(files, folders)) {
+                val icon = (text.parent as android.view.ViewGroup).let { it.getChildAt(it.indexOfChild(text) - 1) }
+                assertEquals("icon next to ${text.text}", text.isVisible, icon.isVisible)
+            }
+        }
+    }
 }
