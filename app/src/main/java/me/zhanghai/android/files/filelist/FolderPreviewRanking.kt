@@ -65,11 +65,18 @@ internal val FOLDER_PREVIEW_VIDEO_EXTENSIONS = setOf(
 )
 
 /**
- * How many entries of a folder are scanned for its preview. Counters show at most one less, so a
- * folder at or above the limit reads "99+" and never shows a number the scan could not confirm.
+ * How many folders and how many files of a folder are counted, each on its own. Counters show at
+ * most one less, so a type at or above the limit reads "99+" and never shows a number the scan
+ * could not confirm.
  */
-const val FOLDER_PREVIEW_SCAN_LIMIT = 100
-const val DEFAULT_FOLDER_PREVIEW_COUNT_CAP = FOLDER_PREVIEW_SCAN_LIMIT - 1
+const val FOLDER_PREVIEW_COUNT_LIMIT = 100
+const val DEFAULT_FOLDER_PREVIEW_COUNT_CAP = FOLDER_PREVIEW_COUNT_LIMIT - 1
+
+/** Hard limit of entries read for one folder preview, whatever the counts are. */
+const val FOLDER_PREVIEW_MAX_SCAN_ENTRIES = 200
+
+/** Time budget of the direct lookup of known cover names, separate from the listing. */
+const val FOLDER_PREVIEW_COVER_LOOKUP_BUDGET_MILLIS = 2_000L
 const val DEFAULT_MAX_PREVIEW_CANDIDATES = 3
 private const val TIER_NAMED_ARTWORK = 0
 private const val TIER_NUMBERED = 1
@@ -184,17 +191,23 @@ fun <T> selectFolderPreview(
 
 /**
  * Formats a folder item counter, capping at [cap] and appending `+` when the count exceeds [cap]
- * or the directory listing was truncated before reaching the end.
+ * or is not [complete] because the scan stopped before the end of the folder.
  */
+/**
+ * Whether a counter is shown at all: an incomplete zero means the scan stopped before it saw an
+ * entry of that type, so it is left out like a missing number instead of reading "0+".
+ */
+fun isFolderCountShown(count: Int, complete: Boolean): Boolean = count > 0 || complete
+
 fun formatFolderCount(
     count: Int,
-    truncated: Boolean,
+    complete: Boolean,
     cap: Int = DEFAULT_FOLDER_PREVIEW_COUNT_CAP
 ): String {
     val safeCount = count.coerceAtLeast(0)
     return when {
         safeCount > cap -> "$cap+"
-        truncated -> "$safeCount+"
+        !complete -> "$safeCount+"
         else -> safeCount.toString()
     }
 }

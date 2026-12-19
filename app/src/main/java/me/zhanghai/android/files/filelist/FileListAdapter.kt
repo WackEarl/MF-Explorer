@@ -663,7 +663,9 @@ class FileListAdapter(
             folderCountsLayout = binding.folderCountsLayout
             folderEmptyText = binding.folderEmptyText
             folderFileCountText = binding.folderFileCountText
+            folderFileCountIcon = binding.folderFileCountIcon
             folderSubfolderCountText = binding.folderSubfolderCountText
+            folderSubfolderCountIcon = binding.folderSubfolderCountIcon
             folderDateText = binding.folderDateText
         }
 
@@ -680,6 +682,12 @@ class FileListAdapter(
             private set
 
         var folderSubfolderCountText: TextView? = null
+            private set
+
+        var folderFileCountIcon: View? = null
+            private set
+
+        var folderSubfolderCountIcon: View? = null
             private set
 
         var folderDateText: TextView? = null

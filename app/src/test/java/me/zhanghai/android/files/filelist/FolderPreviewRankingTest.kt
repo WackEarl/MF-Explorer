@@ -207,7 +207,7 @@ class FolderPreviewRankingTest {
             assertEquals(
                 "count=${case.count}, truncated=${case.truncated}",
                 case.expected,
-                formatFolderCount(case.count, case.truncated)
+                formatFolderCount(case.count, !case.truncated)
             )
         }
     }

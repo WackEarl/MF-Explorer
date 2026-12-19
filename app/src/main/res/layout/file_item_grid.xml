@@ -74,6 +74,7 @@
                 android:orientation="horizontal">
 
                 <androidx.appcompat.widget.AppCompatImageView
+                    android:id="@+id/folderFileCountIcon"
                     android:layout_width="16dp"
                     android:layout_height="16dp"
                     android:duplicateParentState="true"
@@ -93,6 +94,7 @@
                     android:textSize="13sp" />
 
                 <androidx.appcompat.widget.AppCompatImageView
+                    android:id="@+id/folderSubfolderCountIcon"
                     android:layout_width="16dp"
                     android:layout_height="16dp"
                     android:layout_marginStart="12dp"

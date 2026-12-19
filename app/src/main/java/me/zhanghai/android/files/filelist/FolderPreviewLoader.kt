@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import me.zhanghai.android.files.debuglog.DebugLog
 import me.zhanghai.android.files.provider.common.newDirectoryStream
 import me.zhanghai.android.files.provider.common.readAttributes
 import me.zhanghai.android.files.provider.ftp.isFtpPath
@@ -59,18 +60,24 @@ data class FolderPreviewCacheKey(
     }
 }
 
+/**
+ * Preview and counters of a folder. [fileCountComplete] and [subfolderCountComplete] are false when
+ * the scan stopped before the end of the folder, so more entries of that type may follow.
+ */
 data class FolderPreviewSummary(
     val previewCandidates: List<Pair<Path, BasicFileAttributes>>,
     val fileCount: Int,
     val subfolderCount: Int,
-    val truncated: Boolean
+    val fileCountComplete: Boolean = true,
+    val subfolderCountComplete: Boolean = true
 ) {
     constructor(
         previewPath: Path?,
         previewAttributes: BasicFileAttributes?,
         fileCount: Int,
         subfolderCount: Int,
-        truncated: Boolean
+        fileCountComplete: Boolean = true,
+        subfolderCountComplete: Boolean = true
     ) : this(
         previewCandidates = if (previewPath != null && previewAttributes != null) {
             listOf(previewPath to previewAttributes)
@@ -79,8 +86,13 @@ data class FolderPreviewSummary(
         },
         fileCount = fileCount,
         subfolderCount = subfolderCount,
-        truncated = truncated
+        fileCountComplete = fileCountComplete,
+        subfolderCountComplete = subfolderCountComplete
     )
+
+    /** Whether the scan reached the end of the folder for both counters. */
+    val isComplete: Boolean
+        get() = fileCountComplete && subfolderCountComplete
 
     val previewPath: Path?
         get() = previewCandidates.firstOrNull()?.first
@@ -163,14 +175,19 @@ class FolderPreviewCache(
         }
     }
 
+    /**
+     * The query is not part of the path: an NFS URI carries its export there, e.g.
+     * "nfs://host/dir/child?export=...", so a child does not start with "nfs://host/dir?export=.../".
+     */
     private fun removeIf(path: Path, includeChildren: Boolean): Boolean {
-        val uri = FolderPreviewCacheKey.pathUriOf(path)
+        val (uri, query) = splitQuery(FolderPreviewCacheKey.pathUriOf(path))
         val prefix = if (uri.endsWith("/")) uri else "$uri/"
         var removed = false
         val iterator = entries.keys.iterator()
         while (iterator.hasNext()) {
-            val keyUri = iterator.next().pathUri
-            if (keyUri == uri || (includeChildren && keyUri.startsWith(prefix))) {
+            val (keyUri, keyQuery) = splitQuery(iterator.next().pathUri)
+            val matches = keyUri == uri || (includeChildren && keyUri.startsWith(prefix))
+            if (matches && keyQuery == query) {
                 iterator.remove()
                 removed = true
             }
@@ -200,6 +217,11 @@ class FolderPreviewCache(
 
     @Synchronized
     fun size(): Int = entries.size
+
+    private fun splitQuery(uri: String): Pair<String, String> {
+        val index = uri.indexOf('?')
+        return if (index < 0) uri to "" else uri.substring(0, index) to uri.substring(index)
+    }
 
     companion object {
         const val DEFAULT_MAX_ENTRIES = 512
@@ -231,14 +253,24 @@ object FolderPreviewDispatchers {
 }
 
 /**
- * Scans a single directory level (non-recursive) up to [maxEntries], counting files and subfolders
+ * Bounds of one folder preview scan: each type is counted up to [countLimit], at most [maxEntries]
+ * entries are read, and the direct cover lookup gets [coverLookupBudgetMillis].
+ */
+data class FolderPreviewScanLimits(
+    val maxEntries: Int = DefaultFolderPreviewScanner.DEFAULT_MAX_SCAN_ENTRIES,
+    val countLimit: Int = FOLDER_PREVIEW_COUNT_LIMIT,
+    val coverLookupBudgetMillis: Long = FOLDER_PREVIEW_COVER_LOOKUP_BUDGET_MILLIS
+)
+
+/**
+ * Scans a single directory level (non-recursive), counting files and subfolders within [limits],
  * and picking up to [maxCandidates] ranked non-empty preview files.
  *
  * - Returns `null` for the trash directory and any subfolder inside it (no preview and no counters).
  * - Suppresses preview images when the directory contains a `.nomedia` file (counters only).
  */
 class DefaultFolderPreviewScanner(
-    private val maxEntries: Int = DEFAULT_MAX_SCAN_ENTRIES,
+    private val limits: FolderPreviewScanLimits = FolderPreviewScanLimits(),
     private val maxCandidates: Int = DEFAULT_MAX_PREVIEW_CANDIDATES,
     private val showHiddenFiles: () -> Boolean = { Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat },
     private val scanTimeoutMillis: Long = FolderPreviewLoader.DEFAULT_SCAN_TIMEOUT_MILLIS,
@@ -270,8 +302,8 @@ class DefaultFolderPreviewScanner(
                 }
             }
         }
-        if (!timedOut && state.truncated) {
-            lookUpKnownCovers(directory, state, deadlineMillis)
+        if (!timedOut && state.stoppedEarly) {
+            lookUpKnownCovers(directory, state)
         }
         return if (timedOut) {
             null
@@ -285,7 +317,8 @@ class DefaultFolderPreviewScanner(
                 previewCandidates = ranked,
                 fileCount = state.fileCount,
                 subfolderCount = state.subfolderCount,
-                truncated = state.truncated
+                fileCountComplete = !state.stoppedEarly,
+                subfolderCountComplete = !state.stoppedEarly
             )
         }
     }
@@ -305,8 +338,8 @@ class DefaultFolderPreviewScanner(
             child == null -> true
             TrashLocations.isTrashDirectory(child) -> true
             isHidden && !includeHidden -> true
-            state.totalVisible >= maxEntries -> {
-                state.truncated = true
+            state.hasEnoughEntries() -> {
+                state.stoppedEarly = true
                 false
             }
             else -> {
@@ -316,31 +349,46 @@ class DefaultFolderPreviewScanner(
         }
     }
 
+    private fun ScanAccumulator.hasEnoughEntries(): Boolean =
+        totalVisible >= limits.maxEntries ||
+            (fileCount >= limits.countLimit && subfolderCount >= limits.countLimit)
+
     /**
-     * The scan stops after [maxEntries], so a cover listed later would be missed. Looks up the
-     * known cover names directly instead: one lookup for the no-media marker and one per name in
-     * [KNOWN_COVER_FILE_NAMES]. Hits only become preview candidates; counters stay as scanned.
+     * The scan can stop before the end of the folder, so a cover listed later would be missed.
+     * Looks up the known cover names directly instead: one lookup for the no-media marker and one
+     * per name in [KNOWN_COVER_FILE_NAMES]. Hits only become preview candidates; counters stay as
+     * scanned. The lookups get their own [FolderPreviewScanLimits.coverLookupBudgetMillis], so a
+     * slow listing that used up most of the scan timeout does not skip them.
      */
-    private suspend fun lookUpKnownCovers(
-        directory: Path,
-        state: ScanAccumulator,
-        deadlineMillis: Long
-    ) {
+    private suspend fun lookUpKnownCovers(directory: Path, state: ScanAccumulator) {
+        val startMillis = clockMillis()
+        val deadlineMillis = startMillis + limits.coverLookupBudgetMillis
+        var lookups = 1
         state.hasNoMedia = state.hasNoMedia ||
             lookUpAttributes(directory.resolve(NO_MEDIA_FILE_NAME)) != null
         if (state.hasNoMedia) {
+            logCoverLookup(lookups, found = 0, outOfTime = false, startMillis)
             return
         }
+        var found = 0
+        var outOfTime = false
         val knownNames = state.candidates.mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
         for (name in KNOWN_COVER_FILE_NAMES) {
             currentCoroutineContext().ensureActive()
             if (clockMillis() >= deadlineMillis) {
+                outOfTime = true
                 break
             }
             val lowerName = name.lowercase(Locale.ROOT)
             val child = directory.resolve(name)
-            val attributes = if (lowerName in knownNames) null else lookUpAttributes(child)
+            val attributes = if (lowerName in knownNames) {
+                null
+            } else {
+                lookups++
+                lookUpAttributes(child)
+            }
             if (attributes != null && attributes.isRegularFile && attributes.size() > 0L) {
+                found++
                 knownNames += lowerName
                 state.candidates.add(
                     FolderPreviewCandidate(
@@ -351,6 +399,18 @@ class DefaultFolderPreviewScanner(
                     )
                 )
             }
+        }
+        logCoverLookup(lookups, found, outOfTime, startMillis)
+    }
+
+    /** Counts and timing only, no paths, hosts or share names. */
+    private fun logCoverLookup(lookups: Int, found: Int, outOfTime: Boolean, startMillis: Long) {
+        if (DebugLog.isEnabled) {
+            val elapsedMillis = clockMillis() - startMillis
+            DebugLog.write(
+                "folder preview cover lookup: lookups=$lookups found=$found " +
+                    "outOfTime=$outOfTime ms=$elapsedMillis"
+            )
         }
     }
 
@@ -369,7 +429,7 @@ class DefaultFolderPreviewScanner(
         var fileCount = 0
         var subfolderCount = 0
         var totalVisible = 0
-        var truncated = false
+        var stoppedEarly = false
         var hasNoMedia = false
 
         fun record(child: Path, attrs: BasicFileAttributes, isHidden: Boolean) {
@@ -393,7 +453,7 @@ class DefaultFolderPreviewScanner(
     }
 
     companion object {
-        const val DEFAULT_MAX_SCAN_ENTRIES = FOLDER_PREVIEW_SCAN_LIMIT
+        const val DEFAULT_MAX_SCAN_ENTRIES = FOLDER_PREVIEW_MAX_SCAN_ENTRIES
         private const val NO_MEDIA_FILE_NAME = ".nomedia"
     }
 }

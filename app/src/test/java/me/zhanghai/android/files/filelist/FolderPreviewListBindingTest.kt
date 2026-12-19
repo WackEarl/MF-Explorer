@@ -162,7 +162,7 @@ class FolderPreviewListBindingTest {
         val images = Images()
         val adapter = adapterOf(
             listOf(folderItem(dir)),
-            loaderOf { FolderPreviewSummary(listOf(cover(it)), 12, 3, false) },
+            loaderOf { FolderPreviewSummary(listOf(cover(it)), 12, 3) },
             images
         )
         val holder = adapter.bindNew()
@@ -181,7 +181,7 @@ class FolderPreviewListBindingTest {
     @Test
     fun countIconsAreTintedWithTheInfoLineColorAtTextHeight() {
         val dir = Paths.get("/tmp/mf-list/Tinted")
-        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 2, 1, false) })
+        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 2, 1) })
         val holder = adapter.bindNew()
         val text = holder.descriptionText!!.text as Spanned
         val size = holder.descriptionText!!.textSize.toInt()
@@ -195,7 +195,7 @@ class FolderPreviewListBindingTest {
     @Test
     fun zeroCountsAreOmittedAndSingularIsUsed() {
         val dir = Paths.get("/tmp/mf-list/One")
-        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 1, 0, false) })
+        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 1, 0) })
         val holder = adapter.bindNew()
         assertEquals(dateText + separator + counts("1", null), holder.descriptionText!!.text.toString())
         assertEquals(1, iconSpans(holder))
@@ -208,7 +208,7 @@ class FolderPreviewListBindingTest {
     @Test
     fun onlySubfoldersShowsOnlyFolderCount() {
         val dir = Paths.get("/tmp/mf-list/Tree")
-        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 0, 4, false) })
+        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 0, 4) })
         val holder = adapter.bindNew()
         assertEquals(
             dateText + separator + "$FOLDER_COUNT_ICON_PLACEHOLDER\u00A04",
@@ -220,7 +220,7 @@ class FolderPreviewListBindingTest {
     @Test
     fun emptyFolderShowsEmptyLabel() {
         val dir = Paths.get("/tmp/mf-list/Nothing")
-        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 0, 0, false) })
+        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 0, 0) })
         val holder = adapter.bindNew()
         assertEquals(dateText + separator + "Empty", holder.descriptionText!!.text.toString())
         assertEquals(0, iconSpans(holder))
@@ -230,7 +230,9 @@ class FolderPreviewListBindingTest {
     @Test
     fun largeCountsAreCappedLikeTheGrid() {
         val dir = Paths.get("/tmp/mf-list/Huge")
-        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 1500, 7, true) })
+        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf {
+            FolderPreviewSummary(null, null, 1500, 7, false, false)
+        })
         val holder = adapter.bindNew()
         assertEquals(dateText + separator + counts("99+", "7+"), holder.descriptionText!!.text.toString())
         assertEquals("Huge, 99+ files, 7+ folders, $dateText", holder.itemLayout.contentDescription.toString())
@@ -243,7 +245,7 @@ class FolderPreviewListBindingTest {
         val dir = Paths.get("/tmp/mf-list/Off")
         val adapter = adapterOf(
             listOf(folderItem(dir)),
-            loaderOf(scans) { FolderPreviewSummary(listOf(cover(it)), 12, 3, false) },
+            loaderOf(scans) { FolderPreviewSummary(listOf(cover(it)), 12, 3) },
             images,
             showPreview = false
         )
@@ -266,7 +268,7 @@ class FolderPreviewListBindingTest {
         val dir = Paths.get("/tmp/mf-list/Toggle")
         val adapter = adapterOf(
             listOf(folderItem(dir)),
-            loaderOf { FolderPreviewSummary(listOf(cover(it)), 12, 3, false) }
+            loaderOf { FolderPreviewSummary(listOf(cover(it)), 12, 3) }
         )
         val holder = adapter.bindNew()
         assertTrue(holder.folderBadgeImage!!.isVisible)
@@ -303,7 +305,7 @@ class FolderPreviewListBindingTest {
         val adapter = adapterOf(
             listOf(folderItem(dir)),
             loaderOf(scans, readRemote = {
-                false }) { FolderPreviewSummary(listOf(cover(Paths.get("/tmp"))), 5, 0, false)
+                false }) { FolderPreviewSummary(listOf(cover(Paths.get("/tmp"))), 5, 0)
             },
             images
         )
@@ -323,7 +325,7 @@ class FolderPreviewListBindingTest {
         val images = Images().apply { failing = setOf(a, b) }
         val adapter = adapterOf(
             listOf(folderItem(dir)),
-            loaderOf { FolderPreviewSummary(listOf(a to attrs(false), b to attrs(false)), 2, 0, false) },
+            loaderOf { FolderPreviewSummary(listOf(a to attrs(false), b to attrs(false)), 2, 0) },
             images
         )
         val holder = adapter.bindNew()
@@ -342,8 +344,8 @@ class FolderPreviewListBindingTest {
         val adapter = adapterOf(
             listOf(folderItem(withCover), folderItem(plain)),
             loaderOf {
-                if (it == withCover) FolderPreviewSummary(listOf(cover(it)), 3, 0, false)
-                else FolderPreviewSummary(null, null, 0, 2, false)
+                if (it == withCover) FolderPreviewSummary(listOf(cover(it)), 3, 0)
+                else FolderPreviewSummary(null, null, 0, 2)
             },
             images
         )
@@ -377,7 +379,7 @@ class FolderPreviewListBindingTest {
         )
         val adapter = adapterOf(
             listOf(folderItem(dir), file),
-            loaderOf { FolderPreviewSummary(listOf(cover(it)), 1, 1, false) }
+            loaderOf { FolderPreviewSummary(listOf(cover(it)), 1, 1) }
         )
         val holder = adapter.bindNew(adapter.positionOf(dir))
         assertTrue(holder.folderBadgeImage!!.isVisible)
@@ -395,7 +397,7 @@ class FolderPreviewListBindingTest {
         val dir = Paths.get("/tmp/mf-list/Switch")
         val adapter = adapterOf(
             listOf(folderItem(dir)),
-            loaderOf(scans) { FolderPreviewSummary(null, null, 4, 1, false) }
+            loaderOf(scans) { FolderPreviewSummary(null, null, 4, 1) }
         )
         val listHolder = adapter.bindNew()
         assertEquals(2, iconSpans(listHolder))
@@ -418,7 +420,7 @@ class FolderPreviewListBindingTest {
         val dir = parent.resolve("Reload")
         val adapter = adapterOf(
             listOf(folderItem(dir)),
-            loaderOf(scans) { FolderPreviewSummary(null, null, 1, 0, false) }
+            loaderOf(scans) { FolderPreviewSummary(null, null, 1, 0) }
         )
         adapter.bindNew()
         adapter.reloadFolderPreviews(parent)
@@ -429,7 +431,7 @@ class FolderPreviewListBindingTest {
     private fun searchAdapter(viewType: FileViewType, dir: Path, root: Path): FileListAdapter =
         FileListAdapter(
             listener = stubListener(),
-            folderPreviewLoader = loaderOf { FolderPreviewSummary(null, null, 2, 1, false) },
+            folderPreviewLoader = loaderOf { FolderPreviewSummary(null, null, 2, 1) },
             mainDispatcher = Dispatchers.Unconfined
         ).apply {
             this.viewType = viewType
@@ -473,7 +475,7 @@ class FolderPreviewListBindingTest {
         )
         val adapter = FileListAdapter(
             listener = stubListener(),
-            folderPreviewLoader = loaderOf { FolderPreviewSummary(null, null, files, folders, false) },
+            folderPreviewLoader = loaderOf { FolderPreviewSummary(null, null, files, folders) },
             mainDispatcher = Dispatchers.Unconfined
         ).apply {
             this.viewType = viewType
@@ -531,7 +533,7 @@ class FolderPreviewListBindingTest {
         val dir = Paths.get("/tmp/mf-list/Badge")
         val holder = adapterOf(
             listOf(folderItem(dir)),
-            loaderOf { FolderPreviewSummary(listOf(cover(it)), 1, 0, false) }
+            loaderOf { FolderPreviewSummary(listOf(cover(it)), 1, 0) }
         ).bindNew()
         val badge = holder.folderBadgeImage!!
         assertTrue(badge.isVisible)
@@ -547,7 +549,7 @@ class FolderPreviewListBindingTest {
     private fun countsOf(viewType: FileViewType, files: Int, truncated: Boolean): FileListAdapter.ViewHolder {
         val adapter = FileListAdapter(
             listener = stubListener(),
-            folderPreviewLoader = loaderOf { FolderPreviewSummary(null, null, files, 0, truncated) },
+            folderPreviewLoader = loaderOf { FolderPreviewSummary(null, null, files, 0, !truncated, !truncated) },
             mainDispatcher = Dispatchers.Unconfined
         ).apply {
             this.viewType = viewType
@@ -578,6 +580,82 @@ class FolderPreviewListBindingTest {
             val grid = countsOf(FileViewType.GRID, files, truncated)
             assertEquals(shown, grid.folderFileCountText!!.text.toString())
             assertEquals("Cap, $shown files, $dateText", grid.itemLayout.contentDescription.toString())
+        }
+    }
+
+    private fun mixedOf(viewType: FileViewType, summary: FolderPreviewSummary): FileListAdapter.ViewHolder {
+        val adapter = FileListAdapter(
+            listener = stubListener(),
+            folderPreviewLoader = loaderOf { summary },
+            mainDispatcher = Dispatchers.Unconfined
+        ).apply {
+            this.viewType = viewType
+            nameEllipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            showFolderPreview = true
+            replaceListAndIsSearching(
+                listOf(folderItem(Paths.get("/tmp/mf-mixed/Mix"))),
+                isSearching = true,
+                searchDirectory = null
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        return adapter.bindNew()
+    }
+
+    @Test
+    fun eachCounterOnlyGetsAPlusWhenItIsIncomplete() {
+        data class Case(val summary: FolderPreviewSummary, val files: String, val folders: String)
+        val cases = listOf(
+            Case(FolderPreviewSummary(null, null, 61, 39), "61", "39"),
+            Case(FolderPreviewSummary(null, null, 150, 3), "99+", "3"),
+            Case(FolderPreviewSummary(null, null, 197, 3, false, false), "99+", "3+"),
+            Case(FolderPreviewSummary(null, null, 100, 100, false, false), "99+", "99+")
+        )
+        for (case in cases) {
+            val description = "Mix, ${case.files} files, ${case.folders} folders, $dateText"
+            val list = mixedOf(FileViewType.LIST, case.summary)
+            assertEquals(
+                dateText + separator + counts(case.files, case.folders),
+                list.descriptionText!!.text.toString()
+            )
+            assertEquals(description, list.itemLayout.contentDescription.toString())
+            val grid = mixedOf(FileViewType.GRID, case.summary)
+            assertEquals(case.files, grid.folderFileCountText!!.text.toString())
+            assertEquals(case.folders, grid.folderSubfolderCountText!!.text.toString())
+            assertEquals(description, grid.itemLayout.contentDescription.toString())
+        }
+    }
+
+    @Test
+    fun incompleteZeroCounterIsLeftOutEverywhere() {
+        val p = FOLDER_COUNT_ICON_PLACEHOLDER
+        data class Case(val summary: FolderPreviewSummary, val listText: String, val description: String)
+        val cases = listOf(
+            Case(
+                FolderPreviewSummary(null, null, 200, 0, false, false),
+                "$p\u00A099+",
+                "Mix, 99+ files, $dateText"
+            ),
+            Case(
+                FolderPreviewSummary(null, null, 0, 200, false, false),
+                "$p\u00A099+",
+                "Mix, 99+ folders, $dateText"
+            )
+        )
+        for (case in cases) {
+            val list = mixedOf(FileViewType.LIST, case.summary)
+            assertEquals(dateText + separator + case.listText, list.descriptionText!!.text.toString())
+            assertEquals(case.description, list.itemLayout.contentDescription.toString())
+            val grid = mixedOf(FileViewType.GRID, case.summary)
+            assertEquals(case.description, grid.itemLayout.contentDescription.toString())
+            val files = grid.folderFileCountText!!
+            val folders = grid.folderSubfolderCountText!!
+            val shown = listOf(files, folders).filter { it.isVisible }.map { it.text.toString() }
+            assertEquals(listOf("99+"), shown)
+            for (text in listOf(files, folders)) {
+                val icon = (text.parent as android.view.ViewGroup).let { it.getChildAt(it.indexOfChild(text) - 1) }
+                assertEquals("icon next to ${text.text}", text.isVisible, icon.isVisible)
+            }
         }
     }
 }
