@@ -52,7 +52,16 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 **🎬 Viewers**
 - Video player (AndroidX Media3) for local and network files, with A-B repeat, repeat of the whole video, slow motion down to 0.25× and pinch zoom with pan
 - PDF viewer (AndroidX PDF) for local and network files; with SDK extension 13 also text search, text selection and password prompts, otherwise page rendering with "Open with" as a fallback
-- Image viewer and text editor
+- Image viewer built for network shares:
+  - Large photos are decoded in tiles, so pinch zoom stays sharp; EXIF orientation including mirroring is honoured
+  - The file list's thumbnail, or a large JPEG's embedded EXIF thumbnail, shows instantly while the full image loads
+  - The image on screen reads from the share first; only one neighbour on each side preloads, and pages swiped past are cancelled
+  - Remote bytes are cached in memory (up to 12 MiB per file) and on disk for larger images (up to 256 MiB), so going back or resuming a cancelled read does not start over
+  - Image info is cached per file, size and modification time
+  - Stalled loads time out and show a readable error page; tap it to retry
+  - Falls back to a sampled full decode, capped at 100 MiB, when tiling fails
+  - Immersive full screen, share, and delete to the trash or permanently
+- Text editor
 - "Open with" still offers other apps
 
 </td>
