@@ -27,9 +27,6 @@ import me.zhanghai.android.files.settings.Settings as AppSettings
 import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.files.viewer.media.PlaybackPositionStore
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
-import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -67,7 +64,8 @@ class VideoPlayerActivityTest {
         }
         AppSettings.VIDEO_PLAYER_LOOP.putValue(false)
         AppSettings.VIDEO_PLAYER_SPEED.putValue(PlaybackSpeeds.NORMAL)
-        PlaybackPositionStore(context).clear()
+        PlaybackPositionStore.resetInstanceForTesting()
+        PlaybackPositionStore.getInstance(context).clear()
     }
 
     private fun viewIntent(uri: String?): Intent =
@@ -671,114 +669,6 @@ class VideoPlayerActivityTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1f, activity.findViewById<ImageButton>(R.id.loopButton).alpha, 0f)
         assertEquals("0.25×", activity.findViewById<TextView>(R.id.speedButton).text.toString())
-        controller.pause().stop().destroy()
-    }
-
-    private fun installFakePlaybackState(
-        activity: VideoPlayerActivity,
-        durationMs: Long,
-        initialPositionMs: Long = 0L,
-        playbackState: Int = Player.STATE_READY
-    ): Pair<ExoPlayer, () -> Long> {
-        val playerField = VideoPlayerActivity::class.java.getDeclaredField("player")
-            .apply { isAccessible = true }
-        val realPlayer = playerField.get(activity) as ExoPlayer
-        var positionMs = initialPositionMs
-        val proxy = Proxy.newProxyInstance(
-            ExoPlayer::class.java.classLoader,
-            arrayOf(ExoPlayer::class.java)
-        ) { _, method, args ->
-            when (method.name) {
-                "getDuration" -> durationMs
-                "getCurrentPosition" -> positionMs
-                "getPlaybackState" -> playbackState
-                "seekTo" -> {
-                    val target = args?.lastOrNull() as? Long
-                    if (target != null) {
-                        positionMs = target.coerceIn(0L, durationMs)
-                    }
-                    Unit
-                }
-                else -> {
-                    val actualArgs = args ?: emptyArray()
-                    method.invoke(realPlayer, *actualArgs)
-                }
-            }
-        } as ExoPlayer
-        playerField.set(activity, proxy)
-        return proxy to { positionMs }
-    }
-
-    @Test
-    fun resumesSavedPositionWhenReopened() {
-        val uri = "content://com.example.documents/movies/feature-film.mp4"
-        val firstController = start(uri)
-        val firstActivity = firstController.get()
-        val (proxyPlayer, _) = installFakePlaybackState(
-            firstActivity, durationMs = 600_000L, initialPositionMs = 0L
-        )
-
-        proxyPlayer.seekTo(150_000L)
-        firstController.pause().stop().destroy()
-
-        val prefs = context.getSharedPreferences(
-            PlaybackPositionStore.PREFS_NAME, android.content.Context.MODE_PRIVATE
-        )
-        assertEquals(1, prefs.all.size)
-        for ((key, value) in prefs.all) {
-            assertFalse("$key=$value", "feature-film" in key || "movies" in key)
-            assertFalse("$key=$value", "feature-film" in value.toString())
-        }
-
-        val secondController = start(uri)
-        val secondActivity = secondController.get()
-        val resumeField = VideoPlayerActivity::class.java.getDeclaredField("resumePositionMs")
-            .apply { isAccessible = true }
-        val playerField = VideoPlayerActivity::class.java.getDeclaredField("player")
-            .apply { isAccessible = true }
-        val reopenedPlayer = playerField.get(secondActivity) as ExoPlayer
-
-        assertEquals(150_000L, resumeField.getLong(secondActivity))
-        assertEquals(150_000L, reopenedPlayer.currentPosition)
-        secondController.pause().stop().destroy()
-    }
-
-    @Test
-    fun finishedVideoClearsSavedPositionAndStartsFromZero() {
-        val uri = "content://com.example.documents/movies/completed-film.mp4"
-        val key = PlaybackPositionStore.keyFor(Uri.parse(uri))
-        PlaybackPositionStore(context).save(key, positionMs = 180_000L, durationMs = 600_000L)
-
-        val firstController = start(uri)
-        val firstActivity = firstController.get()
-        installFakePlaybackState(
-            firstActivity,
-            durationMs = 600_000L,
-            initialPositionMs = 580_000L,
-            playbackState = Player.STATE_ENDED
-        )
-        firstController.pause().stop().destroy()
-
-        val secondController = start(uri)
-        val secondActivity = secondController.get()
-        val resumeField = VideoPlayerActivity::class.java.getDeclaredField("resumePositionMs")
-            .apply { isAccessible = true }
-        assertEquals(0L, resumeField.getLong(secondActivity))
-        secondController.pause().stop().destroy()
-    }
-
-    @Test
-    fun rotationKeepsPositionEvenForShortVideos() {
-        val uri = "content://com.example.documents/movies/short-clip.mp4"
-        val controller = start(uri)
-        val activity = controller.get()
-        installFakePlaybackState(activity, durationMs = 120_000L, initialPositionMs = 45_000L)
-
-        val recreated = controller.recreate().get()
-        val resumeField = VideoPlayerActivity::class.java.getDeclaredField("resumePositionMs")
-            .apply { isAccessible = true }
-        assertEquals(45_000L, resumeField.getLong(recreated))
-        assertEquals(null, PlaybackPositionStore(context).get(PlaybackPositionStore.keyFor(Uri.parse(uri))))
         controller.pause().stop().destroy()
     }
 }

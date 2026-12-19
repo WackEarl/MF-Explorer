@@ -96,6 +96,9 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
     private var source: VideoSource? = null
     private var positionStore: PlaybackPositionStore? = null
     private var positionKey: String? = null
+    // Whether the start position came from the store and still has to be checked against the
+    // actual duration once it is known.
+    private var checkStoredPosition = false
     private var isFullscreen = false
     private var isSeekBarDragging = false
     private var swipeStartPositionMs = 0L
@@ -154,7 +157,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         this.source = source
         title = source.title(this) ?: getString(R.string.video_player_title)
 
-        val store = PlaybackPositionStore(this)
+        val store = PlaybackPositionStore.getInstance(this)
         positionStore = store
         val key = PlaybackPositionStore.keyFor(source.uri)
         positionKey = key
@@ -164,6 +167,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
             restoreState(savedInstanceState)
         } else {
             resumePositionMs = store.get(key) ?: 0L
+            checkStoredPosition = resumePositionMs > 0L
         }
 
         binding.gestureLayout.listener = this
@@ -394,6 +398,10 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
                 if (duration != C.TIME_UNSET && abRepeat.dropIfBeyond(duration)) {
                     updateAbButton()
                 }
+                if (checkStoredPosition && duration != C.TIME_UNSET) {
+                    checkStoredPosition = false
+                    dropStoredPositionIfBeyond(positionStore, positionKey, player, duration)
+                }
             }
             updateControls()
         }
@@ -410,6 +418,17 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
                 handler.removeCallbacks(hideControlsRunnable)
             }
             updateControls()
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            @Player.DiscontinuityReason reason: Int
+        ) {
+            // A loop that wraps around has played the file to its end.
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                positionKey?.let { positionStore?.remove(it) }
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -989,3 +1008,18 @@ private fun errorMessageOf(error: PlaybackException): Int =
         VideoErrorKind.DECODER -> R.string.video_player_error_decoder
         VideoErrorKind.OTHER -> R.string.video_player_error_other
     }
+
+private fun dropStoredPositionIfBeyond(
+    store: PlaybackPositionStore?,
+    key: String?,
+    player: ExoPlayer?,
+    durationMs: Long
+) {
+    if (store == null || key == null || player == null) {
+        return
+    }
+    // The file at this path may have been replaced by a shorter one.
+    if (!store.validate(key, player.currentPosition, durationMs)) {
+        player.seekTo(0)
+    }
+}

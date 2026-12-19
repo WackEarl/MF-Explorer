@@ -15,42 +15,69 @@ import me.zhanghai.android.files.settings.PathSettingsKeys
 
 /**
  * Persists per-file playback resume positions keyed only by the SHA-256 hash of the file's
- * canonical URI (via [PathSettingsKeys]), so no plaintext paths are stored.
+ * canonical path or URI (via [PathSettingsKeys]), so no plaintext paths are stored. The key is a
+ * hash of the path, not of the content: a file that is moved or renamed starts from the
+ * beginning, and a file replaced at the same path inherits the old position, which is then
+ * dropped if it lies beyond the new duration.
  *
- * Positions are kept in a dedicated [SharedPreferences] file outside the exported app settings
- * and bounded by an LRU limit. Shared by the video player and future media players.
+ * Positions live in a dedicated [SharedPreferences] file outside the exported app settings and
+ * are bounded by an LRU limit. An in-memory index mirrors the file, so a save does not copy the
+ * whole preferences map. All methods are thread-safe. Shared by the video player and future
+ * media players; use [getInstance] and call [preload] off the main thread early.
  */
 class PlaybackPositionStore internal constructor(
     private val preferences: SharedPreferences,
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES
 ) {
-    private var lastOrder: Long = UNINITIALIZED_ORDER
+    // Access-ordered, so the first entry is the least recently used one.
+    private var index: LinkedHashMap<String, Entry>? = null
+    private var lastOrder = 0L
 
     init {
         require(maxEntries > 0) { "maxEntries must be positive: $maxEntries" }
     }
 
-    constructor(context: Context, maxEntries: Int = DEFAULT_MAX_ENTRIES) : this(
-        (context.applicationContext ?: context).getSharedPreferences(
-            PREFS_NAME, Context.MODE_PRIVATE
-        ),
-        maxEntries
-    )
+    /** Loads the preferences file and builds the index; call off the main thread. */
+    @Synchronized
+    fun preload() {
+        ensureIndex()
+    }
 
+    /**
+     * The saved position for [key], or null to start from the beginning. An entry that is not
+     * before the finished zone of its saved duration is dropped.
+     */
     @Synchronized
     fun get(key: String): Long? {
-        val raw = preferences.getString(key, null)
-        val entry = raw?.let(::parseEntry)
-        return if (entry == null || entry.positionMs < MIN_POSITION_MS) {
-            if (raw != null) {
-                preferences.edit { remove(key) }
+        val index = ensureIndex()
+        val entry = index[key]
+        return when {
+            entry == null -> null
+            !isValid(entry.positionMs, entry.durationMs) -> {
+                removeLocked(key)
+                null
             }
-            null
-        } else {
-            val order = nextOrder()
-            preferences.edit { putString(key, formatEntry(entry.positionMs, order)) }
-            entry.positionMs
+            else -> {
+                val touched = entry.copy(order = ++lastOrder)
+                index[key] = touched
+                preferences.edit { putString(key, touched.format()) }
+                touched.positionMs
+            }
         }
+    }
+
+    /**
+     * Drops the entry for [key] if [positionMs] is not before the finished zone of the actual
+     * [durationMs], for example when the file was replaced by a shorter one. Returns whether the
+     * position is still usable.
+     */
+    @Synchronized
+    fun validate(key: String, positionMs: Long, durationMs: Long): Boolean {
+        if (durationMs <= 0L || positionMs < durationMs - durationMs / FINISHED_TAIL_DIVISOR) {
+            return true
+        }
+        removeLocked(key)
+        return false
     }
 
     @Synchronized
@@ -62,19 +89,19 @@ class PlaybackPositionStore internal constructor(
             removeLocked(key)
             return
         }
-        val order = nextOrder()
-        val all = preferences.all
-        val projectedSize = all.size + if (all.containsKey(key)) 0 else 1
-        val keysToEvict = if (projectedSize > maxEntries) {
-            evictionCandidates(all, key, projectedSize - maxEntries)
-        } else {
-            emptyList()
+        val index = ensureIndex()
+        val entry = Entry(positionMs, durationMs, ++lastOrder)
+        index.remove(key)
+        val evicted = mutableListOf<String>()
+        val iterator = index.keys.iterator()
+        while (index.size >= maxEntries && iterator.hasNext()) {
+            evicted += iterator.next()
+            iterator.remove()
         }
+        index[key] = entry
         preferences.edit {
-            for (evictKey in keysToEvict) {
-                remove(evictKey)
-            }
-            putString(key, formatEntry(positionMs, order))
+            evicted.forEach { remove(it) }
+            putString(key, entry.format())
         }
     }
 
@@ -86,47 +113,44 @@ class PlaybackPositionStore internal constructor(
     @Synchronized
     fun clear() {
         preferences.edit { clear() }
+        index = LinkedHashMap(INITIAL_CAPACITY, LOAD_FACTOR, true)
         lastOrder = 0L
     }
 
     private fun removeLocked(key: String) {
-        if (preferences.contains(key)) {
+        val index = ensureIndex()
+        if (index.remove(key) != null || preferences.contains(key)) {
             preferences.edit { remove(key) }
         }
     }
 
-    private fun nextOrder(): Long {
-        if (lastOrder == UNINITIALIZED_ORDER) {
-            var maxOrder = 0L
-            for (value in preferences.all.values) {
-                val entry = parseEntry(value as? String) ?: continue
-                if (entry.order > maxOrder) {
-                    maxOrder = entry.order
-                }
-            }
-            lastOrder = maxOrder
+    private fun ensureIndex(): LinkedHashMap<String, Entry> {
+        index?.let { return it }
+        val loaded = mutableListOf<Pair<String, Entry>>()
+        val invalid = mutableListOf<String>()
+        for ((key, value) in preferences.all) {
+            val entry = parseEntry(value as? String)
+            if (entry == null) invalid += key else loaded += key to entry
         }
-        lastOrder += 1L
-        return lastOrder
+        loaded.sortBy { it.second.order }
+        val built = LinkedHashMap<String, Entry>(INITIAL_CAPACITY, LOAD_FACTOR, true)
+        for ((key, entry) in loaded) {
+            built[key] = entry
+        }
+        lastOrder = loaded.lastOrNull()?.second?.order ?: 0L
+        index = built
+        val excess = (built.size - maxEntries).coerceAtLeast(0)
+        val evicted = built.keys.take(excess)
+        evicted.forEach { built.remove(it) }
+        if (invalid.isNotEmpty() || evicted.isNotEmpty()) {
+            preferences.edit { (invalid + evicted).forEach { remove(it) } }
+        }
+        return built
     }
 
-    private fun evictionCandidates(
-        all: Map<String, *>,
-        keepKey: String,
-        excess: Int
-    ): List<String> =
-        all.entries
-            .asSequence()
-            .filter { it.key != keepKey }
-            .map { (entryKey, rawValue) ->
-                entryKey to (parseEntry(rawValue as? String)?.order ?: Long.MIN_VALUE)
-            }
-            .sortedBy { it.second }
-            .take(excess)
-            .map { it.first }
-            .toList()
-
-    private data class Entry(val positionMs: Long, val order: Long)
+    private data class Entry(val positionMs: Long, val durationMs: Long, val order: Long) {
+        fun format(): String = "$positionMs$SEPARATOR$order$SEPARATOR$durationMs"
+    }
 
     companion object {
         const val MIN_DURATION_MS = 5 * 60 * 1000L
@@ -135,11 +159,36 @@ class PlaybackPositionStore internal constructor(
         internal const val PREFS_NAME = "playback_positions"
 
         private const val FINISHED_TAIL_DIVISOR = 20L
-        private const val UNINITIALIZED_ORDER = -1L
-        private const val ENTRY_SEPARATOR = ':'
+        private const val SEPARATOR = ':'
+        private const val FIELDS_V1 = 2
+        private const val FIELDS_V2 = 3
+        private const val INITIAL_CAPACITY = 16
+        private const val LOAD_FACTOR = 0.75f
 
+        @Volatile
+        private var instance: PlaybackPositionStore? = null
+
+        fun getInstance(context: Context): PlaybackPositionStore =
+            instance ?: synchronized(this) {
+                instance ?: PlaybackPositionStore(
+                    context.applicationContext.getSharedPreferences(
+                        PREFS_NAME, Context.MODE_PRIVATE
+                    )
+                ).also { instance = it }
+            }
+
+        @androidx.annotation.VisibleForTesting
+        internal fun resetInstanceForTesting() {
+            synchronized(this) { instance = null }
+        }
+
+        /** Key for a file, the SHA-256 of its canonical path URI (not of its content). */
         fun keyFor(path: Path): String = PathSettingsKeys.suffixFor(path)
 
+        /**
+         * Key for a URI. A URI of this app's file provider maps to the same key as its path;
+         * any other URI, or a provider URI without a path, is hashed as a whole.
+         */
         fun keyFor(uri: Uri): String {
             val canonical = if (uri.isFileProviderUri) {
                 uri.path?.let { Uri.decode(it).removePrefix("/") }?.takeIf { it.isNotEmpty() }
@@ -158,20 +207,21 @@ class PlaybackPositionStore internal constructor(
                 positionMs >= MIN_POSITION_MS &&
                 !isFinished(positionMs, durationMs)
 
-        private fun formatEntry(positionMs: Long, order: Long): String =
-            "$positionMs$ENTRY_SEPARATOR$order"
+        private fun isValid(positionMs: Long, durationMs: Long): Boolean =
+            positionMs >= MIN_POSITION_MS &&
+                (durationMs <= 0L || !isFinished(positionMs, durationMs))
 
         private fun parseEntry(raw: String?): Entry? {
-            val separatorIndex = raw?.indexOf(ENTRY_SEPARATOR) ?: -1
-            if (raw == null || separatorIndex <= 0 || separatorIndex >= raw.lastIndex) {
-                return null
+            val parts = raw?.split(SEPARATOR)?.map { it.toLongOrNull() }
+            // Entries of the first version have no duration.
+            val fields = when (parts?.size) {
+                FIELDS_V1 -> parts + 0L
+                FIELDS_V2 -> parts
+                else -> null
             }
-            val positionMs = raw.substring(0, separatorIndex).toLongOrNull()
-            val order = raw.substring(separatorIndex + 1).toLongOrNull()
-            return if (positionMs != null && order != null && positionMs >= 0L) {
-                Entry(positionMs, order)
-            } else {
-                null
+            val values = fields?.takeIf { list -> list.all { it != null } }?.map { it!! }
+            return values?.takeIf { it[0] >= 0L }?.let { (positionMs, order, durationMs) ->
+                Entry(positionMs, durationMs, order)
             }
         }
     }

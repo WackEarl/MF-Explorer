@@ -9,7 +9,9 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import java8.nio.file.Paths
+import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.file.fileProviderUri
+import org.junit.Assert.assertSame
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.provider.nfs.NfsFileSystem
 import me.zhanghai.android.files.provider.nfs.NfsFileSystemProvider
@@ -40,7 +42,8 @@ class PlaybackPositionStoreTest {
         if (!FileSystemProviders.isInstalled) {
             FileSystemProviders.install()
         }
-        store = PlaybackPositionStore(context)
+        PlaybackPositionStore.resetInstanceForTesting()
+        store = PlaybackPositionStore.getInstance(context)
         store.clear()
     }
 
@@ -213,8 +216,88 @@ class PlaybackPositionStoreTest {
         )
         val key = PathSettingsKeys.sha256Hex("file:///corrupt.mp4")
         prefs.edit().putString(key, "not-a-valid-entry").commit()
+        // The index is built once per process, from what is on disk then.
+        PlaybackPositionStore.resetInstanceForTesting()
+        store = PlaybackPositionStore.getInstance(context)
 
         assertNull(store.get(key))
         assertFalse(prefs.contains(key))
+    }
+
+    private fun prefs() =
+        context.getSharedPreferences(PlaybackPositionStore.PREFS_NAME, Context.MODE_PRIVATE)
+
+    @Test
+    fun getInstanceIsASingleton() {
+        assertSame(store, PlaybackPositionStore.getInstance(context))
+    }
+
+    @Test
+    fun aPositionBeyondTheSavedDurationIsDroppedOnLoad() {
+        val key = PathSettingsKeys.sha256Hex("file:///replaced.mp4")
+        // Written by hand: save() itself never stores a finished position.
+        prefs().edit().putString(key, "590000:1:600000").commit()
+        PlaybackPositionStore.resetInstanceForTesting()
+        val reloaded = PlaybackPositionStore.getInstance(context)
+
+        assertNull(reloaded.get(key))
+        assertFalse(prefs().contains(key))
+    }
+
+    @Test
+    fun validateDropsAPositionBeyondTheActualDuration() {
+        val key = PathSettingsKeys.sha256Hex("file:///shorter-now.mp4")
+        store.save(key, 400_000L, 600_000L)
+
+        assertTrue(store.validate(key, 400_000L, 600_000L))
+        assertTrue(store.validate(key, 400_000L, C_TIME_UNKNOWN))
+        assertEquals(400_000L, store.get(key))
+        // The file was replaced by one of 5 minutes: 400 s is past its end.
+        assertFalse(store.validate(key, 400_000L, 300_000L))
+        assertNull(store.get(key))
+        assertFalse(prefs().contains(key))
+        // Inside the finished zone of the new duration counts as beyond too.
+        store.save(key, 290_000L, 600_000L)
+        assertFalse(store.validate(key, 290_000L, 300_000L))
+        assertNull(store.get(key))
+    }
+
+    @Test
+    fun aNewInstanceAfterProcessDeathReadsThePersistedPositions() {
+        val key = PathSettingsKeys.sha256Hex("file:///survives.mp4")
+        store.save(key, 123_000L, 600_000L)
+        PlaybackPositionStore.resetInstanceForTesting()
+
+        val afterRestart = PlaybackPositionStore.getInstance(context)
+        assertEquals(123_000L, afterRestart.get(key))
+    }
+
+    @Test
+    fun anEntryOfTheFirstVersionWithoutDurationIsStillRead() {
+        val key = PathSettingsKeys.sha256Hex("file:///old-format.mp4")
+        prefs().edit().putString(key, "77000:3").commit()
+        PlaybackPositionStore.resetInstanceForTesting()
+
+        assertEquals(77_000L, PlaybackPositionStore.getInstance(context).get(key))
+    }
+
+    @Test
+    fun keyForFallsBackToTheWholeUri() {
+        val external = Uri.parse("content://com.example.documents/a/b.mp4")
+        assertEquals(
+            PathSettingsKeys.sha256Hex(external.toString()), PlaybackPositionStore.keyFor(external)
+        )
+        val file = Uri.parse("file:///storage/emulated/0/c.mp4")
+        assertEquals(PathSettingsKeys.sha256Hex(file.toString()), PlaybackPositionStore.keyFor(file))
+        // A URI of this app's provider without a path has nothing to decode.
+        val emptyProvider = Uri.parse("content://${BuildConfig.FILE_PROVIDER_AUTHORITY}")
+        assertEquals(
+            PathSettingsKeys.sha256Hex(emptyProvider.toString()),
+            PlaybackPositionStore.keyFor(emptyProvider)
+        )
+    }
+
+    private companion object {
+        const val C_TIME_UNKNOWN = 0L
     }
 }
