@@ -85,7 +85,11 @@ internal class FolderPreviewBinder(
         holder.folderBadgeImage?.isVisible = false
     }
 
-    fun bind(holder: FileListAdapter.ViewHolder, file: FileItem) {
+    /**
+     * Binds the folder preview of [file]; [parentPath] is the folder's path relative to the
+     * search directory for search results, read out by TalkBack.
+     */
+    fun bind(holder: FileListAdapter.ViewHolder, file: FileItem, parentPath: String? = null) {
         val path = file.path
         val lastModifiedMillis = file.attributes.lastModifiedTime().toMillis()
         val isRemotePath = path.isRemotePath
@@ -94,7 +98,7 @@ internal class FolderPreviewBinder(
         val listDescription = holder.descriptionText?.text
         val cached = loader.peekCached(path, lastModifiedMillis, isRemotePath)
         if (cached != null) {
-            applySummary(holder, file, cached, lastModifiedMillis, listDescription)
+            applySummary(holder, file, cached, listDescription, parentPath)
             return
         }
         holder.folderPreviewJob = ensureScope().launch {
@@ -104,7 +108,7 @@ internal class FolderPreviewBinder(
                 isRemotePath = isRemotePath
             )
             if (holder.boundFolderPath == path && summary != null) {
-                applySummary(holder, file, summary, lastModifiedMillis, listDescription)
+                applySummary(holder, file, summary, listDescription, parentPath)
             }
         }
     }
@@ -113,15 +117,33 @@ internal class FolderPreviewBinder(
         holder: FileListAdapter.ViewHolder,
         file: FileItem,
         summary: FolderPreviewSummary,
-        lastModifiedMillis: Long,
-        listDescription: CharSequence?
+        listDescription: CharSequence?,
+        parentPath: String?
     ) {
+        val lastModifiedMillis = file.attributes.lastModifiedTime().toMillis()
         if (holder.descriptionText != null) {
             applyListSummary(holder, file, summary, lastModifiedMillis, listDescription)
-            return
+        } else {
+            applyGridSummary(holder, file, summary, lastModifiedMillis)
         }
+        if (parentPath != null) {
+            val context = holder.itemLayout.context
+            holder.itemLayout.contentDescription = context.getString(
+                R.string.file_item_folder_description_in_parent,
+                holder.itemLayout.contentDescription,
+                parentPath
+            )
+        }
+    }
+
+    private fun applyGridSummary(
+        holder: FileListAdapter.ViewHolder,
+        file: FileItem,
+        summary: FolderPreviewSummary,
+        lastModifiedMillis: Long
+    ) {
         val context = holder.itemLayout.context
-        val isEmpty = summary.fileCount == 0 && summary.subfolderCount == 0 && !summary.truncated
+        val isEmpty = summary.isEmptyFolder
         val fileCountText = formatFolderCount(summary.fileCount, summary.truncated)
         val subfolderCountText = formatFolderCount(summary.subfolderCount, summary.truncated)
         val dateText = if (lastModifiedMillis > 0L) {
@@ -170,7 +192,7 @@ internal class FolderPreviewBinder(
         val candidate = summary.previewCandidates.getOrNull(candidateIndex)
         if (candidate == null) {
             val context = holder.itemLayout.context
-            val isEmpty = summary.fileCount == 0 && summary.subfolderCount == 0 && !summary.truncated
+            val isEmpty = summary.isEmptyFolder
             val dateText = if (lastModifiedMillis > 0L) {
                 file.attributes.lastModifiedTime().toInstant().formatShort(context)
             } else {

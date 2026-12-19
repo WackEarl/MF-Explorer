@@ -316,6 +316,7 @@
     <string name="file_item_folder_grid_description_empty">%1$s, leer, %2$s</string>
     <string name="file_item_folder_grid_description_empty_no_date">%1$s, leer</string>
     <string name="file_item_folder_empty">Leer</string>
+    <string name="file_item_folder_description_in_parent">%1$s, in %2$s</string>
     <string name="file_item_folder_list_description_empty">leer</string>
     <plurals name="file_item_folder_list_file_count">
         <item quantity="one">%1$s Datei</item>

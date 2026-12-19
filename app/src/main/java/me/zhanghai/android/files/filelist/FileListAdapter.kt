@@ -515,7 +515,7 @@ class FileListAdapter(
             }
         }
         if (isDirectory) {
-            folderPreviewBinder.bind(holder, file)
+            folderPreviewBinder.bind(holder, file, parentPath)
         }
         val isArchivePath = path.isArchivePath
         menu.findItem(R.id.action_copy)

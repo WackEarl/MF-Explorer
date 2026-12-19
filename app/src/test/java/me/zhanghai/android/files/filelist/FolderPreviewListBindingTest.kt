@@ -425,4 +425,44 @@ class FolderPreviewListBindingTest {
         adapter.bindNew()
         assertEquals(2, scans.get())
     }
+
+    private fun searchAdapter(viewType: FileViewType, dir: Path, root: Path): FileListAdapter =
+        FileListAdapter(
+            listener = stubListener(),
+            folderPreviewLoader = loaderOf { FolderPreviewSummary(null, null, 2, 1, false) },
+            mainDispatcher = Dispatchers.Unconfined
+        ).apply {
+            this.viewType = viewType
+            nameEllipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            showFolderPreview = true
+            replaceListAndIsSearching(listOf(folderItem(dir)), isSearching = true, searchDirectory = root)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+
+    @Test
+    fun searchHitInListReadsParentPath() {
+        val root = Paths.get("/tmp/mf-search")
+        val holder = searchAdapter(FileViewType.LIST, root.resolve("Trips/2025/Hit"), root).bindNew()
+        assertEquals(
+            "Hit, 2 files, 1 folder, $dateText, in Trips/2025",
+            holder.itemLayout.contentDescription.toString()
+        )
+    }
+
+    @Test
+    fun searchHitInGridReadsParentPath() {
+        val root = Paths.get("/tmp/mf-search")
+        val holder = searchAdapter(FileViewType.GRID, root.resolve("Trips/Hit"), root).bindNew()
+        assertEquals(
+            "Hit, 2 files, 1 folders, $dateText, in Trips",
+            holder.itemLayout.contentDescription.toString()
+        )
+    }
+
+    @Test
+    fun directHitWithoutParentPathKeepsDescription() {
+        val root = Paths.get("/tmp/mf-search")
+        val holder = searchAdapter(FileViewType.LIST, root.resolve("Hit"), root).bindNew()
+        assertEquals("Hit, 2 files, 1 folder, $dateText", holder.itemLayout.contentDescription.toString())
+    }
 }
