@@ -525,4 +525,22 @@ class FolderPreviewListBindingTest {
             )
         )
     }
+
+    @Test
+    fun folderBadgeIsAPlainOutlinedIconWithoutChipOrTint() {
+        val dir = Paths.get("/tmp/mf-list/Badge")
+        val holder = adapterOf(
+            listOf(folderItem(dir)),
+            loaderOf { FolderPreviewSummary(listOf(cover(it)), 1, 0, false) }
+        ).bindNew()
+        val badge = holder.folderBadgeImage!!
+        assertTrue(badge.isVisible)
+        assertEquals(null, badge.background)
+        assertEquals(null, badge.imageTintList)
+        assertEquals(0, badge.paddingLeft + badge.paddingTop + badge.paddingRight + badge.paddingBottom)
+        assertEquals(
+            R.drawable.folder_badge_18dp,
+            shadowOf(badge.drawable).createdFromResId
+        )
+    }
 }
