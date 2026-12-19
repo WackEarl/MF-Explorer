@@ -58,6 +58,7 @@ import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.toUserMessage
 import me.zhanghai.android.files.util.valueCompat
+import me.zhanghai.android.files.viewer.media.PlaybackPositionStore
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
@@ -93,6 +94,8 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
     private var resumePlayWhenReady = true
 
     private var source: VideoSource? = null
+    private var positionStore: PlaybackPositionStore? = null
+    private var positionKey: String? = null
     private var isFullscreen = false
     private var isSeekBarDragging = false
     private var swipeStartPositionMs = 0L
@@ -151,9 +154,17 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         this.source = source
         title = source.title(this) ?: getString(R.string.video_player_title)
 
+        val store = PlaybackPositionStore(this)
+        positionStore = store
+        val key = PlaybackPositionStore.keyFor(source.uri)
+        positionKey = key
         loop = AppSettings.VIDEO_PLAYER_LOOP.valueCompat
         speed = PlaybackSpeeds.nearest(AppSettings.VIDEO_PLAYER_SPEED.valueCompat)
-        savedInstanceState?.let { restoreState(it) }
+        if (savedInstanceState != null) {
+            restoreState(savedInstanceState)
+        } else {
+            resumePositionMs = store.get(key) ?: 0L
+        }
 
         binding.gestureLayout.listener = this
         setUpSeekActions()
@@ -233,6 +244,12 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         if (source != null) {
             initializePlayer()
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+
+        savePlaybackPosition(positionStore, positionKey, player)
     }
 
     override fun onStop() {
@@ -341,6 +358,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
 
     private fun releasePlayer() {
         val player = player ?: return
+        savePlaybackPosition(positionStore, positionKey, player)
         // Come back where the video was left, and paused: the user did not ask to hear it again.
         resumePositionMs = player.currentPosition
         resumePlayWhenReady = false
@@ -369,6 +387,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
                     player?.play()
                     return
                 }
+                savePlaybackPosition(positionStore, positionKey, player, ended = true)
             }
             if (playbackState == Player.STATE_READY) {
                 val duration = player?.duration ?: C.TIME_UNSET
@@ -387,6 +406,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
                 handler.post(ticker)
                 scheduleHideControls()
             } else {
+                savePlaybackPosition(positionStore, positionKey, player)
                 handler.removeCallbacks(hideControlsRunnable)
             }
             updateControls()
@@ -397,18 +417,6 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
             showError(errorMessageOf(error))
         }
     }
-
-    @StringRes
-    private fun errorMessageOf(error: PlaybackException): Int =
-        when (VideoErrorKind.fromErrorCode(error.errorCode)) {
-            VideoErrorKind.NOT_FOUND -> R.string.video_player_error_not_found
-            VideoErrorKind.NO_PERMISSION -> R.string.video_player_error_no_permission
-            VideoErrorKind.READ_FAILED -> R.string.video_player_error_read_failed
-            VideoErrorKind.DAMAGED -> R.string.video_player_error_damaged
-            VideoErrorKind.UNSUPPORTED -> R.string.video_player_error_unsupported
-            VideoErrorKind.DECODER -> R.string.video_player_error_decoder
-            VideoErrorKind.OTHER -> R.string.video_player_error_other
-        }
 
     private fun showError(@StringRes messageRes: Int) {
         val cause = player?.playerError
@@ -949,3 +957,35 @@ private fun fileProviderDisplayName(uri: Uri): String? {
     val name = decoded.substringAfterLast('/')
     return name.takeIf { it.isNotEmpty() }
 }
+
+private fun savePlaybackPosition(
+    store: PlaybackPositionStore?,
+    key: String?,
+    player: ExoPlayer?,
+    ended: Boolean = false
+) {
+    if (store == null || key == null || player == null) {
+        return
+    }
+    val durationMs = player.duration
+    if (durationMs != C.TIME_UNSET && durationMs > 0L) {
+        val positionMs = if (ended || player.playbackState == Player.STATE_ENDED) {
+            durationMs
+        } else {
+            player.currentPosition
+        }
+        store.save(key, positionMs, durationMs)
+    }
+}
+
+@StringRes
+private fun errorMessageOf(error: PlaybackException): Int =
+    when (VideoErrorKind.fromErrorCode(error.errorCode)) {
+        VideoErrorKind.NOT_FOUND -> R.string.video_player_error_not_found
+        VideoErrorKind.NO_PERMISSION -> R.string.video_player_error_no_permission
+        VideoErrorKind.READ_FAILED -> R.string.video_player_error_read_failed
+        VideoErrorKind.DAMAGED -> R.string.video_player_error_damaged
+        VideoErrorKind.UNSUPPORTED -> R.string.video_player_error_unsupported
+        VideoErrorKind.DECODER -> R.string.video_player_error_decoder
+        VideoErrorKind.OTHER -> R.string.video_player_error_other
+    }
