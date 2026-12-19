@@ -90,11 +90,8 @@ internal class FolderPreviewBinder(
         val lastModifiedMillis = file.attributes.lastModifiedTime().toMillis()
         val isRemotePath = path.isRemotePath
         // In list view the row's info line (search path, date) is already bound; the counts take
-        // the place a file's size has. Without previews the row stays as it is.
+        // the place a file's size has.
         val listDescription = holder.descriptionText?.text
-        if (holder.descriptionText != null && !showFolderPreview) {
-            return
-        }
         val cached = loader.peekCached(path, lastModifiedMillis, isRemotePath)
         if (cached != null) {
             applySummary(holder, file, cached, lastModifiedMillis, listDescription)
@@ -264,7 +261,7 @@ internal class FolderPreviewBinder(
                 .append(context.getString(R.string.file_item_description_separator))
                 .append(countsText)
         }
-        if (summary.previewCandidates.isNotEmpty()) {
+        if (showFolderPreview && summary.previewCandidates.isNotEmpty()) {
             loadListCandidate(holder, file.path, summary, candidateIndex = 0)
         }
     }

@@ -237,7 +237,7 @@ class FolderPreviewListBindingTest {
     }
 
     @Test
-    fun switchOffKeepsTodaysRowAndDoesNotScan() {
+    fun switchOffHidesCoverButKeepsCounts() {
         val scans = AtomicInteger(0)
         val images = Images()
         val dir = Paths.get("/tmp/mf-list/Off")
@@ -248,28 +248,32 @@ class FolderPreviewListBindingTest {
             showPreview = false
         )
         val holder = adapter.bindNew()
-        assertEquals(0, scans.get())
+        assertEquals(1, scans.get())
         assertEquals(0, images.loads.get())
-        assertEquals(dateText, holder.descriptionText!!.text.toString())
-        assertEquals(0, iconSpans(holder))
+        assertEquals(dateText + separator + counts("12", "3"), holder.descriptionText!!.text.toString())
+        assertEquals(2, iconSpans(holder))
+        assertEquals(
+            "Off, 12 files, 3 folders, $dateText",
+            holder.itemLayout.contentDescription.toString()
+        )
         assertTrue(holder.iconImage.isVisible)
         assertFalse(holder.thumbnailImage.isVisible)
         assertFalse(holder.folderBadgeImage!!.isVisible)
     }
 
     @Test
-    fun turningSwitchOffAfterLoadRestoresTodaysRow() {
+    fun turningSwitchOffAfterLoadHidesCoverAndBadgeOnly() {
         val dir = Paths.get("/tmp/mf-list/Toggle")
         val adapter = adapterOf(
             listOf(folderItem(dir)),
             loaderOf { FolderPreviewSummary(listOf(cover(it)), 12, 3, false) }
         )
         val holder = adapter.bindNew()
-        assertEquals(2, iconSpans(holder))
+        assertTrue(holder.folderBadgeImage!!.isVisible)
         adapter.showFolderPreview = false
         adapter.onBindViewHolder(holder, 0, emptyList())
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(dateText, holder.descriptionText!!.text.toString())
+        assertEquals(dateText + separator + counts("12", "3"), holder.descriptionText!!.text.toString())
         assertTrue(holder.iconImage.isVisible)
         assertFalse(holder.folderBadgeImage!!.isVisible)
         assertFalse(holder.thumbnailImage.isVisible)

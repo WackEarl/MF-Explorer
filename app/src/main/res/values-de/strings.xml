@@ -717,7 +717,7 @@
     <string name="settings_black_night_mode">Schwarzer Nachtmodus</string>
     <string name="settings_file_list_animation_title">Dateiliste animieren</string>
     <string name="settings_show_folder_preview_title">Ordnervorschau anzeigen</string>
-    <string name="settings_show_folder_preview_summary">Zeigt Vorschaubild und Anzahl der Einträge auf Ordnern im Raster und in der Liste; aus zeigt im Raster nur Zähler und Datum</string>
+    <string name="settings_show_folder_preview_summary">Zeigt ein Bild oder Video als Vorschau auf Ordnern im Raster und in der Liste; aus zeigt Zähler und Datum</string>
     <string name="settings_file_name_ellipsize_title">Langen Dateinamen anzeigen</string>
     <string-array name="settings_file_name_ellipsize_entries">
         <item>Den Anfang kürzen</item>
