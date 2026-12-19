@@ -30,7 +30,7 @@ android {
         //noinspection OldTargetApi
         targetSdk 36
         versionCode 120
-        versionName "2.5.0-rc2"
+        versionName '2.5.0-rc2'
         testInstrumentationRunner 'me.zhanghai.android.files.StorageAccessRunner'
         resValue 'string', 'app_version', versionName + ' (' + versionCode + ')'
         buildConfigField 'String', 'FILE_PROVIDER_AUTHORITY', 'APPLICATION_ID + ".file_provider"'
