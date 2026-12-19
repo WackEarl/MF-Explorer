@@ -110,14 +110,16 @@ class VideoPlayerResumePositionTest {
 
         val secondController = start(uri)
         val secondActivity = secondController.get()
-        val resumeField = VideoPlayerActivity::class.java.getDeclaredField("resumePositionMs")
-            .apply { isAccessible = true }
-        val playerField = VideoPlayerActivity::class.java.getDeclaredField("player")
-            .apply { isAccessible = true }
-        val reopenedPlayer = playerField.get(secondActivity) as ExoPlayer
+        val (_, reopenedPosition) = installFakePlaybackState(
+            secondActivity, durationMs = 600_000L, initialPositionMs = 0L,
+            playbackState = Player.STATE_BUFFERING
+        )
+        playerListener(secondActivity).onTimelineChanged(
+            androidx.media3.common.Timeline.EMPTY,
+            Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE
+        )
 
-        assertEquals(150_000L, resumeField.getLong(secondActivity))
-        assertEquals(150_000L, reopenedPlayer.currentPosition)
+        assertEquals(150_000L, reopenedPosition())
         secondController.pause().stop().destroy()
     }
 
@@ -221,20 +223,32 @@ class VideoPlayerResumePositionTest {
     }
 
     @Test
-    fun aStoredPositionBeyondTheActualDurationStartsFromTheBeginning() {
-        val uri = "content://com.example.documents/movies/replaced.mp4"
+    @androidx.annotation.OptIn(UnstableApi::class)
+    fun aStoredPositionIsOnlyAppliedOnceTheDurationIsKnown() {
+        val uri = "content://com.example.documents/movies/replaced-shorter.mp4"
         PlaybackPositionStore.getInstance(context)
             .save(PlaybackPositionStore.keyFor(Uri.parse(uri)), 400_000L, 600_000L)
         val controller = start(uri)
         val activity = controller.get()
-        val (_, position) = installFakePlaybackState(
-            activity, durationMs = 300_000L, initialPositionMs = 400_000L
-        )
+        val playerField = VideoPlayerActivity::class.java.getDeclaredField("player")
+            .apply { isAccessible = true }
 
-        playerListener(activity).onPlaybackStateChanged(Player.STATE_READY)
+        // The duration is not known yet, so the player must not start at the stored position,
+        // which may lie beyond the end of a file that was replaced by a shorter one.
+        assertEquals(0L, (playerField.get(activity) as ExoPlayer).currentPosition)
+
+        val (_, position) = installFakePlaybackState(
+            activity, durationMs = 300_000L, initialPositionMs = 0L,
+            playbackState = Player.STATE_BUFFERING
+        )
+        playerListener(activity).onTimelineChanged(
+            androidx.media3.common.Timeline.EMPTY,
+            Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE
+        )
 
         assertEquals(0L, position())
         assertEquals(null, storedPosition(uri))
         controller.pause().stop().destroy()
     }
 }
+
