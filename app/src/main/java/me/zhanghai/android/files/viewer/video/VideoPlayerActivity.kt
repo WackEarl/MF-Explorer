@@ -156,6 +156,8 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         savedInstanceState?.let { restoreState(it) }
 
         binding.gestureLayout.listener = this
+        setUpSeekActions()
+        observeSettings()
         binding.playPauseButton.setOnClickListener { togglePlayPause() }
         binding.abButton.setOnClickListener { onAbButton() }
         binding.loopButton.setOnClickListener { setLoop(!loop) }
@@ -198,6 +200,31 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
             }
         )
         updateControls()
+    }
+
+    private fun setUpSeekActions() {
+        // TalkBack users cannot double tap a side of the video, so the seeks are also actions.
+        ViewCompat.addAccessibilityAction(
+            binding.gestureLayout, getString(R.string.video_player_seek_backward_action)
+        ) { _, _ ->
+            seekBy(-DoubleTapSeek.STEP_MS)
+            true
+        }
+        ViewCompat.addAccessibilityAction(
+            binding.gestureLayout, getString(R.string.video_player_seek_forward_action)
+        ) { _, _ ->
+            seekBy(DoubleTapSeek.STEP_MS)
+            true
+        }
+    }
+
+    private fun observeSettings() {
+        // The loop and the speed are app-wide settings, so a change elsewhere applies here too.
+        AppSettings.VIDEO_PLAYER_LOOP.observe(this) { if (it != loop) applyLoop(it) }
+        AppSettings.VIDEO_PLAYER_SPEED.observe(this) {
+            val value = PlaybackSpeeds.nearest(it)
+            if (value != speed) applySpeed(value)
+        }
     }
 
     override fun onStart() {
@@ -418,20 +445,28 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
     }
 
     private fun setLoop(loop: Boolean) {
-        this.loop = loop
         AppSettings.VIDEO_PLAYER_LOOP.putValue(loop)
+        applyLoop(loop)
+        scheduleHideControls()
+    }
+
+    private fun applyLoop(loop: Boolean) {
+        this.loop = loop
         player?.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         updateLoopButton()
-        scheduleHideControls()
     }
 
     private fun setSpeed(speed: Float) {
         val normalized = PlaybackSpeeds.nearest(speed)
-        this.speed = normalized
         AppSettings.VIDEO_PLAYER_SPEED.putValue(normalized)
-        player?.setPlaybackSpeed(normalized)
-        updateSpeedButton()
+        applySpeed(normalized)
         scheduleHideControls()
+    }
+
+    private fun applySpeed(speed: Float) {
+        this.speed = speed
+        player?.setPlaybackSpeed(speed)
+        updateSpeedButton()
     }
 
     private fun showSpeedMenu() {
@@ -631,23 +666,31 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         }
     }
 
-    override fun onDoubleTapSeek(zone: DoubleTapZone, stepMs: Long, totalDeltaMs: Long) {
-        val player = player ?: return
-        val duration = player.duration
-        val target = if (duration != C.TIME_UNSET) {
-            DoubleTapSeek.targetPosition(player.currentPosition, stepMs, duration)
-        } else {
-            null
-        }
-        if (target != null) {
-            player.seekTo(target)
-            tick()
-            showSeekOverlay(zone, totalDeltaMs)
+    override fun onSeekStep(zone: DoubleTapZone, stepMs: Long): Long = seekBy(stepMs)
+
+    override fun onSeekBurst(zone: DoubleTapZone, totalMs: Long) {
+        if (player != null) {
+            showSeekOverlay(zone, totalMs)
         }
     }
 
+    /**
+     * Seeks by [deltaMs] and returns how far the position really moved. Nothing is sent to the
+     * player when it is already at the start, or at the end, or when the end is unknown.
+     */
+    private fun seekBy(deltaMs: Long): Long {
+        val player = player ?: return 0L
+        val position = player.currentPosition
+        val target = DoubleTapSeek.targetPosition(position, deltaMs, player.duration)
+        if (target != null) {
+            player.seekTo(target)
+            tick()
+        }
+        return if (target != null) target - position else 0L
+    }
+
     private fun showSeekOverlay(zone: DoubleTapZone, totalDeltaMs: Long) {
-        val seconds = (abs(totalDeltaMs) / MILLIS_PER_SECOND).toInt()
+        val seconds = (abs(totalDeltaMs) + MILLIS_PER_SECOND / 2) / MILLIS_PER_SECOND
         val (shown, hidden, formatRes) = if (zone == DoubleTapZone.LEFT) {
             Triple(
                 binding.seekBackwardOverlay,
@@ -662,7 +705,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
             )
         }
         hidden.visibility = View.GONE
-        shown.text = getString(formatRes, seconds)
+        shown.text = getString(formatRes, seconds.toInt())
         shown.visibility = View.VISIBLE
         shown.animate().cancel()
         shown.alpha = SEEK_OVERLAY_PULSE_ALPHA

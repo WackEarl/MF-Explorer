@@ -45,39 +45,58 @@ class DoubleTapSeekTest {
     }
 
     @Test
-    fun targetPositionReturnsNullWhenDurationIsUnknown() {
-        assertNull(DoubleTapSeek.targetPosition(10_000L, 10_000L, 0L))
-        assertNull(DoubleTapSeek.targetPosition(10_000L, -10_000L, -1L))
+    fun targetPositionIsNullWhenAlreadyAtTheStartOrTheEnd() {
+        assertNull(DoubleTapSeek.targetPosition(0L, -10_000L, 60_000L))
+        assertNull(DoubleTapSeek.targetPosition(60_000L, 10_000L, 60_000L))
     }
 
     @Test
-    fun accumulatorSumsRapidTapsOnSameSideAndResetsAfterWindow() {
+    fun withoutAKnownDurationOnlySeekingBackIsPossible() {
+        val unset = Long.MIN_VALUE + 1 // C.TIME_UNSET
+        assertNull(DoubleTapSeek.targetPosition(10_000L, 10_000L, unset))
+        assertNull(DoubleTapSeek.targetPosition(10_000L, 10_000L, 0L))
+        assertEquals(0L, DoubleTapSeek.targetPosition(4_000L, -10_000L, unset))
+        assertEquals(20_000L, DoubleTapSeek.targetPosition(30_000L, -10_000L, unset))
+        assertNull(DoubleTapSeek.targetPosition(0L, -10_000L, unset))
+    }
+
+    @Test
+    fun accumulatorSumsWhatTheSeeksReallyMovedAndResetsAfterTheWindow() {
         val acc = DoubleTapSeekAccumulator(burstWindowMs = 800L)
 
-        assertEquals(10_000L, acc.onSeekTap(DoubleTapZone.RIGHT, nowMs = 1_000L))
+        assertEquals(10_000L, acc.onSeekTap(DoubleTapZone.RIGHT, 1_000L, 10_000L))
         assertTrue(acc.isBurstActive(DoubleTapZone.RIGHT, nowMs = 1_400L))
         assertFalse(acc.isBurstActive(DoubleTapZone.LEFT, nowMs = 1_400L))
         assertFalse(acc.isBurstActive(DoubleTapZone.CENTER, nowMs = 1_400L))
 
-        assertEquals(20_000L, acc.onSeekTap(DoubleTapZone.RIGHT, nowMs = 1_400L))
-        assertEquals(30_000L, acc.onSeekTap(DoubleTapZone.RIGHT, nowMs = 1_900L))
+        assertEquals(20_000L, acc.onSeekTap(DoubleTapZone.RIGHT, 1_400L, 10_000L))
+        // At the end only 3 s were left, and then nothing.
+        assertEquals(23_000L, acc.onSeekTap(DoubleTapZone.RIGHT, 1_900L, 3_000L))
+        assertEquals(23_000L, acc.onSeekTap(DoubleTapZone.RIGHT, 2_300L, 0L))
 
-        // After the burst window expires, the next tap starts fresh.
-        assertFalse(acc.isBurstActive(DoubleTapZone.RIGHT, nowMs = 2_800L))
-        assertEquals(10_000L, acc.onSeekTap(DoubleTapZone.RIGHT, nowMs = 2_800L))
+        assertFalse(acc.isBurstActive(DoubleTapZone.RIGHT, nowMs = 3_200L))
+        assertEquals(10_000L, acc.onSeekTap(DoubleTapZone.RIGHT, 3_200L, 10_000L))
     }
 
     @Test
     fun accumulatorResetsWhenSwitchingSideOrResetting() {
         val acc = DoubleTapSeekAccumulator(burstWindowMs = 800L)
 
-        assertEquals(10_000L, acc.onSeekTap(DoubleTapZone.RIGHT, nowMs = 1_000L))
-        assertEquals(-10_000L, acc.onSeekTap(DoubleTapZone.LEFT, nowMs = 1_200L))
-        assertEquals(-20_000L, acc.onSeekTap(DoubleTapZone.LEFT, nowMs = 1_500L))
+        assertEquals(10_000L, acc.onSeekTap(DoubleTapZone.RIGHT, 1_000L, 10_000L))
+        assertEquals(-10_000L, acc.onSeekTap(DoubleTapZone.LEFT, 1_200L, -10_000L))
+        assertEquals(-20_000L, acc.onSeekTap(DoubleTapZone.LEFT, 1_500L, -10_000L))
 
         acc.reset()
         assertNull(acc.activeZone)
         assertEquals(0L, acc.accumulatedMs)
         assertFalse(acc.isBurstActive(DoubleTapZone.LEFT, nowMs = 1_600L))
+    }
+
+    @Test
+    fun nearestSpeedOfANonFiniteValueIsNormal() {
+        assertEquals(1f, PlaybackSpeeds.nearest(Float.NaN), 0f)
+        assertEquals(1f, PlaybackSpeeds.nearest(Float.POSITIVE_INFINITY), 0f)
+        assertEquals(1f, PlaybackSpeeds.nearest(Float.NEGATIVE_INFINITY), 0f)
+        assertEquals(0.5f, PlaybackSpeeds.nearest(0.55f), 0f)
     }
 }

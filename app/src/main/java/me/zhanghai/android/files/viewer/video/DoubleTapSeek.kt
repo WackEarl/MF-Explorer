@@ -38,14 +38,23 @@ object DoubleTapSeek {
         }
 
     /**
-     * Target position after applying [deltaMs] to [currentPositionMs], clamped to `0..durationMs`.
-     * Returns `null` when [durationMs] is unknown or non-positive.
+     * The position after a seek of [deltaMs] from [currentPositionMs], or null if the seek would
+     * not move the position, so that nothing is sent to the player at the start or the end.
+     *
+     * With a known [durationMs] the target is kept inside 0..durationMs. With an unknown duration
+     * (C.TIME_UNSET or any value that is not positive) the end is unknown, so only seeking back is
+     * possible, down to 0.
      */
     fun targetPosition(currentPositionMs: Long, deltaMs: Long, durationMs: Long): Long? {
-        if (durationMs <= 0L) {
-            return null
+        val position = currentPositionMs.coerceAtLeast(0L)
+        val target = if (durationMs > 0L) {
+            (position + deltaMs).coerceIn(0L, maxOf(durationMs, position))
+        } else if (deltaMs < 0L) {
+            (position + deltaMs).coerceAtLeast(0L)
+        } else {
+            position
         }
-        return (currentPositionMs + deltaMs).coerceIn(0L, durationMs)
+        return target.takeIf { it != position }
     }
 }
 
@@ -70,16 +79,19 @@ class DoubleTapSeekAccumulator(
             nowMs >= lastTapMs &&
             nowMs - lastTapMs <= burstWindowMs
 
-    fun onSeekTap(zone: DoubleTapZone, nowMs: Long): Long {
-        val step = DoubleTapSeek.stepMs(zone)
-        if (step == 0L) {
+    /**
+     * Counts a seek tap on [zone] that moved the position by [appliedMs], which is less than a step
+     * or 0 at the start or the end. Returns the sum of the burst, which is what the overlay shows.
+     */
+    fun onSeekTap(zone: DoubleTapZone, nowMs: Long, appliedMs: Long): Long {
+        if (zone == DoubleTapZone.CENTER) {
             reset()
             return 0L
         }
         accumulatedMs = if (isBurstActive(zone, nowMs)) {
-            accumulatedMs + step
+            accumulatedMs + appliedMs
         } else {
-            step
+            appliedMs
         }
         activeZone = zone
         lastTapMs = nowMs

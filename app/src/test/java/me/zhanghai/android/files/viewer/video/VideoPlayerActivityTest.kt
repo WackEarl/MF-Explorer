@@ -382,6 +382,7 @@ class VideoPlayerActivityTest {
         var singleTaps = 0
         var centerDoubleTaps = 0
         val seeks = mutableListOf<Triple<DoubleTapZone, Long, Long>>()
+        var lastStep = 0L
         layout.listener = object : VideoGestureLayout.Listener {
             override fun onTap() {
                 singleTaps++
@@ -389,8 +390,12 @@ class VideoPlayerActivityTest {
             override fun onDoubleTap() {
                 centerDoubleTaps++
             }
-            override fun onDoubleTapSeek(zone: DoubleTapZone, stepMs: Long, totalDeltaMs: Long) {
-                seeks += Triple(zone, stepMs, totalDeltaMs)
+            override fun onSeekStep(zone: DoubleTapZone, stepMs: Long): Long {
+                lastStep = stepMs
+                return stepMs
+            }
+            override fun onSeekBurst(zone: DoubleTapZone, totalMs: Long) {
+                seeks += Triple(zone, lastStep, totalMs)
             }
             override fun onSwipeStart(action: SwipeAction) = Unit
             override fun onSwipe(action: SwipeAction, dx: Float, dy: Float) = Unit
@@ -438,5 +443,209 @@ class VideoPlayerActivityTest {
         tap(800f, 7_000L)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
         assertEquals(1, singleTaps)
+    }
+    private fun touch(down: Long, time: Long, action: Int, vararg xs: Float): MotionEvent {
+        val properties = Array(xs.size) {
+            MotionEvent.PointerProperties().apply {
+                id = it
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            }
+        }
+        val coords = Array(xs.size) { i ->
+            MotionEvent.PointerCoords().apply {
+                x = xs[i]
+                y = 300f
+                pressure = 1f
+                size = 1f
+            }
+        }
+        return MotionEvent.obtain(
+            down, time, action, xs.size, properties, coords, 0, 0, 1f, 1f, 0, 0, 0, 0
+        )
+    }
+
+    private fun send(layout: VideoGestureLayout, event: MotionEvent) {
+        layout.onTouchEvent(event)
+        event.recycle()
+    }
+
+    private val secondPointerDown =
+        MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+    private val secondPointerUp =
+        MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+
+
+    private class SeekRecorder {
+        var singleTaps = 0
+        var centerDoubleTaps = 0
+        val seeks = mutableListOf<DoubleTapZone>()
+        val totals = mutableListOf<Long>()
+
+        /** How far each seek moves, 0 as at the start or the end of the video. */
+        var applied = DoubleTapSeek.STEP_MS
+    }
+
+    private fun seekRecordingLayout(
+        rtl: Boolean = false
+    ): Pair<VideoGestureLayout, SeekRecorder> {
+        val layout = VideoGestureLayout(context)
+        if (rtl) {
+            layout.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        layout.layout(0, 0, 900, 600)
+        val rec = SeekRecorder()
+        layout.listener = object : VideoGestureLayout.Listener {
+            override fun onTap() {
+                rec.singleTaps++
+            }
+            override fun onDoubleTap() {
+                rec.centerDoubleTaps++
+            }
+            override fun onSeekStep(zone: DoubleTapZone, stepMs: Long): Long {
+                rec.seeks += zone
+                return if (stepMs < 0) -rec.applied else rec.applied
+            }
+            override fun onSeekBurst(zone: DoubleTapZone, totalMs: Long) {
+                rec.totals += totalMs
+            }
+            override fun onSwipeStart(action: SwipeAction) = Unit
+            override fun onSwipe(action: SwipeAction, dx: Float, dy: Float) = Unit
+            override fun onSwipeEnd(action: SwipeAction, cancelled: Boolean) = Unit
+            override fun onZoomChanged(zoom: VideoZoom) = Unit
+        }
+        return layout to rec
+    }
+
+    @Test
+    fun aPinchRightAfterATapDoesNotSeek() {
+        val (layout, rec) = seekRecordingLayout()
+        send(layout, touch(1_000L, 1_000L, MotionEvent.ACTION_DOWN, 800f))
+        send(layout, touch(1_000L, 1_020L, MotionEvent.ACTION_UP, 800f))
+        // The second finger of a pinch comes down shortly after the first, in the right zone.
+        send(layout, touch(1_100L, 1_100L, MotionEvent.ACTION_DOWN, 800f))
+        send(layout, touch(1_100L, 1_110L, secondPointerDown, 800f, 600f))
+        send(layout, touch(1_100L, 1_130L, MotionEvent.ACTION_MOVE, 850f, 500f))
+        send(layout, touch(1_100L, 1_150L, MotionEvent.ACTION_MOVE, 900f, 400f))
+        send(layout, touch(1_100L, 1_170L, secondPointerUp, 900f, 400f))
+        send(layout, touch(1_100L, 1_190L, MotionEvent.ACTION_UP, 900f))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+
+        assertEquals(emptyList<DoubleTapZone>(), rec.seeks)
+        assertEquals(0, rec.centerDoubleTaps)
+    }
+
+    @Test
+    fun aCancelledGestureEndsTheSeekBurst() {
+        val (layout, rec) = seekRecordingLayout()
+        send(layout, touch(1_000L, 1_000L, MotionEvent.ACTION_DOWN, 800f))
+        send(layout, touch(1_000L, 1_020L, MotionEvent.ACTION_UP, 800f))
+        send(layout, touch(1_100L, 1_100L, MotionEvent.ACTION_DOWN, 800f))
+        send(layout, touch(1_100L, 1_120L, MotionEvent.ACTION_UP, 800f))
+        assertEquals(listOf(DoubleTapZone.RIGHT), rec.seeks)
+
+        send(layout, touch(1_300L, 1_300L, MotionEvent.ACTION_DOWN, 800f))
+        send(layout, touch(1_300L, 1_320L, MotionEvent.ACTION_CANCEL, 800f))
+        // Inside the burst window, but the cancel ended the burst: a plain tap, no seek.
+        send(layout, touch(1_500L, 1_500L, MotionEvent.ACTION_DOWN, 800f))
+        send(layout, touch(1_500L, 1_520L, MotionEvent.ACTION_UP, 800f))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+
+        assertEquals(listOf(DoubleTapZone.RIGHT), rec.seeks)
+        assertEquals(1, rec.singleTaps)
+    }
+
+    private fun doubleTap(layout: VideoGestureLayout, x: Float, timeMs: Long) {
+        send(layout, touch(timeMs, timeMs, MotionEvent.ACTION_DOWN, x))
+        send(layout, touch(timeMs, timeMs + 20L, MotionEvent.ACTION_UP, x))
+        send(layout, touch(timeMs + 100L, timeMs + 100L, MotionEvent.ACTION_DOWN, x))
+        send(layout, touch(timeMs + 100L, timeMs + 120L, MotionEvent.ACTION_UP, x))
+    }
+
+    @Test
+    fun theSecondTapSeeksWhenItsFingerIsLiftedNotWhenItComesDown() {
+        val (layout, rec) = seekRecordingLayout()
+        send(layout, touch(1_000L, 1_000L, MotionEvent.ACTION_DOWN, 800f))
+        send(layout, touch(1_000L, 1_020L, MotionEvent.ACTION_UP, 800f))
+        send(layout, touch(1_100L, 1_100L, MotionEvent.ACTION_DOWN, 800f))
+        assertEquals(emptyList<DoubleTapZone>(), rec.seeks)
+        send(layout, touch(1_100L, 1_120L, MotionEvent.ACTION_UP, 800f))
+        assertEquals(listOf(DoubleTapZone.RIGHT), rec.seeks)
+    }
+
+    @Test
+    fun aSeekAtTheEndDoesNotCountUpTheOverlay() {
+        val (layout, rec) = seekRecordingLayout()
+        rec.applied = 4_000L
+        doubleTap(layout, 800f, 1_000L)
+        rec.applied = 0L
+        send(layout, touch(1_300L, 1_300L, MotionEvent.ACTION_DOWN, 800f))
+        send(layout, touch(1_300L, 1_320L, MotionEvent.ACTION_UP, 800f))
+        send(layout, touch(1_500L, 1_500L, MotionEvent.ACTION_DOWN, 800f))
+        send(layout, touch(1_500L, 1_520L, MotionEvent.ACTION_UP, 800f))
+
+        // The overlay shows the 4 s that were possible, not +10 s, +20 s, +30 s.
+        assertEquals(listOf(4_000L, 4_000L, 4_000L), rec.totals)
+    }
+
+    @Test
+    fun zonesArePhysicalAlsoInRightToLeft() {
+        val (layout, rec) = seekRecordingLayout(rtl = true)
+        doubleTap(layout, 100f, 1_000L)
+        doubleTap(layout, 800f, 3_000L)
+        assertEquals(listOf(DoubleTapZone.LEFT, DoubleTapZone.RIGHT), rec.seeks)
+        assertEquals(listOf(-DoubleTapSeek.STEP_MS, DoubleTapSeek.STEP_MS), rec.totals)
+    }
+
+    @Test
+    fun seekOverlaysSitOnTheirPhysicalSideAndAreHiddenFromAccessibility() {
+        val controller = start()
+        val activity = controller.get()
+        val back = activity.findViewById<TextView>(R.id.seekBackwardOverlay)
+        val forward = activity.findViewById<TextView>(R.id.seekForwardOverlay)
+        val backGravity =
+            (back.layoutParams as android.widget.FrameLayout.LayoutParams).gravity
+        val forwardGravity =
+            (forward.layoutParams as android.widget.FrameLayout.LayoutParams).gravity
+        assertEquals(android.view.Gravity.LEFT, backGravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
+        assertEquals(android.view.Gravity.RIGHT, forwardGravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, back.importantForAccessibility)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, forward.importantForAccessibility)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun theSeeksAreAccessibilityActionsOfTheVideo() {
+        val controller = start()
+        val activity = controller.get()
+        val info = activity.findViewById<View>(R.id.gestureLayout).createAccessibilityNodeInfo()
+        val labels = info.actionList.mapNotNull { it.label?.toString() }
+        assertTrue(labels.toString(), context.getString(R.string.video_player_seek_backward_action) in labels)
+        assertTrue(labels.toString(), context.getString(R.string.video_player_seek_forward_action) in labels)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun aSeekWithoutAKnownEndDoesNotGoForwardAndNotBelowTheStart() {
+        val controller = start()
+        val activity = controller.get()
+        val seekBy = VideoPlayerActivity::class.java.getDeclaredMethod(
+            "seekBy", Long::class.javaPrimitiveType
+        ).apply { isAccessible = true }
+        // The video cannot be read on Robolectric: the position is 0 and the duration unknown.
+        assertEquals(0L, seekBy.invoke(activity, DoubleTapSeek.STEP_MS))
+        assertEquals(0L, seekBy.invoke(activity, -DoubleTapSeek.STEP_MS))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun loopAndSpeedChangedElsewhereApplyLive() {
+        val controller = start()
+        val activity = controller.get()
+        AppSettings.VIDEO_PLAYER_LOOP.putValue(true)
+        AppSettings.VIDEO_PLAYER_SPEED.putValue(0.25f)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1f, activity.findViewById<ImageButton>(R.id.loopButton).alpha, 0f)
+        assertEquals("0.25×", activity.findViewById<TextView>(R.id.speedButton).text.toString())
+        controller.pause().stop().destroy()
     }
 }

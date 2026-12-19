@@ -40,8 +40,14 @@ class VideoGestureLayout @JvmOverloads constructor(
 
         fun onDoubleTap()
 
-        /** A double tap (or rapid follow-up tap) on the left or right zone requested a seek. */
-        fun onDoubleTapSeek(zone: DoubleTapZone, stepMs: Long, totalDeltaMs: Long)
+        /**
+         * A double tap, or a quick further tap, on the left or the right zone asks for a seek of
+         * [stepMs]. Returns how far the position really moved, 0 at the start or the end.
+         */
+        fun onSeekStep(zone: DoubleTapZone, stepMs: Long): Long
+
+        /** The seeks of the current burst on [zone] moved the position by [totalMs] in all. */
+        fun onSeekBurst(zone: DoubleTapZone, totalMs: Long)
 
         /** A swipe was recognized. */
         fun onSwipeStart(action: SwipeAction)
@@ -76,11 +82,9 @@ class VideoGestureLayout @JvmOverloads constructor(
             override fun onSingleTapUp(e: MotionEvent): Boolean {
                 if (!multiTouch) {
                     val zone = DoubleTapSeek.zone(e.x, width.toFloat())
-                    val now = e.eventTime
-                    if (seekAccumulator.isBurstActive(zone, now)) {
+                    if (seekAccumulator.isBurstActive(zone, e.eventTime)) {
                         burstConsumedSingleTap = true
-                        val total = seekAccumulator.onSeekTap(zone, now)
-                        listener?.onDoubleTapSeek(zone, DoubleTapSeek.stepMs(zone), total)
+                        seek(zone, e.eventTime)
                         return true
                     }
                 }
@@ -99,22 +103,36 @@ class VideoGestureLayout @JvmOverloads constructor(
                 return true
             }
 
-            override fun onDoubleTap(e: MotionEvent): Boolean {
-                if (multiTouch) {
-                    return false
+            // The second tap counts when its finger is lifted, not when it comes down: the
+            // second finger of a pinch may come down right after a tap, and must not seek.
+            override fun onDoubleTap(e: MotionEvent): Boolean = true
+
+            override fun onDoubleTapEvent(e: MotionEvent): Boolean {
+                if (e.actionMasked != MotionEvent.ACTION_UP || multiTouch) {
+                    return true
                 }
                 val zone = DoubleTapSeek.zone(e.x, width.toFloat())
                 if (zone == DoubleTapZone.CENTER) {
                     seekAccumulator.reset()
                     listener?.onDoubleTap()
                 } else {
-                    val total = seekAccumulator.onSeekTap(zone, e.eventTime)
-                    listener?.onDoubleTapSeek(zone, DoubleTapSeek.stepMs(zone), total)
+                    seek(zone, e.eventTime)
                 }
                 return true
             }
         }
     )
+
+    private fun seek(zone: DoubleTapZone, timeMs: Long) {
+        val listener = listener ?: return
+        val applied = listener.onSeekStep(zone, DoubleTapSeek.stepMs(zone))
+        listener.onSeekBurst(zone, seekAccumulator.onSeekTap(zone, timeMs, applied))
+    }
+
+    private fun resetTaps() {
+        seekAccumulator.reset()
+        burstConsumedSingleTap = false
+    }
 
     private val scaleGestureDetector = ScaleGestureDetector(
         context,
@@ -179,8 +197,7 @@ class VideoGestureLayout @JvmOverloads constructor(
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 multiTouch = true
-                seekAccumulator.reset()
-                burstConsumedSingleTap = false
+                resetTaps()
                 endSwipe(cancelled = true)
                 updateCenter(event, excludedIndex = -1)
             }
@@ -196,7 +213,11 @@ class VideoGestureLayout @JvmOverloads constructor(
                 }
             }
             MotionEvent.ACTION_UP -> endSwipe(cancelled = false)
-            MotionEvent.ACTION_CANCEL -> endSwipe(cancelled = true)
+            MotionEvent.ACTION_CANCEL -> {
+                resetTaps()
+                multiTouch = false
+                endSwipe(cancelled = true)
+            }
         }
         return true
     }
@@ -210,8 +231,7 @@ class VideoGestureLayout @JvmOverloads constructor(
         if (swipeAction == SwipeAction.NONE) {
             swipeAction = SwipeGesture.decide(downX, width.toFloat(), dx, dy, touchSlop)
             if (swipeAction != SwipeAction.NONE) {
-                seekAccumulator.reset()
-                burstConsumedSingleTap = false
+                resetTaps()
                 listener?.onSwipeStart(swipeAction)
             }
         }
