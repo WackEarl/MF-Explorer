@@ -1,0 +1,424 @@
+/*
+ * Copyright (c) 2026 WackEarl
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.filelist
+
+import android.content.Context
+import android.os.Looper
+import android.text.Spanned
+import android.text.style.ImageSpan
+import android.view.ContextThemeWrapper
+import android.widget.FrameLayout
+import androidx.core.view.isVisible
+import java8.nio.file.Path
+import java8.nio.file.Paths
+import java8.nio.file.attribute.BasicFileAttributes
+import java8.nio.file.attribute.FileTime
+import kotlinx.coroutines.Dispatchers
+import me.zhanghai.android.files.R
+import me.zhanghai.android.files.file.FileItem
+import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.file.formatShort
+import me.zhanghai.android.files.provider.FileSystemProviders
+import me.zhanghai.android.files.settings.Settings
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import java.text.Collator
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class FolderPreviewListBindingTest {
+    private lateinit var themedContext: Context
+
+    @Before
+    fun setUp() {
+        val app = RuntimeEnvironment.getApplication()
+        Class.forName("me.zhanghai.android.files.app.AppProviderKt")
+            .getDeclaredField("application")
+            .apply { isAccessible = true }
+            .set(null, app)
+        if (!FileSystemProviders.isInstalled) {
+            FileSystemProviders.install()
+        }
+        themedContext = ContextThemeWrapper(app, R.style.Theme_MaterialFiles_Material3)
+        Settings.SHOW_FOLDER_PREVIEW.putValue(true)
+    }
+
+    private fun stubListener(): FileListAdapter.Listener = Proxy.newProxyInstance(
+        FileListAdapter.Listener::class.java.classLoader,
+        arrayOf(FileListAdapter.Listener::class.java)
+    ) { _, _, _ -> Unit } as FileListAdapter.Listener
+
+    private fun attrs(isDirectory: Boolean): BasicFileAttributes =
+        object : BasicFileAttributes {
+            override fun lastModifiedTime(): FileTime =
+                FileTime.from(Instant.ofEpochSecond(1_760_000_000L))
+            override fun lastAccessTime(): FileTime = FileTime.fromMillis(0)
+            override fun creationTime(): FileTime = FileTime.fromMillis(0)
+            override fun isRegularFile(): Boolean = !isDirectory
+            override fun isDirectory(): Boolean = isDirectory
+            override fun isSymbolicLink(): Boolean = false
+            override fun isOther(): Boolean = false
+            override fun size(): Long = 0L
+            override fun fileKey(): Any? = null
+        }
+
+    private fun folderItem(path: Path): FileItem = FileItem(
+        path = path,
+        nameCollationKey = Collator.getInstance().getCollationKey(path.name),
+        attributesNoFollowLinks = attrs(isDirectory = true),
+        symbolicLinkTarget = null,
+        symbolicLinkTargetAttributes = null,
+        isHidden = false,
+        mimeType = MimeType.DIRECTORY
+    )
+
+    private val dateText: String
+        get() = Instant.ofEpochSecond(1_760_000_000L).formatShort(themedContext)
+
+    private val separator: String
+        get() = themedContext.getString(R.string.file_item_description_separator)
+
+    private class Images {
+        val loads = AtomicInteger(0)
+        var failing = emptySet<Path>()
+        val pendingSuccess = mutableListOf<() -> Unit>()
+        var deferSuccess = false
+        val loader: FolderPreviewImageLoader = { _, data, onSuccess, onError ->
+            loads.incrementAndGet()
+            when {
+                data.first in failing -> onError()
+                deferSuccess -> pendingSuccess += onSuccess
+                else -> onSuccess()
+            }
+        }
+    }
+
+    private fun loaderOf(
+        scans: AtomicInteger = AtomicInteger(0),
+        readRemote: () -> Boolean = { true },
+        summaryOf: (Path) -> FolderPreviewSummary
+    ) = FolderPreviewLoader(
+        cache = FolderPreviewCache(),
+        scanner = { path -> scans.incrementAndGet(); summaryOf(path) },
+        ioDispatcher = Dispatchers.Unconfined,
+        readRemoteFilesForThumbnail = readRemote
+    )
+
+    private fun adapterOf(
+        items: List<FileItem>,
+        loader: FolderPreviewLoader,
+        images: Images = Images(),
+        showPreview: Boolean = true
+    ): FileListAdapter = FileListAdapter(
+        listener = stubListener(),
+        folderPreviewLoader = loader,
+        mainDispatcher = Dispatchers.Unconfined,
+        loadFolderPreviewImage = images.loader
+    ).apply {
+        viewType = FileViewType.LIST
+        nameEllipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        showFolderPreview = showPreview
+        replaceListAndIsSearching(items, isSearching = true, searchDirectory = null)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun FileListAdapter.bindNew(position: Int = 0): FileListAdapter.ViewHolder {
+        val holder = onCreateViewHolder(FrameLayout(themedContext), viewType.ordinal)
+        onBindViewHolder(holder, position, emptyList())
+        shadowOf(Looper.getMainLooper()).idle()
+        return holder
+    }
+
+    private fun cover(dir: Path) = dir.resolve("cover.jpg") to attrs(isDirectory = false)
+
+    private fun iconSpans(holder: FileListAdapter.ViewHolder): Int {
+        val text = holder.descriptionText!!.text as? Spanned ?: return 0
+        return text.getSpans(0, text.length, ImageSpan::class.java).size
+    }
+
+    private fun counts(files: String, folders: String?): String {
+        val p = FOLDER_COUNT_ICON_PLACEHOLDER
+        val fileCounts = "$p\u00A0$files"
+        return if (folders == null) fileCounts else "$fileCounts\u2002$p\u00A0$folders"
+    }
+
+    @Test
+    fun folderWithCoverShowsThumbnailBadgeAndIconCountsAfterDate() {
+        val dir = Paths.get("/tmp/mf-list/Photos")
+        val images = Images()
+        val adapter = adapterOf(
+            listOf(folderItem(dir)),
+            loaderOf { FolderPreviewSummary(listOf(cover(it)), 12, 3, false) },
+            images
+        )
+        val holder = adapter.bindNew()
+        assertEquals(1, images.loads.get())
+        assertTrue(holder.thumbnailImage.isVisible)
+        assertFalse(holder.iconImage.isVisible)
+        assertTrue(holder.folderBadgeImage!!.isVisible)
+        assertEquals(dateText + separator + counts("12", "3"), holder.descriptionText!!.text.toString())
+        assertEquals(2, iconSpans(holder))
+        assertEquals(
+            "Photos, 12 files, 3 folders, $dateText",
+            holder.itemLayout.contentDescription.toString()
+        )
+    }
+
+    @Test
+    fun countIconsAreTintedWithTheInfoLineColorAtTextHeight() {
+        val dir = Paths.get("/tmp/mf-list/Tinted")
+        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 2, 1, false) })
+        val holder = adapter.bindNew()
+        val text = holder.descriptionText!!.text as Spanned
+        val size = holder.descriptionText!!.textSize.toInt()
+        for (span in text.getSpans(0, text.length, ImageSpan::class.java)) {
+            val bounds = span.drawable.bounds
+            assertTrue(kotlin.math.abs(bounds.height() - size) <= 1)
+            assertEquals(bounds.width(), bounds.height())
+        }
+    }
+
+    @Test
+    fun zeroCountsAreOmittedAndSingularIsUsed() {
+        val dir = Paths.get("/tmp/mf-list/One")
+        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 1, 0, false) })
+        val holder = adapter.bindNew()
+        assertEquals(dateText + separator + counts("1", null), holder.descriptionText!!.text.toString())
+        assertEquals(1, iconSpans(holder))
+        assertEquals("One, 1 file, $dateText", holder.itemLayout.contentDescription.toString())
+        assertTrue(holder.iconImage.isVisible)
+        assertFalse(holder.thumbnailImage.isVisible)
+        assertFalse(holder.folderBadgeImage!!.isVisible)
+    }
+
+    @Test
+    fun onlySubfoldersShowsOnlyFolderCount() {
+        val dir = Paths.get("/tmp/mf-list/Tree")
+        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 0, 4, false) })
+        val holder = adapter.bindNew()
+        assertEquals(
+            dateText + separator + "$FOLDER_COUNT_ICON_PLACEHOLDER\u00A04",
+            holder.descriptionText!!.text.toString()
+        )
+        assertEquals("Tree, 4 folders, $dateText", holder.itemLayout.contentDescription.toString())
+    }
+
+    @Test
+    fun emptyFolderShowsEmptyLabel() {
+        val dir = Paths.get("/tmp/mf-list/Nothing")
+        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 0, 0, false) })
+        val holder = adapter.bindNew()
+        assertEquals(dateText + separator + "Empty", holder.descriptionText!!.text.toString())
+        assertEquals(0, iconSpans(holder))
+        assertEquals("Nothing, empty, $dateText", holder.itemLayout.contentDescription.toString())
+    }
+
+    @Test
+    fun largeCountsAreCappedLikeTheGrid() {
+        val dir = Paths.get("/tmp/mf-list/Huge")
+        val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 1500, 7, true) })
+        val holder = adapter.bindNew()
+        assertEquals(dateText + separator + counts("999+", "7+"), holder.descriptionText!!.text.toString())
+        assertEquals("Huge, 999+ files, 7+ folders, $dateText", holder.itemLayout.contentDescription.toString())
+    }
+
+    @Test
+    fun switchOffKeepsTodaysRowAndDoesNotScan() {
+        val scans = AtomicInteger(0)
+        val images = Images()
+        val dir = Paths.get("/tmp/mf-list/Off")
+        val adapter = adapterOf(
+            listOf(folderItem(dir)),
+            loaderOf(scans) { FolderPreviewSummary(listOf(cover(it)), 12, 3, false) },
+            images,
+            showPreview = false
+        )
+        val holder = adapter.bindNew()
+        assertEquals(0, scans.get())
+        assertEquals(0, images.loads.get())
+        assertEquals(dateText, holder.descriptionText!!.text.toString())
+        assertEquals(0, iconSpans(holder))
+        assertTrue(holder.iconImage.isVisible)
+        assertFalse(holder.thumbnailImage.isVisible)
+        assertFalse(holder.folderBadgeImage!!.isVisible)
+    }
+
+    @Test
+    fun turningSwitchOffAfterLoadRestoresTodaysRow() {
+        val dir = Paths.get("/tmp/mf-list/Toggle")
+        val adapter = adapterOf(
+            listOf(folderItem(dir)),
+            loaderOf { FolderPreviewSummary(listOf(cover(it)), 12, 3, false) }
+        )
+        val holder = adapter.bindNew()
+        assertEquals(2, iconSpans(holder))
+        adapter.showFolderPreview = false
+        adapter.onBindViewHolder(holder, 0, emptyList())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(dateText, holder.descriptionText!!.text.toString())
+        assertTrue(holder.iconImage.isVisible)
+        assertFalse(holder.folderBadgeImage!!.isVisible)
+        assertFalse(holder.thumbnailImage.isVisible)
+    }
+
+    private fun fakeRemoteFolderPath(uri: String, name: String): Path = Proxy.newProxyInstance(
+        Path::class.java.classLoader,
+        arrayOf(Path::class.java)
+    ) { _, method, args ->
+        when (method.name) {
+            "toUri" -> java.net.URI.create(uri)
+            "toString" -> "/$name"
+            "getFileName" -> Paths.get(name)
+            "getFileSystem" -> Paths.get("/").fileSystem
+            "hashCode" -> uri.hashCode()
+            "equals" -> args?.firstOrNull()?.toString() == "/$name"
+            else -> throw UnsupportedOperationException(method.name)
+        }
+    } as Path
+
+    @Test
+    fun networkThumbnailsOffKeepsTodaysRowForRemoteFolders() {
+        val scans = AtomicInteger(0)
+        val images = Images()
+        val dir = fakeRemoteFolderPath("smb://nas/share/Album", "Album")
+        assertTrue(dir.isRemotePath)
+        val adapter = adapterOf(
+            listOf(folderItem(dir)),
+            loaderOf(scans, readRemote = {
+                false }) { FolderPreviewSummary(listOf(cover(Paths.get("/tmp"))), 5, 0, false)
+            },
+            images
+        )
+        val holder = adapter.bindNew()
+        assertEquals(0, scans.get())
+        assertEquals(0, images.loads.get())
+        assertEquals(dateText, holder.descriptionText!!.text.toString())
+        assertTrue(holder.iconImage.isVisible)
+        assertFalse(holder.folderBadgeImage!!.isVisible)
+    }
+
+    @Test
+    fun brokenCoversFallBackToFolderIconButKeepCounts() {
+        val dir = Paths.get("/tmp/mf-list/Broken")
+        val a = dir.resolve("a.jpg")
+        val b = dir.resolve("b.jpg")
+        val images = Images().apply { failing = setOf(a, b) }
+        val adapter = adapterOf(
+            listOf(folderItem(dir)),
+            loaderOf { FolderPreviewSummary(listOf(a to attrs(false), b to attrs(false)), 2, 0, false) },
+            images
+        )
+        val holder = adapter.bindNew()
+        assertEquals(2, images.loads.get())
+        assertTrue(holder.iconImage.isVisible)
+        assertFalse(holder.thumbnailImage.isVisible)
+        assertFalse(holder.folderBadgeImage!!.isVisible)
+        assertEquals(1, iconSpans(holder))
+    }
+
+    @Test
+    fun recycledHolderIgnoresLateCoverOfPreviousFolder() {
+        val withCover = Paths.get("/tmp/mf-list/A")
+        val plain = Paths.get("/tmp/mf-list/B")
+        val images = Images().apply { deferSuccess = true }
+        val adapter = adapterOf(
+            listOf(folderItem(withCover), folderItem(plain)),
+            loaderOf {
+                if (it == withCover) FolderPreviewSummary(listOf(cover(it)), 3, 0, false)
+                else FolderPreviewSummary(null, null, 0, 2, false)
+            },
+            images
+        )
+        val positionA = adapter.positionOf(withCover)
+        val positionB = adapter.positionOf(plain)
+        val holder = adapter.bindNew(positionA)
+        adapter.onViewRecycled(holder)
+        adapter.onBindViewHolder(holder, positionB, emptyList())
+        shadowOf(Looper.getMainLooper()).idle()
+        images.pendingSuccess.forEach { it() }
+        assertTrue(holder.iconImage.isVisible)
+        assertFalse(holder.folderBadgeImage!!.isVisible)
+        assertEquals(
+            dateText + separator + "$FOLDER_COUNT_ICON_PLACEHOLDER\u00A02",
+            holder.descriptionText!!.text.toString()
+        )
+        assertEquals("B, 2 folders, $dateText", holder.itemLayout.contentDescription.toString())
+    }
+
+    @Test
+    fun recycledFolderRowBoundToFileShowsFileRowWithoutCounts() {
+        val dir = Paths.get("/tmp/mf-list/C")
+        val file = FileItem(
+            path = Paths.get("/tmp/mf-list/z.txt"),
+            nameCollationKey = Collator.getInstance().getCollationKey("z.txt"),
+            attributesNoFollowLinks = attrs(isDirectory = false),
+            symbolicLinkTarget = null,
+            symbolicLinkTargetAttributes = null,
+            isHidden = false,
+            mimeType = MimeType("text/plain")
+        )
+        val adapter = adapterOf(
+            listOf(folderItem(dir), file),
+            loaderOf { FolderPreviewSummary(listOf(cover(it)), 1, 1, false) }
+        )
+        val holder = adapter.bindNew(adapter.positionOf(dir))
+        assertTrue(holder.folderBadgeImage!!.isVisible)
+        adapter.onViewRecycled(holder)
+        adapter.onBindViewHolder(holder, adapter.positionOf(file.path), emptyList())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(holder.folderBadgeImage!!.isVisible)
+        assertEquals(0, iconSpans(holder))
+        assertTrue(holder.itemLayout.contentDescription.isNullOrEmpty())
+    }
+
+    @Test
+    fun switchingBetweenListAndGridReusesCacheAndBindsEachLayout() {
+        val scans = AtomicInteger(0)
+        val dir = Paths.get("/tmp/mf-list/Switch")
+        val adapter = adapterOf(
+            listOf(folderItem(dir)),
+            loaderOf(scans) { FolderPreviewSummary(null, null, 4, 1, false) }
+        )
+        val listHolder = adapter.bindNew()
+        assertEquals(2, iconSpans(listHolder))
+        adapter.viewType = FileViewType.GRID
+        shadowOf(Looper.getMainLooper()).idle()
+        val gridHolder = adapter.bindNew()
+        assertTrue(gridHolder.folderInfoLayout!!.isVisible)
+        assertEquals("4", gridHolder.folderFileCountText!!.text.toString())
+        adapter.viewType = FileViewType.LIST
+        shadowOf(Looper.getMainLooper()).idle()
+        val listAgain = adapter.bindNew()
+        assertEquals(2, iconSpans(listAgain))
+        assertEquals(1, scans.get())
+    }
+
+    @Test
+    fun reloadInvalidatesListRowsToo() {
+        val scans = AtomicInteger(0)
+        val parent = Paths.get("/tmp/mf-list")
+        val dir = parent.resolve("Reload")
+        val adapter = adapterOf(
+            listOf(folderItem(dir)),
+            loaderOf(scans) { FolderPreviewSummary(null, null, 1, 0, false) }
+        )
+        adapter.bindNew()
+        adapter.reloadFolderPreviews(parent)
+        adapter.bindNew()
+        assertEquals(2, scans.get())
+    }
+}
