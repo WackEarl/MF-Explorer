@@ -48,13 +48,10 @@
             android:layout_width="@dimen/badge_size"
             android:layout_height="@dimen/badge_size"
             android:layout_gravity="start|bottom"
-            android:padding="3dp"
-            android:background="@drawable/badge_background_18dp"
             android:duplicateParentState="true"
             android:importantForAccessibility="no"
-            android:src="@drawable/directory_icon_white_24dp"
-            android:visibility="gone"
-            app:tint="?colorControlNormal" />
+            android:src="@drawable/folder_badge_18dp"
+            android:visibility="gone" />
 
         <me.zhanghai.android.files.ui.DisabledAlphaImageView
             android:id="@+id/appIconBadgeImage"

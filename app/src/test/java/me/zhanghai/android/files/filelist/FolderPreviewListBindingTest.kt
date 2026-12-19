@@ -232,8 +232,8 @@ class FolderPreviewListBindingTest {
         val dir = Paths.get("/tmp/mf-list/Huge")
         val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 1500, 7, true) })
         val holder = adapter.bindNew()
-        assertEquals(dateText + separator + counts("999+", "7+"), holder.descriptionText!!.text.toString())
-        assertEquals("Huge, 999+ files, 7+ folders, $dateText", holder.itemLayout.contentDescription.toString())
+        assertEquals(dateText + separator + counts("99+", "7+"), holder.descriptionText!!.text.toString())
+        assertEquals("Huge, 99+ files, 7+ folders, $dateText", holder.itemLayout.contentDescription.toString())
     }
 
     @Test
@@ -454,7 +454,7 @@ class FolderPreviewListBindingTest {
         val root = Paths.get("/tmp/mf-search")
         val holder = searchAdapter(FileViewType.GRID, root.resolve("Trips/Hit"), root).bindNew()
         assertEquals(
-            "Hit, 2 files, 1 folders, $dateText, in Trips",
+            "Hit, 2 files, 1 folder, $dateText, in Trips",
             holder.itemLayout.contentDescription.toString()
         )
     }
@@ -464,5 +464,120 @@ class FolderPreviewListBindingTest {
         val root = Paths.get("/tmp/mf-search")
         val holder = searchAdapter(FileViewType.LIST, root.resolve("Hit"), root).bindNew()
         assertEquals("Hit, 2 files, 1 folder, $dateText", holder.itemLayout.contentDescription.toString())
+    }
+
+    private fun descriptionOf(viewType: FileViewType, files: Int, folders: Int, locale: String): String {
+        RuntimeEnvironment.setQualifiers(locale)
+        themedContext = ContextThemeWrapper(
+            RuntimeEnvironment.getApplication(), R.style.Theme_MaterialFiles_Material3
+        )
+        val adapter = FileListAdapter(
+            listener = stubListener(),
+            folderPreviewLoader = loaderOf { FolderPreviewSummary(null, null, files, folders, false) },
+            mainDispatcher = Dispatchers.Unconfined
+        ).apply {
+            this.viewType = viewType
+            nameEllipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            showFolderPreview = true
+            replaceListAndIsSearching(
+                listOf(folderItem(Paths.get("/tmp/mf-plurals/Box"))),
+                isSearching = true,
+                searchDirectory = null
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        return adapter.bindNew().itemLayout.contentDescription.toString()
+    }
+
+    private fun assertCountDescriptions(locale: String, expected: List<Pair<Pair<Int, Int>, String>>) {
+        for (viewType in listOf(FileViewType.LIST, FileViewType.GRID)) {
+            for ((counts, text) in expected) {
+                val actual = descriptionOf(viewType, counts.first, counts.second, locale)
+                assertEquals("$viewType $locale $counts", "Box, $text, $dateText", actual)
+            }
+        }
+    }
+
+    @Test
+    fun countDescriptionsUsePluralsAndOmitZeroInListAndGridEnglish() {
+        assertCountDescriptions(
+            "en",
+            listOf(
+                (1 to 0) to "1 file",
+                (0 to 1) to "1 folder",
+                (5 to 1) to "5 files, 1 folder",
+                (1 to 7) to "1 file, 7 folders",
+                (0 to 0) to "empty"
+            )
+        )
+    }
+
+    @Test
+    fun countDescriptionsUsePluralsAndOmitZeroInListAndGridGerman() {
+        assertCountDescriptions(
+            "de",
+            listOf(
+                (1 to 0) to "1 Datei",
+                (0 to 1) to "1 Ordner",
+                (5 to 1) to "5 Dateien, 1 Ordner",
+                (1 to 7) to "1 Datei, 7 Ordner",
+                (0 to 0) to "leer"
+            )
+        )
+    }
+
+    @Test
+    fun folderBadgeIsAPlainOutlinedIconWithoutChipOrTint() {
+        val dir = Paths.get("/tmp/mf-list/Badge")
+        val holder = adapterOf(
+            listOf(folderItem(dir)),
+            loaderOf { FolderPreviewSummary(listOf(cover(it)), 1, 0, false) }
+        ).bindNew()
+        val badge = holder.folderBadgeImage!!
+        assertTrue(badge.isVisible)
+        assertEquals(null, badge.background)
+        assertEquals(null, badge.imageTintList)
+        assertEquals(0, badge.paddingLeft + badge.paddingTop + badge.paddingRight + badge.paddingBottom)
+        assertEquals(
+            R.drawable.folder_badge_18dp,
+            shadowOf(badge.drawable).createdFromResId
+        )
+    }
+
+    private fun countsOf(viewType: FileViewType, files: Int, truncated: Boolean): FileListAdapter.ViewHolder {
+        val adapter = FileListAdapter(
+            listener = stubListener(),
+            folderPreviewLoader = loaderOf { FolderPreviewSummary(null, null, files, 0, truncated) },
+            mainDispatcher = Dispatchers.Unconfined
+        ).apply {
+            this.viewType = viewType
+            nameEllipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            showFolderPreview = true
+            replaceListAndIsSearching(
+                listOf(folderItem(Paths.get("/tmp/mf-cap/Cap"))),
+                isSearching = true,
+                searchDirectory = null
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        return adapter.bindNew()
+    }
+
+    @Test
+    fun countsAtAndAroundTheScanLimitInListAndGrid() {
+        // 99 entries are all scanned; 100 fill the limit; more than 100 stop the scan (truncated).
+        val cases = listOf(
+            Triple(99, false, "99"),
+            Triple(100, false, "99+"),
+            Triple(100, true, "99+")
+        )
+        for ((files, truncated, shown) in cases) {
+            val list = countsOf(FileViewType.LIST, files, truncated)
+            assertEquals(dateText + separator + counts(shown, null), list.descriptionText!!.text.toString())
+            assertEquals("Cap, $shown files, $dateText", list.itemLayout.contentDescription.toString())
+            val grid = countsOf(FileViewType.GRID, files, truncated)
+            assertEquals(shown, grid.folderFileCountText!!.text.toString())
+            assertEquals("Cap, $shown files, $dateText", grid.itemLayout.contentDescription.toString())
+        }
     }
 }

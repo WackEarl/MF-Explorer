@@ -151,30 +151,8 @@ internal class FolderPreviewBinder(
         } else {
             null
         }
-        holder.itemLayout.contentDescription = when {
-            isEmpty && dateText != null -> context.getString(
-                R.string.file_item_folder_grid_description_empty,
-                file.name,
-                dateText
-            )
-            isEmpty -> context.getString(
-                R.string.file_item_folder_grid_description_empty_no_date,
-                file.name
-            )
-            dateText != null -> context.getString(
-                R.string.file_item_folder_grid_description,
-                file.name,
-                fileCountText,
-                subfolderCountText,
-                dateText
-            )
-            else -> context.getString(
-                R.string.file_item_folder_grid_description_no_date,
-                file.name,
-                fileCountText,
-                subfolderCountText
-            )
-        }
+        holder.itemLayout.contentDescription =
+            formatFolderContentDescription(context, file.name, summary, dateText)
         if (showFolderPreview && summary.previewCandidates.isNotEmpty()) {
             loadCandidate(holder, file, summary, lastModifiedMillis, candidateIndex = 0)
         } else {
@@ -274,7 +252,7 @@ internal class FolderPreviewBinder(
             null
         }
         holder.itemLayout.contentDescription =
-            formatFolderListContentDescription(context, file.name, summary, dateText)
+            formatFolderContentDescription(context, file.name, summary, dateText)
         val countsText = buildFolderCountsText(descriptionText, summary)
         descriptionText.text = if (listDescription.isNullOrEmpty()) {
             countsText
@@ -366,8 +344,8 @@ internal fun buildFolderCountsText(textView: TextView, summary: FolderPreviewSum
 
 internal const val FOLDER_COUNT_ICON_PLACEHOLDER = '\uFFFC'
 
-/** TalkBack text of a folder row, e.g. "Photos, 12 files, 3 folders, 1/2/26". */
-internal fun formatFolderListContentDescription(
+/** TalkBack text of a folder tile or row, e.g. "Photos, 12 files, 3 folders, 1/2/26". */
+internal fun formatFolderContentDescription(
     context: Context,
     name: String,
     summary: FolderPreviewSummary,

@@ -29,6 +29,7 @@ import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.util.valueCompat
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -241,7 +242,8 @@ class DefaultFolderPreviewScanner(
     private val maxCandidates: Int = DEFAULT_MAX_PREVIEW_CANDIDATES,
     private val showHiddenFiles: () -> Boolean = { Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat },
     private val scanTimeoutMillis: Long = FolderPreviewLoader.DEFAULT_SCAN_TIMEOUT_MILLIS,
-    private val clockMillis: () -> Long = SystemClock::elapsedRealtime
+    private val clockMillis: () -> Long = SystemClock::elapsedRealtime,
+    private val lookUpAttributes: (Path) -> BasicFileAttributes? = ::readAttributesNoFollowOrNull
 ) : FolderPreviewScanner {
     override suspend fun scan(directory: Path): FolderPreviewSummary? {
         if (TrashLocations.isInTrash(directory)) {
@@ -267,6 +269,9 @@ class DefaultFolderPreviewScanner(
                     keepScanning = collectNextEntry(iterator, state, includeHidden)
                 }
             }
+        }
+        if (!timedOut && state.truncated) {
+            lookUpKnownCovers(directory, state, deadlineMillis)
         }
         return if (timedOut) {
             null
@@ -311,6 +316,44 @@ class DefaultFolderPreviewScanner(
         }
     }
 
+    /**
+     * The scan stops after [maxEntries], so a cover listed later would be missed. Looks up the
+     * known cover names directly instead: one lookup for the no-media marker and one per name in
+     * [KNOWN_COVER_FILE_NAMES]. Hits only become preview candidates; counters stay as scanned.
+     */
+    private suspend fun lookUpKnownCovers(
+        directory: Path,
+        state: ScanAccumulator,
+        deadlineMillis: Long
+    ) {
+        state.hasNoMedia = state.hasNoMedia ||
+            lookUpAttributes(directory.resolve(NO_MEDIA_FILE_NAME)) != null
+        if (state.hasNoMedia) {
+            return
+        }
+        val knownNames = state.candidates.mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
+        for (name in KNOWN_COVER_FILE_NAMES) {
+            currentCoroutineContext().ensureActive()
+            if (clockMillis() >= deadlineMillis) {
+                break
+            }
+            val lowerName = name.lowercase(Locale.ROOT)
+            val child = directory.resolve(name)
+            val attributes = if (lowerName in knownNames) null else lookUpAttributes(child)
+            if (attributes != null && attributes.isRegularFile && attributes.size() > 0L) {
+                knownNames += lowerName
+                state.candidates.add(
+                    FolderPreviewCandidate(
+                        name = name,
+                        isDirectory = false,
+                        isHidden = false,
+                        payload = child to attributes
+                    )
+                )
+            }
+        }
+    }
+
     private fun nextEntryOrNull(iterator: Iterator<Path>): Path? =
         try {
             iterator.next()
@@ -319,13 +362,7 @@ class DefaultFolderPreviewScanner(
         }
 
     private fun readAttributesOrNull(child: Path): BasicFileAttributes? =
-        try {
-            child.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-        } catch (_: IOException) {
-            null
-        } catch (_: SecurityException) {
-            null
-        }
+        readAttributesNoFollowOrNull(child)
 
     private class ScanAccumulator {
         val candidates = mutableListOf<FolderPreviewCandidate<Pair<Path, BasicFileAttributes>>>()
@@ -356,7 +393,7 @@ class DefaultFolderPreviewScanner(
     }
 
     companion object {
-        const val DEFAULT_MAX_SCAN_ENTRIES = 1000
+        const val DEFAULT_MAX_SCAN_ENTRIES = FOLDER_PREVIEW_SCAN_LIMIT
         private const val NO_MEDIA_FILE_NAME = ".nomedia"
     }
 }
@@ -472,3 +509,12 @@ class FolderPreviewLoader(
         val sharedCache = FolderPreviewCache()
     }
 }
+
+private fun readAttributesNoFollowOrNull(path: Path): BasicFileAttributes? =
+    try {
+        path.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    }

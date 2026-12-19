@@ -46,7 +46,12 @@ import me.zhanghai.android.files.provider.common.toByteString
  * folders behave like on a device. The native syscalls of the Linux provider are not available
  * in unit tests.
  */
-class JvmTestFileSystem(private val base: File, private val schemeName: String = "jvmtest") :
+class JvmTestFileSystem(
+    private val base: File,
+    private val schemeName: String = "jvmtest",
+    /** Fixes the order of directory listings, which is unspecified on a real file system. */
+    private val listingOrder: Comparator<File>? = null
+) :
     FileSystem(), ByteStringListPathCreator {
     private val provider = Provider()
 
@@ -108,7 +113,8 @@ class JvmTestFileSystem(private val base: File, private val schemeName: String =
             filter: DirectoryStream.Filter<in Path>
         ): DirectoryStream<Path> {
             val file = real(directory)
-            val children = file.listFiles() ?: throw NoSuchFileException(directory.toString())
+            val listed = file.listFiles() ?: throw NoSuchFileException(directory.toString())
+            val children = listingOrder?.let { listed.sortedWith(it) } ?: listed.toList()
             return PathListDirectoryStream(
                 children.map { directory.resolve(it.name) }, filter
             )

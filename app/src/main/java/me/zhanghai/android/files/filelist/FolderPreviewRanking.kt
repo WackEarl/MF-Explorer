@@ -26,6 +26,14 @@ private val NAMED_ARTWORK_BASES = listOf(
 
 private val NUMBERED_PREVIEW_BASES = listOf("1", "01", "001")
 
+/**
+ * Named artwork looked up directly when a folder has more entries than a preview scan reads, in
+ * ranking order. Kept short on purpose: each name costs one attribute lookup.
+ */
+internal val KNOWN_COVER_FILE_NAMES: List<String> =
+    NAMED_ARTWORK_BASES.flatMap { base -> listOf("$base.jpg", "$base.png") } +
+        listOf("Cover.jpg", "Folder.jpg")
+
 internal val FOLDER_PREVIEW_IMAGE_EXTENSIONS = setOf(
     "jpg",
     "jpeg",
@@ -56,7 +64,12 @@ internal val FOLDER_PREVIEW_VIDEO_EXTENSIONS = setOf(
     "ogv"
 )
 
-const val DEFAULT_FOLDER_PREVIEW_COUNT_CAP = 999
+/**
+ * How many entries of a folder are scanned for its preview. Counters show at most one less, so a
+ * folder at or above the limit reads "99+" and never shows a number the scan could not confirm.
+ */
+const val FOLDER_PREVIEW_SCAN_LIMIT = 100
+const val DEFAULT_FOLDER_PREVIEW_COUNT_CAP = FOLDER_PREVIEW_SCAN_LIMIT - 1
 const val DEFAULT_MAX_PREVIEW_CANDIDATES = 3
 private const val TIER_NAMED_ARTWORK = 0
 private const val TIER_NUMBERED = 1

@@ -279,6 +279,140 @@ class FolderPreviewLoaderTest {
     }
 
     @Test
+    fun defaultScannerLimitMatchesTheDisplayedCap() = runBlocking {
+        assertEquals(FOLDER_PREVIEW_SCAN_LIMIT, DefaultFolderPreviewScanner.DEFAULT_MAX_SCAN_ENTRIES)
+        assertEquals(FOLDER_PREVIEW_SCAN_LIMIT - 1, DEFAULT_FOLDER_PREVIEW_COUNT_CAP)
+        for (case in listOf(
+            Quad(99, 99, false, "99"),
+            Quad(100, 100, false, "99+"),
+            Quad(101, 100, true, "99+")
+        )) {
+            val root = File.createTempFile("mf-folder-limit", "").apply {
+                delete()
+                mkdirs()
+            }
+            val entries = case.entries
+            try {
+                repeat(entries) { File(root, "f$it.txt").writeBytes(byteArrayOf(1)) }
+                val summary = DefaultFolderPreviewScanner().scan(JvmTestFileSystem(root).path("/"))!!
+                assertEquals("$entries entries", case.count, summary.fileCount)
+                assertEquals("$entries entries", case.truncated, summary.truncated)
+                assertEquals("$entries entries", case.shown, formatFolderCount(summary.fileCount, summary.truncated))
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+    }
+
+    private data class Quad(val entries: Int, val count: Int, val truncated: Boolean, val shown: String)
+
+    private fun bigFolder(fileCount: Int, vararg lastNames: String): File {
+        val root = File.createTempFile("mf-folder-big", "").apply {
+            delete()
+            mkdirs()
+        }
+        repeat(fileCount) { File(root, "f%03d.txt".format(it)).writeBytes(byteArrayOf(1)) }
+        for (name in lastNames) {
+            File(root, name).writeBytes(byteArrayOf(1))
+        }
+        return root
+    }
+
+    /** Lists [lastNames] after everything else, as a file system may do for files added later. */
+    private fun lastListed(vararg lastNames: String): Comparator<File> =
+        compareBy<File> { it.name in lastNames }.thenBy { it.name }
+
+    @Test
+    fun coverBeyondTheScanLimitIsStillFound() = runBlocking {
+        val root = bigFolder(149, "folder.jpg")
+        try {
+            val fs = JvmTestFileSystem(root, listingOrder = lastListed("folder.jpg"))
+            val summary = DefaultFolderPreviewScanner().scan(fs.path("/"))!!
+            assertEquals("folder.jpg", summary.previewCandidates.firstOrNull()?.first?.name)
+            assertEquals(100, summary.fileCount)
+            assertEquals(true, summary.truncated)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun countingScanner(lookups: MutableList<String>) = DefaultFolderPreviewScanner(
+        lookUpAttributes = { path ->
+            lookups += path.name
+            try {
+                java8.nio.file.Files.readAttributes(
+                    path,
+                    java8.nio.file.attribute.BasicFileAttributes::class.java,
+                    java8.nio.file.LinkOption.NOFOLLOW_LINKS
+                )
+            } catch (_: java.io.IOException) {
+                null
+            }
+        }
+    )
+
+    @Test
+    fun noExtraLookupsAtOrBelowTheScanLimit() = runBlocking {
+        for (count in listOf(99, 100)) {
+            val root = bigFolder(count)
+            try {
+                val lookups = mutableListOf<String>()
+                val summary = countingScanner(lookups).scan(JvmTestFileSystem(root).path("/"))!!
+                assertEquals(false, summary.truncated)
+                assertEquals("$count entries", emptyList<String>(), lookups)
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun missingCoverBeyondTheLimitCostsABoundedNumberOfLookups() = runBlocking {
+        val root = bigFolder(150)
+        try {
+            val lookups = mutableListOf<String>()
+            val summary = countingScanner(lookups).scan(JvmTestFileSystem(root).path("/"))!!
+            assertEquals(true, summary.truncated)
+            assertEquals(100, summary.fileCount)
+            assertTrue(summary.previewCandidates.isEmpty())
+            assertEquals(1 + KNOWN_COVER_FILE_NAMES.size, lookups.size)
+            assertEquals(17, lookups.size)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun noMediaBeyondTheLimitSuppressesTheLookedUpCover() = runBlocking {
+        val root = bigFolder(149, "folder.jpg", ".nomedia")
+        try {
+            val lookups = mutableListOf<String>()
+            val fs = JvmTestFileSystem(root, listingOrder = lastListed("folder.jpg", ".nomedia"))
+            val summary = countingScanner(lookups).scan(fs.path("/"))!!
+            assertTrue(summary.previewCandidates.isEmpty())
+            assertEquals(listOf(".nomedia"), lookups)
+            assertEquals(100, summary.fileCount)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun coverFoundByScanIsNotLookedUpOrDuplicated() = runBlocking {
+        val root = bigFolder(149, "cover.jpg")
+        try {
+            val lookups = mutableListOf<String>()
+            val coverFirst = compareBy<File> { it.name != "cover.jpg" }.thenBy { it.name }
+            val fs = JvmTestFileSystem(root, listingOrder = coverFirst)
+            val summary = countingScanner(lookups).scan(fs.path("/"))!!
+            assertEquals(listOf("cover.jpg"), summary.previewCandidates.map { it.first.name })
+            assertTrue("cover.jpg" !in lookups)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun defaultScannerSuppressesPreviewForNoMediaAndSkipsTrash() = runBlocking {
         val root = File.createTempFile("mf-folder-nomedia", "").apply {
             delete()

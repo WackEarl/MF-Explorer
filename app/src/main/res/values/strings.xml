@@ -316,10 +316,6 @@
     <string name="file_list_breadcrumb_action_open_in_new_tab">Open in new tab</string>
     <string name="file_list_tab_close">Close tab</string>
     <string name="file_item_menu_description">More options</string>
-    <string name="file_item_folder_grid_description">%1$s, %2$s files, %3$s folders, %4$s</string>
-    <string name="file_item_folder_grid_description_no_date">%1$s, %2$s files, %3$s folders</string>
-    <string name="file_item_folder_grid_description_empty">%1$s, empty, %2$s</string>
-    <string name="file_item_folder_grid_description_empty_no_date">%1$s, empty</string>
     <string name="file_item_folder_empty">Empty</string>
     <string name="file_item_folder_description_in_parent">%1$s, in %2$s</string>
     <string name="file_item_folder_list_description_empty">empty</string>

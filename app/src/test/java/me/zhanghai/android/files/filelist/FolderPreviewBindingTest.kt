@@ -191,7 +191,7 @@ class FolderPreviewBindingTest {
         )
         assertTrue(holder.folderInfoLayout!!.isVisible)
         assertFalse(holder.directoryThumbnailImage!!.isVisible)
-        assertEquals("999+", holder.folderFileCountText!!.text.toString())
+        assertEquals("99+", holder.folderFileCountText!!.text.toString())
         assertEquals("5+", holder.folderSubfolderCountText!!.text.toString())
         assertTrue(holder.folderDateText!!.text.isNotEmpty())
     }
