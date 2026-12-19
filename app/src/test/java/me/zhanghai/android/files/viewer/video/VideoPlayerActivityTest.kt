@@ -76,6 +76,22 @@ class VideoPlayerActivityTest {
         Robolectric.buildActivity(VideoPlayerActivity::class.java, viewIntent(uri))
             .create().start().resume().visible()
 
+    /**
+     * Runs the main looper until [condition] holds. Work of other threads, like the loading thread
+     * of ExoPlayer, reaches the main looper at an unknown time, so it is waited for as an event and
+     * not with a fixed delay. The limit only turns a lost event into a failure instead of a hang.
+     */
+    private fun idleMainLooperUntil(condition: () -> Boolean) {
+        val looper = shadowOf(Looper.getMainLooper())
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30)
+        looper.idle()
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "Condition not met on the main looper" }
+            Thread.sleep(5)
+            looper.idle()
+        }
+    }
+
     @Test
     fun inflatesWithAllControls() {
         val controller = start()
@@ -95,6 +111,10 @@ class VideoPlayerActivityTest {
         val activity = controller.get()
 
         val error = activity.findViewById<View>(R.id.errorLayout)
+        // ExoPlayer opens the URI on its own loading thread and posts the error to the main
+        // looper, which Robolectric only runs when the test idles it. Asserting right after
+        // resume() raced with that thread. Run the main looper until the error has arrived.
+        idleMainLooperUntil { error.visibility == View.VISIBLE }
         val text = activity.findViewById<TextView>(R.id.errorText).text.toString()
         assertEquals(text, View.VISIBLE, error.visibility)
         assertEquals(context.getString(R.string.video_player_error_not_found), text)
