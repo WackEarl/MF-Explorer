@@ -747,7 +747,7 @@
     <string name="settings_debug_log_cleared">Debug-Protokoll gelöscht</string>
     <string name="settings_export_title">Exportieren</string>
     <string name="settings_export_summary">Schreibt Einstellungen, Server, Tabs und Ordneransicht in eine Datei</string>
-    <string name="settings_export_password_warning">Diese Datei enthält die Server-Passwörter, das Passwort des eigenen FTP-Servers, private SFTP-Schlüssel samt Passphrase und WebDAV-Zugangstoken im Klartext. Wer die Datei hat, kann sie lesen.</string>
+    <string name="settings_export_password_warning">Die Datei enthält keine Passwörter, Schlüssel oder Tokens, aber Serveradressen, Ports, Benutzernamen, Pfade und SFTP-Host-Keys. Auf einem anderen Gerät müssen die Zugangsdaten neu eingegeben werden.</string>
     <string name="settings_export_success">Einstellungen exportiert</string>
     <string name="settings_import_title">Importieren</string>
     <string name="settings_import_summary">Ersetzt die Einstellungen auf diesem Gerät. Die App schließt sich danach</string>
