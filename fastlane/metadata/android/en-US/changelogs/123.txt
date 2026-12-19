@@ -1,0 +1,3 @@
+- Folder counters: folders and files are counted separately, each up to 99+; "+" only marks a count that is really incomplete, the same in list, grid and TalkBack.
+- Folder previews: a cover such as folder.jpg in large folders is found reliably, also on slow network shares.
+- Pull-to-refresh now updates folder previews inside NFS folders.
