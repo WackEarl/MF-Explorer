@@ -26,6 +26,7 @@ import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.settings.Settings as AppSettings
 import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.util.valueCompat
+import me.zhanghai.android.files.viewer.media.PlaybackPositionStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -63,6 +64,8 @@ class VideoPlayerActivityTest {
         }
         AppSettings.VIDEO_PLAYER_LOOP.putValue(false)
         AppSettings.VIDEO_PLAYER_SPEED.putValue(PlaybackSpeeds.NORMAL)
+        PlaybackPositionStore.resetInstanceForTesting()
+        PlaybackPositionStore.getInstance(context).clear()
     }
 
     private fun viewIntent(uri: String?): Intent =

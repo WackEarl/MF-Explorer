@@ -33,6 +33,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
@@ -58,6 +59,7 @@ import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.toUserMessage
 import me.zhanghai.android.files.util.valueCompat
+import me.zhanghai.android.files.viewer.media.PlaybackPositionStore
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
@@ -93,6 +95,11 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
     private var resumePlayWhenReady = true
 
     private var source: VideoSource? = null
+    private var positionStore: PlaybackPositionStore? = null
+    private var positionKey: String? = null
+    // A position from the store, applied only once the duration is known: the file at this path
+    // may have been replaced by a shorter one. 0 when there is none left to apply.
+    private var pendingStoredPositionMs = 0L
     private var isFullscreen = false
     private var isSeekBarDragging = false
     private var swipeStartPositionMs = 0L
@@ -151,9 +158,17 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         this.source = source
         title = source.title(this) ?: getString(R.string.video_player_title)
 
+        val store = PlaybackPositionStore.getInstance(this)
+        positionStore = store
+        val key = PlaybackPositionStore.keyFor(source.uri)
+        positionKey = key
         loop = AppSettings.VIDEO_PLAYER_LOOP.valueCompat
         speed = PlaybackSpeeds.nearest(AppSettings.VIDEO_PLAYER_SPEED.valueCompat)
-        savedInstanceState?.let { restoreState(it) }
+        if (savedInstanceState != null) {
+            restoreState(savedInstanceState)
+        } else {
+            pendingStoredPositionMs = store.get(key) ?: 0L
+        }
 
         binding.gestureLayout.listener = this
         setUpSeekActions()
@@ -235,6 +250,12 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+
+        savePlaybackPosition(positionStore, positionKey, player)
+    }
+
     override fun onStop() {
         super.onStop()
 
@@ -255,6 +276,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
             resumePlayWhenReady = it.playWhenReady
         }
         outState.putLong(STATE_POSITION, resumePositionMs)
+        outState.putLong(STATE_PENDING_STORED_POSITION, pendingStoredPositionMs)
         outState.putBoolean(STATE_PLAY_WHEN_READY, resumePlayWhenReady)
         outState.putBoolean(STATE_FULLSCREEN, isFullscreen)
         abRepeat.a?.let { outState.putLong(STATE_AB_A, it) }
@@ -270,6 +292,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
 
     private fun restoreState(state: Bundle) {
         resumePositionMs = state.getLong(STATE_POSITION, 0)
+        pendingStoredPositionMs = state.getLong(STATE_PENDING_STORED_POSITION, 0)
         resumePlayWhenReady = state.getBoolean(STATE_PLAY_WHEN_READY, true)
         if (state.getBoolean(STATE_FULLSCREEN, false)) {
             setFullscreen(true)
@@ -341,6 +364,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
 
     private fun releasePlayer() {
         val player = player ?: return
+        savePlaybackPosition(positionStore, positionKey, player)
         // Come back where the video was left, and paused: the user did not ask to hear it again.
         resumePositionMs = player.currentPosition
         resumePlayWhenReady = false
@@ -369,6 +393,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
                     player?.play()
                     return
                 }
+                savePlaybackPosition(positionStore, positionKey, player, ended = true)
             }
             if (playbackState == Player.STATE_READY) {
                 val duration = player?.duration ?: C.TIME_UNSET
@@ -379,17 +404,42 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
             updateControls()
         }
 
+        // The timeline brings the duration, before the player is ready and renders anything.
+        override fun onTimelineChanged(timeline: Timeline, @Player.TimelineChangeReason reason: Int) {
+            if (applyStoredPosition(positionStore, positionKey, player, pendingStoredPositionMs)) {
+                pendingStoredPositionMs = 0L
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             // The screen stays on while the video plays, and may turn off when it pauses or ends.
             binding.playerView.keepScreenOn = isPlaying
             handler.removeCallbacks(ticker)
             if (isPlaying) {
+                // Once the video plays, a late jump to the stored position would interrupt it.
+                pendingStoredPositionMs = 0L
                 handler.post(ticker)
                 scheduleHideControls()
             } else {
+                savePlaybackPosition(positionStore, positionKey, player)
                 handler.removeCallbacks(hideControlsRunnable)
             }
             updateControls()
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            @Player.DiscontinuityReason reason: Int
+        ) {
+            // A loop that wraps around has played the file to its end.
+            // A seek by the user decides the position, the stored one no longer applies.
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                pendingStoredPositionMs = 0L
+            }
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                positionKey?.let { positionStore?.remove(it) }
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -397,18 +447,6 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
             showError(errorMessageOf(error))
         }
     }
-
-    @StringRes
-    private fun errorMessageOf(error: PlaybackException): Int =
-        when (VideoErrorKind.fromErrorCode(error.errorCode)) {
-            VideoErrorKind.NOT_FOUND -> R.string.video_player_error_not_found
-            VideoErrorKind.NO_PERMISSION -> R.string.video_player_error_no_permission
-            VideoErrorKind.READ_FAILED -> R.string.video_player_error_read_failed
-            VideoErrorKind.DAMAGED -> R.string.video_player_error_damaged
-            VideoErrorKind.UNSUPPORTED -> R.string.video_player_error_unsupported
-            VideoErrorKind.DECODER -> R.string.video_player_error_decoder
-            VideoErrorKind.OTHER -> R.string.video_player_error_other
-        }
 
     private fun showError(@StringRes messageRes: Int) {
         val cause = player?.playerError
@@ -837,6 +875,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
 
     companion object {
         private const val STATE_POSITION = "position"
+        private const val STATE_PENDING_STORED_POSITION = "pending_stored_position"
         private const val STATE_PLAY_WHEN_READY = "play_when_ready"
         private const val STATE_FULLSCREEN = "fullscreen"
         private const val STATE_AB_A = "ab_a"
@@ -949,3 +988,55 @@ private fun fileProviderDisplayName(uri: Uri): String? {
     val name = decoded.substringAfterLast('/')
     return name.takeIf { it.isNotEmpty() }
 }
+
+private fun savePlaybackPosition(
+    store: PlaybackPositionStore?,
+    key: String?,
+    player: ExoPlayer?,
+    ended: Boolean = false
+) {
+    if (store == null || key == null || player == null) {
+        return
+    }
+    val durationMs = player.duration
+    if (durationMs != C.TIME_UNSET && durationMs > 0L) {
+        val positionMs = if (ended || player.playbackState == Player.STATE_ENDED) {
+            durationMs
+        } else {
+            player.currentPosition
+        }
+        store.save(key, positionMs, durationMs)
+    }
+}
+
+/**
+ * Seeks to a stored position once the duration is known, or drops it when the file at this path
+ * was replaced by a shorter one. Returns false while the duration is still unknown.
+ */
+private fun applyStoredPosition(
+    store: PlaybackPositionStore?,
+    key: String?,
+    player: ExoPlayer?,
+    positionMs: Long
+): Boolean {
+    val durationMs = player?.duration ?: C.TIME_UNSET
+    if (store == null || key == null || durationMs == C.TIME_UNSET) {
+        return false
+    }
+    if (positionMs > 0L && store.validate(key, positionMs, durationMs)) {
+        player?.seekTo(positionMs)
+    }
+    return true
+}
+
+@StringRes
+private fun errorMessageOf(error: PlaybackException): Int =
+    when (VideoErrorKind.fromErrorCode(error.errorCode)) {
+        VideoErrorKind.NOT_FOUND -> R.string.video_player_error_not_found
+        VideoErrorKind.NO_PERMISSION -> R.string.video_player_error_no_permission
+        VideoErrorKind.READ_FAILED -> R.string.video_player_error_read_failed
+        VideoErrorKind.DAMAGED -> R.string.video_player_error_damaged
+        VideoErrorKind.UNSUPPORTED -> R.string.video_player_error_unsupported
+        VideoErrorKind.DECODER -> R.string.video_player_error_decoder
+        VideoErrorKind.OTHER -> R.string.video_player_error_other
+    }

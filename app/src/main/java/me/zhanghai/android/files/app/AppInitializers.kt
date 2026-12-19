@@ -15,6 +15,7 @@ import me.zhanghai.android.files.trash.TrashRoots
 import me.zhanghai.android.files.trash.TrashStore
 import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.valueCompat
+import me.zhanghai.android.files.viewer.media.PlaybackPositionStore
 
 import android.os.Build
 import android.webkit.WebView
@@ -53,7 +54,8 @@ val appInitializers = listOf(
     ::initializeNightMode,
     ::createNotificationChannels,
     ::updatePinnedShortcuts,
-    ::autoEmptyTrash
+    ::autoEmptyTrash,
+    ::preloadPlaybackPositions
 )
 
 private fun disableHiddenApiChecks() {
@@ -112,6 +114,14 @@ private fun createNotificationChannels() {
  * the stored deletion times with the current time, so it also catches up after the app has not
  * run for a long time. No background service is kept for this.
  */
+// The video player reads a saved position in onCreate; loading the file here keeps that read
+// off the disk on the main thread.
+private fun preloadPlaybackPositions() {
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        PlaybackPositionStore.getInstance(application).preload()
+    }
+}
+
 private fun autoEmptyTrash() {
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
         val days = Settings.TRASH_AUTO_EMPTY_DAYS.valueCompat
