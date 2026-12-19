@@ -72,7 +72,7 @@ class FolderPreviewLoaderTest {
         val cache = FolderPreviewCache(maxEntries = 16)
         val loader = FolderPreviewLoader(
             cache = cache,
-            scanner = { FolderPreviewSummary(null, null, scans.incrementAndGet(), 0, false) },
+            scanner = { FolderPreviewSummary(null, null, scans.incrementAndGet(), 0) },
             ioDispatcher = Dispatchers.Unconfined,
             readRemoteFilesForThumbnail = { true }
         )
@@ -99,8 +99,8 @@ class FolderPreviewLoaderTest {
         )
         val hostA = fakePath("smb://host-a/share/photos", "/share/photos")
         val hostB = fakePath("smb://host-b/share/photos", "/share/photos")
-        val sumA = FolderPreviewSummary(null, null, 10, 1, false)
-        val sumB = FolderPreviewSummary(null, null, 20, 2, false)
+        val sumA = FolderPreviewSummary(null, null, 10, 1)
+        val sumB = FolderPreviewSummary(null, null, 20, 2)
 
         cache.put(FolderPreviewCacheKey.of(hostA, 500L), sumA)
         cache.put(FolderPreviewCacheKey.of(hostB, 500L), sumB)
@@ -118,7 +118,7 @@ class FolderPreviewLoaderTest {
         val p1 = fakePath("file:///a")
         val p2 = fakePath("file:///b")
         val p3 = fakePath("file:///c")
-        val s = FolderPreviewSummary(null, null, 1, 0, false)
+        val s = FolderPreviewSummary(null, null, 1, 0)
 
         cache.put(FolderPreviewCacheKey.of(p1, 1L), s)
         cache.put(FolderPreviewCacheKey.of(p2, 1L), s)
@@ -143,7 +143,7 @@ class FolderPreviewLoaderTest {
                 peak.accumulateAndGet(now, ::maxOf)
                 delay(30)
                 active.decrementAndGet()
-                FolderPreviewSummary(null, null, 1, 0, false)
+                FolderPreviewSummary(null, null, 1, 0)
             },
             ioDispatcher = Dispatchers.Default,
             maxConcurrency = 2,
@@ -165,7 +165,7 @@ class FolderPreviewLoaderTest {
             cache = FolderPreviewCache(),
             scanner = {
                 scans.incrementAndGet()
-                FolderPreviewSummary(null, null, 3, 1, false)
+                FolderPreviewSummary(null, null, 3, 1)
             },
             ioDispatcher = Dispatchers.Unconfined,
             readRemoteFilesForThumbnail = { allowRemote }
@@ -190,7 +190,7 @@ class FolderPreviewLoaderTest {
                 if (scans.incrementAndGet() == 1) {
                     throw IOException("Access denied")
                 }
-                FolderPreviewSummary(null, null, 2, 0, false)
+                FolderPreviewSummary(null, null, 2, 0)
             },
             ioDispatcher = Dispatchers.Unconfined,
             readRemoteFilesForThumbnail = { true }
@@ -226,7 +226,7 @@ class FolderPreviewLoaderTest {
                 started.complete(Unit)
                 finishGate.await()
                 completed.set(true)
-                FolderPreviewSummary(null, null, 7, 2, false)
+                FolderPreviewSummary(null, null, 7, 2)
             },
             ioDispatcher = Dispatchers.Default,
             readRemoteFilesForThumbnail = { true }
@@ -261,17 +261,17 @@ class FolderPreviewLoaderTest {
 
             val fs = JvmTestFileSystem(root)
             val dirPath = fs.path("/")
-            val scanner = DefaultFolderPreviewScanner(maxEntries = 100)
+            val scanner = DefaultFolderPreviewScanner(limits = FolderPreviewScanLimits(maxEntries = 100))
             val summary = scanner.scan(dirPath)!!
             assertEquals("cover.jpg", summary.previewPath?.name)
             assertEquals(listOf("cover.jpg", "photo1.png"), summary.previewCandidates.map { it.first.name })
             assertNotNull(summary.previewAttributes)
             assertEquals(2, summary.fileCount)
             assertEquals(1, summary.subfolderCount)
-            assertEquals(false, summary.truncated)
+            assertEquals(false, !summary.isComplete)
 
-            val capped = DefaultFolderPreviewScanner(maxEntries = 2).scan(dirPath)!!
-            assertEquals(true, capped.truncated)
+            val capped = DefaultFolderPreviewScanner(limits = FolderPreviewScanLimits(maxEntries = 2)).scan(dirPath)!!
+            assertEquals(true, !capped.isComplete)
             assertEquals(2, capped.fileCount + capped.subfolderCount)
         } finally {
             root.deleteRecursively()
@@ -280,12 +280,14 @@ class FolderPreviewLoaderTest {
 
     @Test
     fun defaultScannerLimitMatchesTheDisplayedCap() = runBlocking {
-        assertEquals(FOLDER_PREVIEW_SCAN_LIMIT, DefaultFolderPreviewScanner.DEFAULT_MAX_SCAN_ENTRIES)
-        assertEquals(FOLDER_PREVIEW_SCAN_LIMIT - 1, DEFAULT_FOLDER_PREVIEW_COUNT_CAP)
+        assertEquals(200, DefaultFolderPreviewScanner.DEFAULT_MAX_SCAN_ENTRIES)
+        assertEquals(FOLDER_PREVIEW_MAX_SCAN_ENTRIES, DefaultFolderPreviewScanner.DEFAULT_MAX_SCAN_ENTRIES)
+        assertEquals(FOLDER_PREVIEW_COUNT_LIMIT - 1, DEFAULT_FOLDER_PREVIEW_COUNT_CAP)
         for (case in listOf(
             Quad(99, 99, false, "99"),
             Quad(100, 100, false, "99+"),
-            Quad(101, 100, true, "99+")
+            Quad(200, 200, false, "99+"),
+            Quad(201, 200, true, "99+")
         )) {
             val root = File.createTempFile("mf-folder-limit", "").apply {
                 delete()
@@ -296,8 +298,9 @@ class FolderPreviewLoaderTest {
                 repeat(entries) { File(root, "f$it.txt").writeBytes(byteArrayOf(1)) }
                 val summary = DefaultFolderPreviewScanner().scan(JvmTestFileSystem(root).path("/"))!!
                 assertEquals("$entries entries", case.count, summary.fileCount)
-                assertEquals("$entries entries", case.truncated, summary.truncated)
-                assertEquals("$entries entries", case.shown, formatFolderCount(summary.fileCount, summary.truncated))
+                assertEquals("$entries entries", case.truncated, !summary.isComplete)
+                val shown = formatFolderCount(summary.fileCount, summary.fileCountComplete)
+                assertEquals("$entries entries", case.shown, shown)
             } finally {
                 root.deleteRecursively()
             }
@@ -324,13 +327,13 @@ class FolderPreviewLoaderTest {
 
     @Test
     fun coverBeyondTheScanLimitIsStillFound() = runBlocking {
-        val root = bigFolder(149, "folder.jpg")
+        val root = bigFolder(249, "folder.jpg")
         try {
             val fs = JvmTestFileSystem(root, listingOrder = lastListed("folder.jpg"))
             val summary = DefaultFolderPreviewScanner().scan(fs.path("/"))!!
             assertEquals("folder.jpg", summary.previewCandidates.firstOrNull()?.first?.name)
-            assertEquals(100, summary.fileCount)
-            assertEquals(true, summary.truncated)
+            assertEquals(200, summary.fileCount)
+            assertEquals(true, !summary.isComplete)
         } finally {
             root.deleteRecursively()
         }
@@ -353,12 +356,12 @@ class FolderPreviewLoaderTest {
 
     @Test
     fun noExtraLookupsAtOrBelowTheScanLimit() = runBlocking {
-        for (count in listOf(99, 100)) {
+        for (count in listOf(99, 100, 200)) {
             val root = bigFolder(count)
             try {
                 val lookups = mutableListOf<String>()
                 val summary = countingScanner(lookups).scan(JvmTestFileSystem(root).path("/"))!!
-                assertEquals(false, summary.truncated)
+                assertEquals(false, !summary.isComplete)
                 assertEquals("$count entries", emptyList<String>(), lookups)
             } finally {
                 root.deleteRecursively()
@@ -368,12 +371,12 @@ class FolderPreviewLoaderTest {
 
     @Test
     fun missingCoverBeyondTheLimitCostsABoundedNumberOfLookups() = runBlocking {
-        val root = bigFolder(150)
+        val root = bigFolder(250)
         try {
             val lookups = mutableListOf<String>()
             val summary = countingScanner(lookups).scan(JvmTestFileSystem(root).path("/"))!!
-            assertEquals(true, summary.truncated)
-            assertEquals(100, summary.fileCount)
+            assertEquals(true, !summary.isComplete)
+            assertEquals(200, summary.fileCount)
             assertTrue(summary.previewCandidates.isEmpty())
             assertEquals(1 + KNOWN_COVER_FILE_NAMES.size, lookups.size)
             assertEquals(17, lookups.size)
@@ -384,14 +387,14 @@ class FolderPreviewLoaderTest {
 
     @Test
     fun noMediaBeyondTheLimitSuppressesTheLookedUpCover() = runBlocking {
-        val root = bigFolder(149, "folder.jpg", ".nomedia")
+        val root = bigFolder(249, "folder.jpg", ".nomedia")
         try {
             val lookups = mutableListOf<String>()
             val fs = JvmTestFileSystem(root, listingOrder = lastListed("folder.jpg", ".nomedia"))
             val summary = countingScanner(lookups).scan(fs.path("/"))!!
             assertTrue(summary.previewCandidates.isEmpty())
             assertEquals(listOf(".nomedia"), lookups)
-            assertEquals(100, summary.fileCount)
+            assertEquals(200, summary.fileCount)
         } finally {
             root.deleteRecursively()
         }
@@ -449,7 +452,7 @@ class FolderPreviewLoaderTest {
                 maxActive.updateAndGet { prev -> maxOf(prev, now) }
                 delay(40)
                 active.decrementAndGet()
-                FolderPreviewSummary(null, null, 1, 0, false)
+                FolderPreviewSummary(null, null, 1, 0)
             },
             ioDispatcher = Dispatchers.Default,
             maxConcurrency = 3,
@@ -532,7 +535,7 @@ class FolderPreviewLoaderTest {
             cache = FolderPreviewCache(),
             scanner = {
                 scans.incrementAndGet()
-                FolderPreviewSummary(null, null, 5, 1, false)
+                FolderPreviewSummary(null, null, 5, 1)
             },
             ioDispatcher = Dispatchers.Unconfined,
             readRemoteFilesForThumbnail = { readRemote.get() }
@@ -552,8 +555,8 @@ class FolderPreviewLoaderTest {
         val cache = FolderPreviewCache()
         val alice = fakePath("smb://alice@nas/share")
         val bob = fakePath("smb://bob@nas/share")
-        cache.put(FolderPreviewCacheKey.of(alice, 100L), FolderPreviewSummary(null, null, 3, 0, false))
-        cache.put(FolderPreviewCacheKey.of(bob, 100L), FolderPreviewSummary(null, null, 9, 2, false))
+        cache.put(FolderPreviewCacheKey.of(alice, 100L), FolderPreviewSummary(null, null, 3, 0))
+        cache.put(FolderPreviewCacheKey.of(bob, 100L), FolderPreviewSummary(null, null, 9, 2))
 
         assertEquals(3, cache.get(FolderPreviewCacheKey.of(alice, 100L))?.fileCount)
         assertEquals(9, cache.get(FolderPreviewCacheKey.of(bob, 100L))?.fileCount)
@@ -564,7 +567,7 @@ class FolderPreviewLoaderTest {
         val now = AtomicLong(5_000L)
         val cache = FolderPreviewCache(ttlMillis = 1_000L, clockMillis = { now.get() })
         val key = FolderPreviewCacheKey.of(fakePath("file:///photos"), 10L)
-        cache.put(key, FolderPreviewSummary(null, null, 4, 1, false))
+        cache.put(key, FolderPreviewSummary(null, null, 4, 1))
 
         now.set(5_999L)
         assertEquals(4, cache.get(key)?.fileCount)
@@ -586,7 +589,7 @@ class FolderPreviewLoaderTest {
             val vacation = fs.path("/photos/vacation")
             val sibling = fs.path("/photos2")
             val otherHost = fakePath("smb://nas/photos/vacation")
-            val s = FolderPreviewSummary(null, null, 1, 0, false)
+            val s = FolderPreviewSummary(null, null, 1, 0)
 
             cache.put(FolderPreviewCacheKey.of(photos, 1L), s)
             cache.put(FolderPreviewCacheKey.of(vacation, 1L), s)
@@ -622,7 +625,7 @@ class FolderPreviewLoaderTest {
                 if (path == slowPath) {
                     delay(500)
                 }
-                FolderPreviewSummary(null, null, 2, 0, false)
+                FolderPreviewSummary(null, null, 2, 0)
             },
             ioDispatcher = Dispatchers.Default,
             maxConcurrency = 1,

@@ -133,7 +133,7 @@ class FolderPreviewBindingTest {
             previewAttributes = attrs(isDirectory = false),
             fileCount = 12,
             subfolderCount = 3,
-            truncated = false
+            fileCountComplete = true
         )
         val loader = FolderPreviewLoader(
             cache = FolderPreviewCache(),
@@ -174,7 +174,8 @@ class FolderPreviewBindingTest {
             previewAttributes = null,
             fileCount = 1000,
             subfolderCount = 5,
-            truncated = true
+            fileCountComplete = false,
+            subfolderCountComplete = false
         )
         val loader = FolderPreviewLoader(
             cache = FolderPreviewCache(),
@@ -248,7 +249,7 @@ class FolderPreviewBindingTest {
             previewCandidates = listOf(c1, c2, c3),
             fileCount = 9,
             subfolderCount = 1,
-            truncated = false
+            fileCountComplete = true
         )
         val loader = FolderPreviewLoader(
             cache = FolderPreviewCache(),
@@ -292,7 +293,7 @@ class FolderPreviewBindingTest {
             ),
             fileCount = 9,
             subfolderCount = 1,
-            truncated = false
+            fileCountComplete = true
         )
         val loader = FolderPreviewLoader(
             cache = FolderPreviewCache(),
@@ -329,7 +330,7 @@ class FolderPreviewBindingTest {
     @Test
     fun setsAndClearsTalkBackContentDescriptionOnFolderTile() {
         val dirPath = Paths.get("/tmp/Vacation")
-        val summary = FolderPreviewSummary(null, null, fileCount = 15, subfolderCount = 4, truncated = false)
+        val summary = FolderPreviewSummary(null, null, fileCount = 15, subfolderCount = 4)
         val loader = FolderPreviewLoader(
             cache = FolderPreviewCache(),
             scanner = { summary },
@@ -356,7 +357,7 @@ class FolderPreviewBindingTest {
         val path = Paths.get("/tmp/NoMtimeFolder")
         val loader = FolderPreviewLoader(
             cache = FolderPreviewCache(),
-            scanner = { FolderPreviewSummary(null, null, 3, 1, false) },
+            scanner = { FolderPreviewSummary(null, null, 3, 1) },
             ioDispatcher = Dispatchers.Unconfined,
             readRemoteFilesForThumbnail = { true }
         )
@@ -384,7 +385,7 @@ class FolderPreviewBindingTest {
         val path = Paths.get("/tmp/EmptyFolder")
         val loader = FolderPreviewLoader(
             cache = FolderPreviewCache(),
-            scanner = { FolderPreviewSummary(null, null, 0, 0, false) },
+            scanner = { FolderPreviewSummary(null, null, 0, 0) },
             ioDispatcher = Dispatchers.Unconfined,
             readRemoteFilesForThumbnail = { true }
         )
@@ -459,7 +460,7 @@ class FolderPreviewBindingTest {
         assertTrue(folderPath.isRemotePath)
         val loader = FolderPreviewLoader(
             cache = FolderPreviewCache(),
-            scanner = { FolderPreviewSummary(listOf(coverPath to attrs(isDirectory = false)), 5, 0, false) },
+            scanner = { FolderPreviewSummary(listOf(coverPath to attrs(isDirectory = false)), 5, 0) },
             ioDispatcher = Dispatchers.Unconfined,
             readRemoteFilesForThumbnail = { readRemote.get() }
         )
@@ -504,9 +505,9 @@ class FolderPreviewBindingTest {
             cache = FolderPreviewCache(),
             scanner = { path ->
                 if (path == folderA) {
-                    FolderPreviewSummary(listOf(coverA to attrs(isDirectory = false)), 10, 1, false)
+                    FolderPreviewSummary(listOf(coverA to attrs(isDirectory = false)), 10, 1)
                 } else {
-                    FolderPreviewSummary(null, null, 2, 3, false)
+                    FolderPreviewSummary(null, null, 2, 3)
                 }
             },
             ioDispatcher = Dispatchers.Unconfined,

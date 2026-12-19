@@ -144,8 +144,8 @@ internal class FolderPreviewBinder(
     ) {
         val context = holder.itemLayout.context
         val isEmpty = summary.isEmptyFolder
-        val fileCountText = formatFolderCount(summary.fileCount, summary.truncated)
-        val subfolderCountText = formatFolderCount(summary.subfolderCount, summary.truncated)
+        val fileCountText = formatFolderCount(summary.fileCount, summary.fileCountComplete)
+        val subfolderCountText = formatFolderCount(summary.subfolderCount, summary.subfolderCountComplete)
         val dateText = if (lastModifiedMillis > 0L) {
             file.attributes.lastModifiedTime().toInstant().formatShort(context)
         } else {
@@ -179,8 +179,8 @@ internal class FolderPreviewBinder(
             showFolderInfo(
                 holder,
                 isEmpty,
-                formatFolderCount(summary.fileCount, summary.truncated),
-                formatFolderCount(summary.subfolderCount, summary.truncated),
+                formatFolderCount(summary.fileCount, summary.fileCountComplete),
+                formatFolderCount(summary.subfolderCount, summary.subfolderCountComplete),
                 dateText
             )
             return
@@ -302,7 +302,7 @@ internal class FolderPreviewBinder(
 }
 
 private val FolderPreviewSummary.isEmptyFolder: Boolean
-    get() = fileCount == 0 && subfolderCount == 0 && !truncated
+    get() = fileCount == 0 && subfolderCount == 0 && isComplete
 
 /**
  * Builds the compact count line of a folder row, e.g. "[file icon] 12  [folder icon] 3", with
@@ -315,7 +315,7 @@ internal fun buildFolderCountsText(textView: TextView, summary: FolderPreviewSum
         return context.getString(R.string.file_item_folder_empty)
     }
     val builder = SpannableStringBuilder()
-    fun appendCount(@DrawableRes iconRes: Int, count: Int) {
+    fun appendCount(@DrawableRes iconRes: Int, count: Int, complete: Boolean) {
         if (count <= 0) {
             return
         }
@@ -335,10 +335,12 @@ internal fun buildFolderCountsText(textView: TextView, summary: FolderPreviewSum
             start + 1,
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
-        builder.append('\u00A0').append(formatFolderCount(count, summary.truncated))
+        builder.append('\u00A0').append(formatFolderCount(count, complete))
     }
-    appendCount(R.drawable.file_icon_white_24dp, summary.fileCount)
-    appendCount(R.drawable.directory_icon_white_24dp, summary.subfolderCount)
+    appendCount(R.drawable.file_icon_white_24dp, summary.fileCount, summary.fileCountComplete)
+    appendCount(
+        R.drawable.directory_icon_white_24dp, summary.subfolderCount, summary.subfolderCountComplete
+    )
     return builder
 }
 
@@ -360,14 +362,14 @@ internal fun formatFolderContentDescription(
             parts += resources.getQuantityString(
                 R.plurals.file_item_folder_list_file_count,
                 summary.fileCount,
-                formatFolderCount(summary.fileCount, summary.truncated)
+                formatFolderCount(summary.fileCount, summary.fileCountComplete)
             )
         }
         if (summary.subfolderCount > 0) {
             parts += resources.getQuantityString(
                 R.plurals.file_item_folder_list_subfolder_count,
                 summary.subfolderCount,
-                formatFolderCount(summary.subfolderCount, summary.truncated)
+                formatFolderCount(summary.subfolderCount, summary.subfolderCountComplete)
             )
         }
     }

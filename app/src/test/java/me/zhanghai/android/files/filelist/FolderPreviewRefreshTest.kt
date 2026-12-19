@@ -91,7 +91,7 @@ class FolderPreviewRefreshTest {
         previewAttributes = null,
         fileCount = fileCount,
         subfolderCount = 0,
-        truncated = false
+        fileCountComplete = true
     )
 
     private class ChangeCounter : RecyclerView.AdapterDataObserver() {
