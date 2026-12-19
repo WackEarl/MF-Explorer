@@ -132,7 +132,7 @@ class FileListAdapter(
     }
 
     fun refreshFolderPreviews() {
-        if (::_viewType.isInitialized && _viewType == FileViewType.GRID && itemCount > 0) {
+        if (::_viewType.isInitialized && itemCount > 0) {
             notifyItemRangeChanged(0, itemCount, PAYLOAD_RETRY_THUMBNAIL)
         }
     }
@@ -448,9 +448,6 @@ class FileListAdapter(
                 }
             }
         }
-        if (isDirectory && holder.folderInfoLayout != null) {
-            folderPreviewBinder.bind(holder, file)
-        }
         holder.appIconBadgeImage.apply {
             dispose()
             setImageDrawable(null)
@@ -516,6 +513,9 @@ class FileListAdapter(
                     R.string.file_item_description_separator
                 ) + details
             }
+        }
+        if (isDirectory) {
+            folderPreviewBinder.bind(holder, file, parentPath)
         }
         val isArchivePath = path.isArchivePath
         menu.findItem(R.id.action_copy)
@@ -637,7 +637,12 @@ class FileListAdapter(
             binding.nameText,
             binding.descriptionText,
             binding.menuButton
-        )
+        ) {
+            folderBadgeImage = binding.folderBadgeImage
+        }
+
+        var folderBadgeImage: ImageView? = null
+            private set
 
         constructor(binding: FileItemGridBinding) : this(
             binding.root,

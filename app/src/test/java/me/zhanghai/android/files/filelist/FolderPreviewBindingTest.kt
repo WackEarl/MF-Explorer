@@ -352,27 +352,6 @@ class FolderPreviewBindingTest {
     }
 
     @Test
-    fun listViewDoesNotScanFolders() {
-        val scans = AtomicInteger(0)
-        val loader = FolderPreviewLoader(
-            cache = FolderPreviewCache(),
-            scanner = {
-                scans.incrementAndGet()
-                FolderPreviewSummary(null, null, 1, 0, false)
-            },
-            ioDispatcher = Dispatchers.Unconfined,
-            readRemoteFilesForThumbnail = { true }
-        )
-        createAdapterWithItem(
-            viewType = FileViewType.LIST,
-            item = folderItem(Paths.get("/tmp/mf-bind-list")),
-            loader = loader,
-            showPreview = true
-        )
-        assertEquals(0, scans.get())
-    }
-
-    @Test
     fun missingLastModifiedHidesDateAndOmitsYearFromTalkBack() {
         val path = Paths.get("/tmp/NoMtimeFolder")
         val loader = FolderPreviewLoader(
