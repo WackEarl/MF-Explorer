@@ -232,8 +232,8 @@ class FolderPreviewListBindingTest {
         val dir = Paths.get("/tmp/mf-list/Huge")
         val adapter = adapterOf(listOf(folderItem(dir)), loaderOf { FolderPreviewSummary(null, null, 1500, 7, true) })
         val holder = adapter.bindNew()
-        assertEquals(dateText + separator + counts("999+", "7+"), holder.descriptionText!!.text.toString())
-        assertEquals("Huge, 999+ files, 7+ folders, $dateText", holder.itemLayout.contentDescription.toString())
+        assertEquals(dateText + separator + counts("99+", "7+"), holder.descriptionText!!.text.toString())
+        assertEquals("Huge, 99+ files, 7+ folders, $dateText", holder.itemLayout.contentDescription.toString())
     }
 
     @Test
@@ -542,5 +542,42 @@ class FolderPreviewListBindingTest {
             R.drawable.folder_badge_18dp,
             shadowOf(badge.drawable).createdFromResId
         )
+    }
+
+    private fun countsOf(viewType: FileViewType, files: Int, truncated: Boolean): FileListAdapter.ViewHolder {
+        val adapter = FileListAdapter(
+            listener = stubListener(),
+            folderPreviewLoader = loaderOf { FolderPreviewSummary(null, null, files, 0, truncated) },
+            mainDispatcher = Dispatchers.Unconfined
+        ).apply {
+            this.viewType = viewType
+            nameEllipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            showFolderPreview = true
+            replaceListAndIsSearching(
+                listOf(folderItem(Paths.get("/tmp/mf-cap/Cap"))),
+                isSearching = true,
+                searchDirectory = null
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        return adapter.bindNew()
+    }
+
+    @Test
+    fun countsAtAndAroundTheScanLimitInListAndGrid() {
+        // 99 entries are all scanned; 100 fill the limit; more than 100 stop the scan (truncated).
+        val cases = listOf(
+            Triple(99, false, "99"),
+            Triple(100, false, "99+"),
+            Triple(100, true, "99+")
+        )
+        for ((files, truncated, shown) in cases) {
+            val list = countsOf(FileViewType.LIST, files, truncated)
+            assertEquals(dateText + separator + counts(shown, null), list.descriptionText!!.text.toString())
+            assertEquals("Cap, $shown files, $dateText", list.itemLayout.contentDescription.toString())
+            val grid = countsOf(FileViewType.GRID, files, truncated)
+            assertEquals(shown, grid.folderFileCountText!!.text.toString())
+            assertEquals("Cap, $shown files, $dateText", grid.itemLayout.contentDescription.toString())
+        }
     }
 }

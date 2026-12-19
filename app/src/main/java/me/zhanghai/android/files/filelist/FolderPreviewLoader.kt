@@ -356,7 +356,7 @@ class DefaultFolderPreviewScanner(
     }
 
     companion object {
-        const val DEFAULT_MAX_SCAN_ENTRIES = 1000
+        const val DEFAULT_MAX_SCAN_ENTRIES = FOLDER_PREVIEW_SCAN_LIMIT
         private const val NO_MEDIA_FILE_NAME = ".nomedia"
     }
 }

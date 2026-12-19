@@ -56,7 +56,12 @@ internal val FOLDER_PREVIEW_VIDEO_EXTENSIONS = setOf(
     "ogv"
 )
 
-const val DEFAULT_FOLDER_PREVIEW_COUNT_CAP = 999
+/**
+ * How many entries of a folder are scanned for its preview. Counters show at most one less, so a
+ * folder at or above the limit reads "99+" and never shows a number the scan could not confirm.
+ */
+const val FOLDER_PREVIEW_SCAN_LIMIT = 100
+const val DEFAULT_FOLDER_PREVIEW_COUNT_CAP = FOLDER_PREVIEW_SCAN_LIMIT - 1
 const val DEFAULT_MAX_PREVIEW_CANDIDATES = 3
 private const val TIER_NAMED_ARTWORK = 0
 private const val TIER_NUMBERED = 1

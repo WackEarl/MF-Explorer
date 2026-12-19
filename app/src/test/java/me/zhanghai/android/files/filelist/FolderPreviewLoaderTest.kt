@@ -279,6 +279,34 @@ class FolderPreviewLoaderTest {
     }
 
     @Test
+    fun defaultScannerLimitMatchesTheDisplayedCap() = runBlocking {
+        assertEquals(FOLDER_PREVIEW_SCAN_LIMIT, DefaultFolderPreviewScanner.DEFAULT_MAX_SCAN_ENTRIES)
+        assertEquals(FOLDER_PREVIEW_SCAN_LIMIT - 1, DEFAULT_FOLDER_PREVIEW_COUNT_CAP)
+        for (case in listOf(
+            Quad(99, 99, false, "99"),
+            Quad(100, 100, false, "99+"),
+            Quad(101, 100, true, "99+")
+        )) {
+            val root = File.createTempFile("mf-folder-limit", "").apply {
+                delete()
+                mkdirs()
+            }
+            val entries = case.entries
+            try {
+                repeat(entries) { File(root, "f$it.txt").writeBytes(byteArrayOf(1)) }
+                val summary = DefaultFolderPreviewScanner().scan(JvmTestFileSystem(root).path("/"))!!
+                assertEquals("$entries entries", case.count, summary.fileCount)
+                assertEquals("$entries entries", case.truncated, summary.truncated)
+                assertEquals("$entries entries", case.shown, formatFolderCount(summary.fileCount, summary.truncated))
+            } finally {
+                root.deleteRecursively()
+            }
+        }
+    }
+
+    private data class Quad(val entries: Int, val count: Int, val truncated: Boolean, val shown: String)
+
+    @Test
     fun defaultScannerSuppressesPreviewForNoMediaAndSkipsTrash() = runBlocking {
         val root = File.createTempFile("mf-folder-nomedia", "").apply {
             delete()
