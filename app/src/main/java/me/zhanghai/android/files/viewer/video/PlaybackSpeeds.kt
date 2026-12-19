@@ -17,7 +17,7 @@ object PlaybackSpeeds {
 
     /** The offered speed that is closest to [speed], so that a restored value is always valid. */
     fun nearest(speed: Float): Float =
-        ALL.minByOrNull { abs(it - speed) } ?: NORMAL
+        if (!speed.isFinite()) NORMAL else ALL.minByOrNull { abs(it - speed) } ?: NORMAL
 
     /** The label of a speed such as `0.25×` or `1×`. Locale independent on purpose. */
     fun label(speed: Float): String {

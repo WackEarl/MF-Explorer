@@ -99,4 +99,8 @@
     <bool name="pref_default_value_trash_enabled">true</bool>
     <string name="pref_key_trash_auto_empty_days">key_trash_auto_empty_days</string>
     <integer name="pref_default_value_trash_auto_empty_days">30</integer>
+    <string name="pref_key_video_player_loop">key_video_player_loop</string>
+    <bool name="pref_default_value_video_player_loop">false</bool>
+    <string name="pref_key_video_player_speed">key_video_player_speed</string>
+    <item name="pref_default_value_video_player_speed" format="float" type="dimen">1.0</item>
 </resources>

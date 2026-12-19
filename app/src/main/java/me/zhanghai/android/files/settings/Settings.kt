@@ -221,4 +221,15 @@ object Settings {
             R.string.pref_key_cache_remote_files_on_disk,
             R.bool.pref_default_value_cache_remote_files_on_disk
         )
+    val VIDEO_PLAYER_LOOP: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_video_player_loop,
+            R.bool.pref_default_value_video_player_loop
+        )
+
+    val VIDEO_PLAYER_SPEED: SettingLiveData<Float> =
+        FloatSettingLiveData(
+            R.string.pref_key_video_player_speed,
+            R.dimen.pref_default_value_video_player_speed
+        )
 }
