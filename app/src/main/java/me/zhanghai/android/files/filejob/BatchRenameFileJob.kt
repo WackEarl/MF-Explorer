@@ -32,6 +32,8 @@ class BatchRenameFileJob(
     private val paths: List<Path>,
     private val newNames: List<String>
 ) : FileJob() {
+    override fun previewCachePathsToInvalidate(): Collection<Path> = paths
+
     @Throws(IOException::class)
     override fun run() {
         require(paths.size == newNames.size)

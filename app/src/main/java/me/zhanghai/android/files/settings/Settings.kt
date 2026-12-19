@@ -198,6 +198,12 @@ object Settings {
         R.bool.pref_default_value_show_pdf_thumbnail_pre_28
     )
 
+    val SHOW_FOLDER_PREVIEW: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_show_folder_preview,
+            R.bool.pref_default_value_show_folder_preview
+        )
+
     val READ_REMOTE_FILES_FOR_THUMBNAIL: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
             R.string.pref_key_read_remote_files_for_thumbnail,

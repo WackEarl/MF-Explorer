@@ -55,6 +55,90 @@
             app:shapeAppearance="?shapeAppearanceSmallComponent"
             android:importantForAccessibility="no" />
 
+        <LinearLayout
+            android:id="@+id/folderInfoLayout"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:duplicateParentState="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="8dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/folderCountsLayout"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:duplicateParentState="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/file_icon_white_24dp"
+                    app:tint="?colorControlNormal" />
+
+                <TextView
+                    android:id="@+id/folderFileCountText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:duplicateParentState="true"
+                    android:maxLines="1"
+                    android:textAppearance="?textAppearanceListItemSecondary"
+                    android:textColor="?android:textColorPrimary"
+                    android:textSize="13sp" />
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginStart="12dp"
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/directory_icon_white_24dp"
+                    app:tint="?colorControlNormal" />
+
+                <TextView
+                    android:id="@+id/folderSubfolderCountText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:duplicateParentState="true"
+                    android:maxLines="1"
+                    android:textAppearance="?textAppearanceListItemSecondary"
+                    android:textColor="?android:textColorPrimary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/folderEmptyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:duplicateParentState="true"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/file_item_folder_empty"
+                android:textAppearance="?textAppearanceListItemSecondary"
+                android:textColor="?android:textColorSecondary"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/folderDateText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:duplicateParentState="true"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="?textAppearanceListItemSecondary"
+                android:textColor="?android:textColorSecondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
         <View
             android:id="@+id/thumbnailOutlineView"
             android:layout_width="match_parent"
