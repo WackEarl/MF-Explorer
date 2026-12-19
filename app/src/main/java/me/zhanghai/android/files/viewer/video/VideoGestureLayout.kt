@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -21,7 +22,8 @@ import kotlin.math.abs
 /**
  * Holds the video and turns touches on it into the gestures of the player.
  *
- * - A tap and a double tap are reported to the [Listener].
+ * - A single tap, a center double tap, and left/right double-tap seeks are reported to the
+ *   [Listener]. Consecutive taps on the same side within the seek burst window sum up.
  * - Two fingers zoom around the pinch point and pan the video, limited to the edges of the video.
  *   The math is in [VideoZoomMath]. Zooming back out to the fit resets the zoom.
  * - One finger swipes are reported as a [SwipeAction] with the distance moved so far. The
@@ -37,6 +39,9 @@ class VideoGestureLayout @JvmOverloads constructor(
         fun onTap()
 
         fun onDoubleTap()
+
+        /** A double tap (or rapid follow-up tap) on the left or right zone requested a seek. */
+        fun onDoubleTapSeek(zone: DoubleTapZone, stepMs: Long, totalDeltaMs: Long)
 
         /** A swipe was recognized. */
         fun onSwipeStart(action: SwipeAction)
@@ -60,20 +65,52 @@ class VideoGestureLayout @JvmOverloads constructor(
     var isZoomEnabled = true
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val seekAccumulator = DoubleTapSeekAccumulator()
+    private var burstConsumedSingleTap = false
 
     private val gestureDetector = GestureDetector(
         context,
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
 
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                if (!multiTouch) {
+                    val zone = DoubleTapSeek.zone(e.x, width.toFloat())
+                    val now = e.eventTime
+                    if (seekAccumulator.isBurstActive(zone, now)) {
+                        burstConsumedSingleTap = true
+                        val total = seekAccumulator.onSeekTap(zone, now)
+                        listener?.onDoubleTapSeek(zone, DoubleTapSeek.stepMs(zone), total)
+                        return true
+                    }
+                }
+                burstConsumedSingleTap = false
+                return false
+            }
+
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (burstConsumedSingleTap) {
+                    burstConsumedSingleTap = false
+                    return true
+                }
+                seekAccumulator.reset()
                 performClick()
                 listener?.onTap()
                 return true
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                listener?.onDoubleTap()
+                if (multiTouch) {
+                    return false
+                }
+                val zone = DoubleTapSeek.zone(e.x, width.toFloat())
+                if (zone == DoubleTapZone.CENTER) {
+                    seekAccumulator.reset()
+                    listener?.onDoubleTap()
+                } else {
+                    val total = seekAccumulator.onSeekTap(zone, e.eventTime)
+                    listener?.onDoubleTapSeek(zone, DoubleTapSeek.stepMs(zone), total)
+                }
                 return true
             }
         }
@@ -108,6 +145,27 @@ class VideoGestureLayout @JvmOverloads constructor(
     private val videoSurface: View?
         get() = (getChildAt(0) as? PlayerView)?.videoSurfaceView
 
+    override fun onFinishInflate() {
+        super.onFinishInflate()
+        ensureUnclippedSurfaceParent()
+    }
+
+    /**
+     * Media3 places [videoSurface] inside an AspectRatioFrameLayout sized to the letterboxed video.
+     * Disable clipping on that parent so a zoomed surface expands across the full PlayerView
+     * instead of being cut off at the letterbox edges. PlayerView itself remains clipped to the
+     * full screen.
+     */
+    private fun ensureUnclippedSurfaceParent() {
+        val parent = videoSurface?.parent as? ViewGroup ?: return
+        if (parent.clipChildren) {
+            parent.clipChildren = false
+        }
+        if (parent.clipToPadding) {
+            parent.clipToPadding = false
+        }
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         gestureDetector.onTouchEvent(event)
         scaleGestureDetector.onTouchEvent(event)
@@ -121,6 +179,8 @@ class VideoGestureLayout @JvmOverloads constructor(
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 multiTouch = true
+                seekAccumulator.reset()
+                burstConsumedSingleTap = false
                 endSwipe(cancelled = true)
                 updateCenter(event, excludedIndex = -1)
             }
@@ -150,6 +210,8 @@ class VideoGestureLayout @JvmOverloads constructor(
         if (swipeAction == SwipeAction.NONE) {
             swipeAction = SwipeGesture.decide(downX, width.toFloat(), dx, dy, touchSlop)
             if (swipeAction != SwipeAction.NONE) {
+                seekAccumulator.reset()
+                burstConsumedSingleTap = false
                 listener?.onSwipeStart(swipeAction)
             }
         }
@@ -232,6 +294,7 @@ class VideoGestureLayout @JvmOverloads constructor(
 
     private fun applyZoom() {
         val surface = videoSurface ?: return
+        ensureUnclippedSurfaceParent()
         surface.scaleX = zoom.scale
         surface.scaleY = zoom.scale
         surface.translationX = zoom.translationX

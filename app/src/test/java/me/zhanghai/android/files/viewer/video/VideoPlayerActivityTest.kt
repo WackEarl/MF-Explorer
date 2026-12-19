@@ -8,7 +8,10 @@ package me.zhanghai.android.files.viewer.video
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.TextView
 import androidx.core.graphics.Insets
@@ -16,9 +19,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.provider.FileSystemProviders
+import me.zhanghai.android.files.settings.Settings as AppSettings
 import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.valueCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -54,6 +61,8 @@ class VideoPlayerActivityTest {
         if (!FileSystemProviders.isInstalled) {
             FileSystemProviders.install()
         }
+        AppSettings.VIDEO_PLAYER_LOOP.putValue(false)
+        AppSettings.VIDEO_PLAYER_SPEED.putValue(PlaybackSpeeds.NORMAL)
     }
 
     private fun viewIntent(uri: String?): Intent =
@@ -307,4 +316,127 @@ class VideoPlayerActivityTest {
         controller.pause().stop().destroy()
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test
+    fun zoomedVideoIsNotClippedToTheLetterboxFrame() {
+        val controller = start()
+        val activity = controller.get()
+        val playerView = activity.findViewById<PlayerView>(R.id.playerView)
+        val surface = playerView.videoSurfaceView
+        assertNotNull(surface)
+        val contentFrame = surface!!.parent as ViewGroup
+
+        assertFalse(
+            "exo_content_frame must not clip the zoomed surface to the letterbox bounds",
+            contentFrame.clipChildren
+        )
+        assertFalse(
+            "exo_content_frame must not clip to padding",
+            contentFrame.clipToPadding
+        )
+        assertTrue(
+            "PlayerView still clips the zoomed video to the full screen",
+            playerView.clipChildren
+        )
+        controller.pause().stop().destroy()
+    }
+    @Test
+    fun globalLoopAndSpeedDefaultsAreOffAndNormal() {
+        assertFalse(AppSettings.VIDEO_PLAYER_LOOP.valueCompat)
+        assertEquals(PlaybackSpeeds.NORMAL, AppSettings.VIDEO_PLAYER_SPEED.valueCompat, 0f)
+
+        val controller = start()
+        val activity = controller.get()
+        assertEquals("1×", activity.findViewById<TextView>(R.id.speedButton).text.toString())
+        assertTrue(activity.findViewById<ImageButton>(R.id.loopButton).alpha < 1f)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun globalLoopAndSpeedPersistAcrossDifferentVideosAndFreshStarts() {
+        val first = start("content://com.example.documents/nonexistent/first.mp4")
+        val firstActivity = first.get()
+        firstActivity.findViewById<ImageButton>(R.id.loopButton).performClick()
+        val setSpeed = VideoPlayerActivity::class.java.getDeclaredMethod(
+            "setSpeed", Float::class.javaPrimitiveType
+        ).apply { isAccessible = true }
+        setSpeed.invoke(firstActivity, 0.5f)
+        first.pause().stop().destroy()
+
+        assertTrue(AppSettings.VIDEO_PLAYER_LOOP.valueCompat)
+        assertEquals(0.5f, AppSettings.VIDEO_PLAYER_SPEED.valueCompat, 0f)
+
+        // Start a brand-new activity for a different video without any savedInstanceState.
+        val second = start("content://com.example.documents/nonexistent/second.mp4")
+        val secondActivity = second.get()
+        assertEquals(1f, secondActivity.findViewById<ImageButton>(R.id.loopButton).alpha, 0f)
+        assertEquals("0.5×", secondActivity.findViewById<TextView>(R.id.speedButton).text.toString())
+        second.pause().stop().destroy()
+    }
+
+    @Test
+    fun gestureLayoutRoutesDoubleTapZonesSumsBurstAndDoesNotConflictWithSingleTapOrPinch() {
+        val layout = VideoGestureLayout(context)
+        layout.layout(0, 0, 900, 600)
+
+        var singleTaps = 0
+        var centerDoubleTaps = 0
+        val seeks = mutableListOf<Triple<DoubleTapZone, Long, Long>>()
+        layout.listener = object : VideoGestureLayout.Listener {
+            override fun onTap() {
+                singleTaps++
+            }
+            override fun onDoubleTap() {
+                centerDoubleTaps++
+            }
+            override fun onDoubleTapSeek(zone: DoubleTapZone, stepMs: Long, totalDeltaMs: Long) {
+                seeks += Triple(zone, stepMs, totalDeltaMs)
+            }
+            override fun onSwipeStart(action: SwipeAction) = Unit
+            override fun onSwipe(action: SwipeAction, dx: Float, dy: Float) = Unit
+            override fun onSwipeEnd(action: SwipeAction, cancelled: Boolean) = Unit
+            override fun onZoomChanged(zoom: VideoZoom) = Unit
+        }
+
+        fun tap(x: Float, timeMs: Long) {
+            val down = MotionEvent.obtain(timeMs, timeMs, MotionEvent.ACTION_DOWN, x, 300f, 0)
+            val up = MotionEvent.obtain(timeMs, timeMs + 20L, MotionEvent.ACTION_UP, x, 300f, 0)
+            layout.onTouchEvent(down)
+            layout.onTouchEvent(up)
+            down.recycle()
+            up.recycle()
+        }
+
+        // Double tap on right zone -> +10 s, followed by rapid 3rd tap -> +20 s, no single tap.
+        tap(800f, 1_000L)
+        tap(800f, 1_100L)
+        tap(800f, 1_300L)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+
+        assertEquals(
+            listOf(
+                Triple(DoubleTapZone.RIGHT, 10_000L, 10_000L),
+                Triple(DoubleTapZone.RIGHT, 10_000L, 20_000L)
+            ),
+            seeks
+        )
+        assertEquals(0, singleTaps)
+        assertEquals(0, centerDoubleTaps)
+
+        // Double tap on left zone -> -10 s.
+        tap(100f, 3_000L)
+        tap(100f, 3_100L)
+        assertEquals(Triple(DoubleTapZone.LEFT, -10_000L, -10_000L), seeks.last())
+
+        // Double tap on center zone -> center double tap (not seek).
+        tap(450f, 5_000L)
+        tap(450f, 5_100L)
+        assertEquals(1, centerDoubleTaps)
+        assertEquals(3, seeks.size)
+
+        // Single tap outside burst -> toggles controls.
+        tap(800f, 7_000L)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        assertEquals(1, singleTaps)
+    }
 }

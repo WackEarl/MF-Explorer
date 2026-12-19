@@ -46,6 +46,7 @@ import me.zhanghai.android.files.databinding.VideoPlayerActivityBinding
 import me.zhanghai.android.files.file.fileProviderPath
 import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.file.isFileProviderUri
+import me.zhanghai.android.files.settings.Settings as AppSettings
 import me.zhanghai.android.files.ui.ImmersiveSystemUi
 import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.provider.nfs.client.ClientException
@@ -56,8 +57,10 @@ import me.zhanghai.android.files.util.mediumAnimTime
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.toUserMessage
+import me.zhanghai.android.files.util.valueCompat
 import java.io.IOException
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -113,6 +116,10 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         }
     }
     private val hideOverlayRunnable = Runnable { binding.overlayText.visibility = View.GONE }
+    private val hideSeekOverlayRunnable = Runnable {
+        binding.seekBackwardOverlay.visibility = View.GONE
+        binding.seekForwardOverlay.visibility = View.GONE
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -144,6 +151,8 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         this.source = source
         title = source.title(this) ?: getString(R.string.video_player_title)
 
+        loop = AppSettings.VIDEO_PLAYER_LOOP.valueCompat
+        speed = PlaybackSpeeds.nearest(AppSettings.VIDEO_PLAYER_SPEED.valueCompat)
         savedInstanceState?.let { restoreState(it) }
 
         binding.gestureLayout.listener = this
@@ -220,8 +229,6 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         }
         outState.putLong(STATE_POSITION, resumePositionMs)
         outState.putBoolean(STATE_PLAY_WHEN_READY, resumePlayWhenReady)
-        outState.putFloat(STATE_SPEED, speed)
-        outState.putBoolean(STATE_LOOP, loop)
         outState.putBoolean(STATE_FULLSCREEN, isFullscreen)
         abRepeat.a?.let { outState.putLong(STATE_AB_A, it) }
         abRepeat.b?.let { outState.putLong(STATE_AB_B, it) }
@@ -237,8 +244,6 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
     private fun restoreState(state: Bundle) {
         resumePositionMs = state.getLong(STATE_POSITION, 0)
         resumePlayWhenReady = state.getBoolean(STATE_PLAY_WHEN_READY, true)
-        speed = PlaybackSpeeds.nearest(state.getFloat(STATE_SPEED, PlaybackSpeeds.NORMAL))
-        loop = state.getBoolean(STATE_LOOP, false)
         if (state.getBoolean(STATE_FULLSCREEN, false)) {
             setFullscreen(true)
         }
@@ -414,14 +419,17 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
 
     private fun setLoop(loop: Boolean) {
         this.loop = loop
+        AppSettings.VIDEO_PLAYER_LOOP.putValue(loop)
         player?.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         updateLoopButton()
         scheduleHideControls()
     }
 
     private fun setSpeed(speed: Float) {
-        this.speed = speed
-        player?.setPlaybackSpeed(speed)
+        val normalized = PlaybackSpeeds.nearest(speed)
+        this.speed = normalized
+        AppSettings.VIDEO_PLAYER_SPEED.putValue(normalized)
+        player?.setPlaybackSpeed(normalized)
         updateSpeedButton()
         scheduleHideControls()
     }
@@ -623,6 +631,53 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         }
     }
 
+    override fun onDoubleTapSeek(zone: DoubleTapZone, stepMs: Long, totalDeltaMs: Long) {
+        val player = player ?: return
+        val duration = player.duration
+        val target = if (duration != C.TIME_UNSET) {
+            DoubleTapSeek.targetPosition(player.currentPosition, stepMs, duration)
+        } else {
+            null
+        }
+        if (target != null) {
+            player.seekTo(target)
+            tick()
+            showSeekOverlay(zone, totalDeltaMs)
+        }
+    }
+
+    private fun showSeekOverlay(zone: DoubleTapZone, totalDeltaMs: Long) {
+        val seconds = (abs(totalDeltaMs) / MILLIS_PER_SECOND).toInt()
+        val (shown, hidden, formatRes) = if (zone == DoubleTapZone.LEFT) {
+            Triple(
+                binding.seekBackwardOverlay,
+                binding.seekForwardOverlay,
+                R.string.video_player_seek_backward_format
+            )
+        } else {
+            Triple(
+                binding.seekForwardOverlay,
+                binding.seekBackwardOverlay,
+                R.string.video_player_seek_forward_format
+            )
+        }
+        hidden.visibility = View.GONE
+        shown.text = getString(formatRes, seconds)
+        shown.visibility = View.VISIBLE
+        shown.animate().cancel()
+        shown.alpha = SEEK_OVERLAY_PULSE_ALPHA
+        shown.scaleX = SEEK_OVERLAY_PULSE_SCALE
+        shown.scaleY = SEEK_OVERLAY_PULSE_SCALE
+        shown.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(SEEK_OVERLAY_PULSE_MILLIS)
+            .start()
+        handler.removeCallbacks(hideSeekOverlayRunnable)
+        handler.postDelayed(hideSeekOverlayRunnable, OVERLAY_MILLIS)
+    }
+
     override fun onSwipeStart(action: SwipeAction) {
         val player = player
         when (action) {
@@ -740,8 +795,6 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
     companion object {
         private const val STATE_POSITION = "position"
         private const val STATE_PLAY_WHEN_READY = "play_when_ready"
-        private const val STATE_SPEED = "speed"
-        private const val STATE_LOOP = "loop"
         private const val STATE_FULLSCREEN = "fullscreen"
         private const val STATE_AB_A = "ab_a"
         private const val STATE_AB_B = "ab_b"
@@ -750,6 +803,10 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         private const val AB_TICK_MILLIS = 30L
         private const val HIDE_CONTROLS_MILLIS = 3500L
         private const val OVERLAY_MILLIS = 900L
+        private const val MILLIS_PER_SECOND = 1000L
+        private const val SEEK_OVERLAY_PULSE_ALPHA = 0.7f
+        private const val SEEK_OVERLAY_PULSE_SCALE = 0.92f
+        private const val SEEK_OVERLAY_PULSE_MILLIS = 120L
         private const val INACTIVE_ALPHA = 0.55f
         private const val MIN_BRIGHTNESS = 0.01f
         private const val FAILURE_LOG_TAG = "VideoPlayerActivity"

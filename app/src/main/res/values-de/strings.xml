@@ -640,6 +640,8 @@
     <string name="video_player_ab_state_a_set">Startpunkt gesetzt</string>
     <string name="video_player_brightness_format">Helligkeit %1$d%%</string>
     <string name="video_player_volume_format">Lautstärke %1$d%%</string>
+    <string name="video_player_seek_backward_format">−%1$d s</string>
+    <string name="video_player_seek_forward_format">+%1$d s</string>
     <string name="video_player_cannot_open">Dieses Video kann nicht geöffnet werden</string>
     <string name="video_player_error_not_found">Dieses Video existiert nicht mehr</string>
     <string name="video_player_error_no_permission">Diese App darf dieses Video nicht lesen</string>

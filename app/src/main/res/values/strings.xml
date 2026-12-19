@@ -765,6 +765,8 @@
     <string name="video_player_ab_state_a_set">Start point set</string>
     <string name="video_player_brightness_format">Brightness %1$d%%</string>
     <string name="video_player_volume_format">Volume %1$d%%</string>
+    <string name="video_player_seek_backward_format">−%1$d s</string>
+    <string name="video_player_seek_forward_format">+%1$d s</string>
     <string name="video_player_cannot_open">Cannot open this video</string>
     <string name="video_player_error_not_found">This video does not exist any more</string>
     <string name="video_player_error_no_permission">This app is not allowed to read this video</string>

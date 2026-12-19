@@ -180,4 +180,32 @@ class VideoZoomMathTest {
         assertEquals(3f, VideoZoomMath.normalizeScale(3f), 0f)
         assertEquals(VideoZoomMath.MAX_SCALE, VideoZoomMath.normalizeScale(99f), 0f)
     }
+    @Test
+    fun letterboxedVideoZoomsIntoFullScreenAndPansWithinScreenBounds() {
+        // 16:9 video (1080 x 608) letterboxed in a 1080 x 2400 portrait screen.
+        val screenW = 1080f
+        val screenH = 2400f
+        val videoW = 1080f
+        val videoH = 608f
+
+        // At 2x zoom: scaled video is 2160 x 1216 (expands into letterbox bars, still < 2400 high).
+        val zoom2x = VideoZoomMath.pinch(
+            VideoZoom.FIT, 2f, 0f, 0f, 0f, 0f, videoW, videoH, screenW, screenH
+        )
+        val panned2x = VideoZoomMath.pinch(
+            zoom2x, 1f, 0f, 0f, 1000f, 1000f, videoW, videoH, screenW, screenH
+        )
+        assertEquals(540f, panned2x.translationX, 0.001f)
+        assertEquals(0f, panned2x.translationY, 0.001f)
+
+        // At 4x zoom: scaled video is 4320 x 2432 (fills entire 1080 x 2400 screen with 16px Y pan).
+        val zoom4x = VideoZoomMath.pinch(
+            zoom2x, 2f, 0f, 0f, 0f, 0f, videoW, videoH, screenW, screenH
+        )
+        val panned4x = VideoZoomMath.pinch(
+            zoom4x, 1f, 0f, 0f, -5000f, 5000f, videoW, videoH, screenW, screenH
+        )
+        assertEquals(-1620f, panned4x.translationX, 0.001f)
+        assertEquals(16f, panned4x.translationY, 0.001f)
+    }
 }
