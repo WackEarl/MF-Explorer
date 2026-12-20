@@ -885,42 +885,42 @@ class DeleteFileJob(private val paths: List<Path>) : FileJob() {
             throwIfInterrupted()
         }
     }
+}
 
-    @Throws(IOException::class)
-    internal fun deleteRecursively(
-        path: Path,
-        transferInfo: TransferInfo?,
-        actionAllInfo: ActionAllInfo
-    ) {
-        Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
-            @Throws(IOException::class)
-            override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
-                delete(file, transferInfo, actionAllInfo, attributes.isDirectory)
-                throwIfInterrupted()
-                return FileVisitResult.CONTINUE
-            }
+@Throws(IOException::class)
+internal fun FileJob.deleteRecursively(
+    path: Path,
+    transferInfo: TransferInfo?,
+    actionAllInfo: ActionAllInfo
+) {
+    Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
+        @Throws(IOException::class)
+        override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
+            delete(file, transferInfo, actionAllInfo, attributes.isDirectory)
+            throwIfInterrupted()
+            return FileVisitResult.CONTINUE
+        }
 
-            @Throws(IOException::class)
-            override fun visitFileFailed(file: Path, exception: IOException): FileVisitResult {
-                // TODO: Prompt retry, skip, skip-all or abort.
-                return super.visitFileFailed(file, exception)
-            }
+        @Throws(IOException::class)
+        override fun visitFileFailed(file: Path, exception: IOException): FileVisitResult {
+            // TODO: Prompt retry, skip, skip-all or abort.
+            return super.visitFileFailed(file, exception)
+        }
 
-            @Throws(IOException::class)
-            override fun postVisitDirectory(
-                directory: Path,
-                exception: IOException?
-            ): FileVisitResult {
-                // TODO: Prompt retry, skip, skip-all or abort.
-                if (exception != null) {
-                    throw exception
-                }
-                delete(directory, transferInfo, actionAllInfo, true)
-                throwIfInterrupted()
-                return FileVisitResult.CONTINUE
+        @Throws(IOException::class)
+        override fun postVisitDirectory(
+            directory: Path,
+            exception: IOException?
+        ): FileVisitResult {
+            // TODO: Prompt retry, skip, skip-all or abort.
+            if (exception != null) {
+                throw exception
             }
-        })
-    }
+            delete(directory, transferInfo, actionAllInfo, true)
+            throwIfInterrupted()
+            return FileVisitResult.CONTINUE
+        }
+    })
 }
 
 @Throws(IOException::class)
@@ -1003,7 +1003,7 @@ private fun FileJob.delete(
  */
 @Throws(IOException::class)
 internal fun FileJob.deleteRecursivelyWithPrompts(path: Path) {
-    with(DeleteFileJob(emptyList())) { deleteRecursively(path, null, ActionAllInfo()) }
+    deleteRecursively(path, null, ActionAllInfo())
 }
 
 private fun FileJob.postDeleteNotification(transferInfo: TransferInfo, currentPath: Path) {
