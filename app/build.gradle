@@ -152,6 +152,7 @@ dependencies {
     implementation libs.androidx.lifecycle.viewmodel.ktx
     // Video player. The player view is only the video surface, the controls are our own.
     implementation libs.androidx.media3.exoplayer
+    implementation libs.androidx.media3.session
     implementation libs.androidx.media3.ui
     // AndroidX PDF viewer (its own minSdk is 28, ours is 31). Without SDK extension 13 it falls back to
     // the platform PdfRenderer: pages render, but there is no text search, selection or password.

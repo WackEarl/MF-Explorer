@@ -70,6 +70,14 @@
     </item>
 
     <item
+        android:id="@+id/action_now_playing"
+        android:icon="@drawable/music_note_icon_control_normal_24dp"
+        android:orderInCategory="100"
+        android:title="@string/audio_now_playing"
+        android:visible="false"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/action_file_jobs"
         android:icon="@drawable/file_job_icon_control_normal_24dp"
         android:orderInCategory="100"

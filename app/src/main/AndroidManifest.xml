@@ -18,6 +18,7 @@
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE"
         tools:ignore="ForegroundServicesPolicy" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission
@@ -372,6 +373,29 @@
         </activity-alias>
 
         <!--
+          ~ The audio player, like the video player: only this app can start the activity itself,
+          ~ other apps reach it through the exported alias and are treated as other apps.
+          -->
+        <activity
+            android:name="me.zhanghai.android.files.viewer.audio.AudioPlayerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation"
+            android:exported="false"
+            android:label="@string/audio_player_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.MaterialFiles" />
+
+        <activity-alias
+            android:name="me.zhanghai.android.files.viewer.audio.AudioPlayerActivityExternal"
+            android:exported="true"
+            android:targetActivity="me.zhanghai.android.files.viewer.audio.AudioPlayerActivity">
+            <intent-filter tools:ignore="AppLinkUrlError">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+        </activity-alias>
+
+        <!--
           ~ Only this app can start the viewer itself. Other apps reach it through the exported
           ~ alias below, and the viewer treats a start through the alias as a call from another
           ~ app. The platform enforces this on every supported version.
@@ -404,6 +428,20 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+
+        <!--
+          ~ The playback service of the audio player. It is not exported: the media session inside
+          ~ accepts only controllers of this app, and system media controls reach the session through
+          ~ the notification, not through the service.
+          -->
+        <service
+            android:name="me.zhanghai.android.files.viewer.audio.AudioPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
 
         <service
             android:name="me.zhanghai.android.files.filejob.FileJobService"

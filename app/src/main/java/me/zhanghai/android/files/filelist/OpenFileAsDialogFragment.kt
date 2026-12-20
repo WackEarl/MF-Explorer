@@ -21,6 +21,7 @@ import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.file.isPdf
+import me.zhanghai.android.files.file.isAudio
 import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableParceler
@@ -30,6 +31,8 @@ import me.zhanghai.android.files.util.EXTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
 import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.util.chooserWithOwnPdfViewer
+import me.zhanghai.android.files.util.INTERNAL_AUDIO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnAudioPlayer
 import me.zhanghai.android.files.util.chooserWithOwnVideoPlayer
 import me.zhanghai.android.files.util.createViewIntent
 import me.zhanghai.android.files.util.extraPath
@@ -74,6 +77,12 @@ class OpenFileAsDialogFragment : AppCompatDialogFragment() {
                             BuildConfig.APPLICATION_ID, EXTERNAL_VIDEO_PLAYER_CLASS_NAME
                         ),
                         ComponentName(BuildConfig.APPLICATION_ID, EXTERNAL_PDF_VIEWER_CLASS_NAME)
+                    )
+                )
+            mimeType.isAudio ->
+                viewIntent.chooserWithOwnAudioPlayer(
+                    Intent(viewIntent).setComponent(
+                        ComponentName(BuildConfig.APPLICATION_ID, INTERNAL_AUDIO_PLAYER_CLASS_NAME)
                     )
                 )
             mimeType.isVideo ->

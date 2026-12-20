@@ -3,7 +3,7 @@
  * All Rights Reserved.
  */
 
-package me.zhanghai.android.files.viewer.video
+package me.zhanghai.android.files.viewer.media
 
 import android.net.Uri
 import androidx.annotation.OptIn

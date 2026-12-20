@@ -136,6 +136,14 @@ import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOnEditorConfirmActionListener
 import me.zhanghai.android.files.util.setOwnImageViewerComponent
 import me.zhanghai.android.files.util.setOwnVideoPlayerComponent
+import me.zhanghai.android.files.viewer.audio.AudioSessionState
+import me.zhanghai.android.files.viewer.audio.AudioPlayerActivity
+import me.zhanghai.android.files.viewer.audio.AudioPlayRequest
+import me.zhanghai.android.files.viewer.audio.AudioFileListQueue
+import me.zhanghai.android.files.file.isAudio
+import me.zhanghai.android.files.util.INTERNAL_AUDIO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnAudioPlayer
+import me.zhanghai.android.files.util.setOwnAudioPlayerComponent
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
@@ -500,6 +508,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         Settings.FILE_LIST_SHOW_HIDDEN_FILES.observe(viewLifecycleOwner) {
             onShowHiddenFilesChanged(it)
         }
+        // The "Now playing" action of the toolbar follows the player, which lives in its service.
+        AudioSessionState.active.observe(viewLifecycleOwner) {
+            activity?.invalidateOptionsMenu()
+        }
     }
 
     override fun onResume() {
@@ -833,6 +845,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         updateShowHiddenFilesMenuItem()
         updateNewTabMenuItem()
         menuBinding.fileJobsItem.isVisible = FileJobProgress.current().isNotEmpty()
+        menuBinding.nowPlayingItem.isVisible = AudioSessionState.isActive
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -848,6 +861,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
             R.id.action_file_jobs -> {
                 FileJobProgressDialogFragment.show(this)
+                true
+            }
+            R.id.action_now_playing -> {
+                startActivitySafe(Intent(requireContext(), AudioPlayerActivity::class.java))
                 true
             }
             R.id.action_view_list -> {
@@ -1345,6 +1362,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     }
                 )
             menu.findItem(R.id.action_delete).isVisible = !isAnyFileReadOnly
+            menu.findItem(R.id.action_play).isVisible = AudioFileListQueue.hasAudio(files)
             val areAllFilesArchiveFiles = files.all { it.isArchiveFile }
             menu.findItem(R.id.action_extract).isVisible = areAllFilesArchiveFiles
             val isCurrentPathReadOnly = viewModel.currentPath.fileSystem.isReadOnly
@@ -1408,6 +1426,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
             R.id.action_share -> {
                 shareFiles(viewModel.selectedFiles)
+                true
+            }
+            R.id.action_play -> {
+                playSelectedFiles(viewModel.selectedFiles)
                 true
             }
             R.id.action_select_all -> {
@@ -1740,46 +1762,65 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 .apply {
                     extraPath = path
                     maybeAddImageViewerActivityExtras(this, path, mimeType)
+                    if (!withChooser) {
+                        maybeAddAudioPlayerActivityExtras(this, file)
+                    }
                 }
                 .setOwnImageViewerComponent(mimeType, withChooser)
                 .setOwnVideoPlayerComponent(mimeType, withChooser)
+                .setOwnAudioPlayerComponent(mimeType, withChooser)
                 .setOwnPdfViewerComponent(mimeType, withChooser)
-                .let {
-                    if (withChooser) {
-                        val edit = EditFileActivity::class.createIntent()
-                        val openAs = OpenFileAsDialogActivity::class.createIntent()
-                            .putArgs(OpenFileAsDialogFragment.Args(path))
-                        if (mimeType.isVideo) {
-                            it.chooserWithOwnVideoPlayer(
-                                Intent(it).setComponent(
-                                    ComponentName(
-                                        BuildConfig.APPLICATION_ID, INTERNAL_VIDEO_PLAYER_CLASS_NAME
-                                    )
-                                ),
-                                edit.putArgs(EditFileActivity.Args(path, mimeType)),
-                                openAs
-                            )
-                        } else if (mimeType.isPdf) {
-                            it.chooserWithOwnPdfViewer(
-                                Intent(it).setComponent(
-                                    ComponentName(
-                                        BuildConfig.APPLICATION_ID, INTERNAL_PDF_VIEWER_CLASS_NAME
-                                    )
-                                ),
-                                edit.putArgs(EditFileActivity.Args(path, mimeType)),
-                                openAs
-                            )
-                        } else {
-                            it.withChooser(
-                                edit.putArgs(EditFileActivity.Args(path, mimeType)), openAs
-                            )
-                        }
-                    } else {
-                        it
-                    }
-                }
+                .let { if (withChooser) createOpenWithChooser(it, path, mimeType) else it }
             startActivitySafe(intent)
         }
+    }
+
+    /**
+     * The chooser of "Open with". This app's own player or viewer of the type is listed by its
+     * internal component, not through the exported alias, see [chooserWithOwnVideoPlayer].
+     */
+    private fun createOpenWithChooser(view: Intent, path: Path, mimeType: MimeType): Intent {
+        val edit = EditFileActivity::class.createIntent()
+            .putArgs(EditFileActivity.Args(path, mimeType))
+        val openAs = OpenFileAsDialogActivity::class.createIntent()
+            .putArgs(OpenFileAsDialogFragment.Args(path))
+        fun own(className: String) =
+            Intent(view).setComponent(ComponentName(BuildConfig.APPLICATION_ID, className))
+        return when {
+            mimeType.isAudio ->
+                view.chooserWithOwnAudioPlayer(own(INTERNAL_AUDIO_PLAYER_CLASS_NAME), edit, openAs)
+            mimeType.isVideo ->
+                view.chooserWithOwnVideoPlayer(own(INTERNAL_VIDEO_PLAYER_CLASS_NAME), edit, openAs)
+            mimeType.isPdf ->
+                view.chooserWithOwnPdfViewer(own(INTERNAL_PDF_VIEWER_CLASS_NAME), edit, openAs)
+            else -> view.withChooser(edit, openAs)
+        }
+    }
+
+    /**
+     * Opening an audio file plays the files of the list from there on, in the order of the list,
+     * so the queue comes from our adapter like the one of the image viewer.
+     */
+    private fun maybeAddAudioPlayerActivityExtras(intent: Intent, file: FileItem) {
+        if (!file.mimeType.isAudio) {
+            return
+        }
+        val queue = AudioFileListQueue.forTap(adapterFiles(), file) ?: return
+        AudioPlayRequest.putExtras(intent, queue.paths, queue.startIndex, queue.cover)
+    }
+
+    /** The files of the list as the user sees them: sorted, and with the search filter applied. */
+    private fun adapterFiles(): List<FileItem> =
+        (0..<adapter.itemCount).map { adapter.getItem(it) }
+
+    private fun playSelectedFiles(files: Collection<FileItem>) {
+        val queue = AudioFileListQueue.forSelection(adapterFiles(), files)
+        if (queue == null) {
+            showToast(R.string.audio_player_cannot_open)
+            return
+        }
+        startActivitySafe(queue.createIntent(requireContext()))
+        viewModel.clearSelectedFiles()
     }
 
     private fun maybeAddImageViewerActivityExtras(intent: Intent, path: Path, mimeType: MimeType) {
@@ -2217,6 +2258,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     private class MenuBinding private constructor(
         val menu: Menu,
         val searchItem: MenuItem,
+        val nowPlayingItem: MenuItem,
         val fileJobsItem: MenuItem,
         val viewSortItem: MenuItem,
         val viewListItem: MenuItem,
@@ -2238,6 +2280,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 inflater.inflate(R.menu.file_list, menu)
                 return MenuBinding(
                     menu, menu.findItem(R.id.action_search),
+                    menu.findItem(R.id.action_now_playing),
                     menu.findItem(R.id.action_file_jobs),
                     menu.findItem(R.id.action_view_sort),
                     menu.findItem(R.id.action_view_list), menu.findItem(R.id.action_view_grid),

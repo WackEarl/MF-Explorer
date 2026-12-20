@@ -60,6 +60,8 @@ import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.toUserMessage
 import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.files.viewer.media.PlaybackPositionStore
+import me.zhanghai.android.files.viewer.media.PathDataSource
+import me.zhanghai.android.files.viewer.media.isMediaUriAllowedFromOtherApp
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
@@ -158,7 +160,9 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         this.source = source
         title = source.title(this) ?: getString(R.string.video_player_title)
 
+        // With "Remember position" off nothing is read from or written to the store.
         val store = PlaybackPositionStore.getInstance(this)
+            .takeIf { AppSettings.PLAYBACK_REMEMBER_POSITION.valueCompat }
         positionStore = store
         val key = PlaybackPositionStore.keyFor(source.uri)
         positionKey = key
@@ -167,7 +171,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         if (savedInstanceState != null) {
             restoreState(savedInstanceState)
         } else {
-            pendingStoredPositionMs = store.get(key) ?: 0L
+            pendingStoredPositionMs = store?.get(key) ?: 0L
         }
 
         binding.gestureLayout.listener = this
@@ -975,8 +979,7 @@ class VideoSource private constructor(
  * which checks the grant. A start by this app itself goes through the non-exported component and
  * may play anything this app can read.
  */
-internal fun isVideoUriAllowedFromOtherApp(uri: Uri): Boolean =
-    uri.scheme == ContentResolver.SCHEME_CONTENT && !uri.isFileProviderUri
+internal fun isVideoUriAllowedFromOtherApp(uri: Uri): Boolean = isMediaUriAllowedFromOtherApp(uri)
 
 /**
  * The file name in a URI of this app's file provider, read from the URI itself without resolving

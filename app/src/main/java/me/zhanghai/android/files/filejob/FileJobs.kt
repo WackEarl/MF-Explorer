@@ -96,6 +96,10 @@ import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOwnImageViewerComponent
 import me.zhanghai.android.files.util.setOwnVideoPlayerComponent
+import me.zhanghai.android.files.file.isAudio
+import me.zhanghai.android.files.util.INTERNAL_AUDIO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnAudioPlayer
+import me.zhanghai.android.files.util.setOwnAudioPlayerComponent
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
@@ -1434,12 +1438,22 @@ class OpenFileJob(
                 .apply { extraPath = file }
                 .setOwnImageViewerComponent(mimeType, withChooser)
                 .setOwnVideoPlayerComponent(mimeType, withChooser)
+                .setOwnAudioPlayerComponent(mimeType, withChooser)
                 .setOwnPdfViewerComponent(mimeType, withChooser)
                 .let {
                     if (withChooser) {
                         val openAs = OpenFileAsDialogActivity::class.createIntent()
                             .putArgs(OpenFileAsDialogFragment.Args(file))
-                        if (mimeType.isVideo) {
+                        if (mimeType.isAudio) {
+                            it.chooserWithOwnAudioPlayer(
+                                Intent(it).setComponent(
+                                    ComponentName(
+                                        BuildConfig.APPLICATION_ID, INTERNAL_AUDIO_PLAYER_CLASS_NAME
+                                    )
+                                ),
+                                openAs
+                            )
+                        } else if (mimeType.isVideo) {
                             it.chooserWithOwnVideoPlayer(
                                 Intent(it).setComponent(
                                     ComponentName(

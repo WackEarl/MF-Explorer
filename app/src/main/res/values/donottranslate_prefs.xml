@@ -103,4 +103,10 @@
     <bool name="pref_default_value_video_player_loop">false</bool>
     <string name="pref_key_video_player_speed">key_video_player_speed</string>
     <item name="pref_default_value_video_player_speed" format="float" type="dimen">1.0</item>
+    <string name="pref_key_playback_remember_position">key_playback_remember_position</string>
+    <bool name="pref_default_value_playback_remember_position">true</bool>
+    <string name="pref_key_audio_pause_on_headphones_unplug">key_audio_pause_on_headphones_unplug</string>
+    <bool name="pref_default_value_audio_pause_on_headphones_unplug">true</bool>
+    <string name="pref_key_audio_folder_cover">key_audio_folder_cover</string>
+    <bool name="pref_default_value_audio_folder_cover">true</bool>
 </resources>

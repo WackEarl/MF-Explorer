@@ -14,7 +14,8 @@ data class FolderPreviewCandidate<T>(
     val payload: T
 )
 
-private val NAMED_ARTWORK_BASES = listOf(
+/** The base names of cover artwork, in ranking order. Shared with the audio player's cover. */
+internal val NAMED_ARTWORK_BASES = listOf(
     "cover",
     "folder",
     "poster",
