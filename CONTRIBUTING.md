@@ -19,6 +19,7 @@ git clone --recurse-submodules https://github.com/WackEarl/MF-Explorer.git
 cd MF-Explorer
 ./gradlew :app:testPipeDepth testDebugUnitTest   # host and JVM unit tests
 ./gradlew assembleDebug lintVitalRelease         # debug APK and release lint
+./gradlew :app:detekt                            # static analysis; new issues fail CI
 ```
 
 The instrumented UI tests run on an emulator in CI.

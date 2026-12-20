@@ -24,6 +24,6 @@ Only the latest release receives security fixes. There are no backports to older
 
 ## Notes on stored data
 
-- Server passwords, SFTP private keys and WebDAV tokens are stored on the device.
-- The settings export file stores these credentials **in plain text**. Keep exported files private.
+- Server passwords, SFTP private keys and their passphrases, WebDAV tokens and the password of the built-in FTP server are stored on the device, encrypted with a key that stays in the Android Keystore.
+- The settings export file does not contain these credentials. It does contain server addresses, user names, paths and SFTP host keys. Export files made before version 2.4.0 can contain the credentials too, in plain text. Keep exported files private.
 - See [PRIVACY.md](PRIVACY.md) for what the app stores and how.
