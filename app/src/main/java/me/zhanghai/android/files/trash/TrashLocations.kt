@@ -29,8 +29,12 @@ object TrashLocations {
 
     fun trashDirectory(storageRoot: Path): Path = storageRoot.resolve(DIRECTORY_NAME)
 
-    /** Stub for the first test commit; the real check follows with the fix. */
-    fun isLocalRoot(root: Path): Boolean = false
+    /**
+     * Whether [root] is on the local file system. Only local roots are emptied automatically when
+     * the app starts; a network root is emptied when its trash is opened, because reaching it can
+     * block for a long time.
+     */
+    fun isLocalRoot(root: Path): Boolean = root.isLinuxPath
 
     /**
      * Whether [name] is the name of the trash folder. The comparison ignores case, because on a
