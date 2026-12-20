@@ -1006,4 +1006,42 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+
+    <string name="audio_player_title">Audio player</string>
+    <string name="audio_player_notification_channel">Audio playback</string>
+    <string name="audio_player_cover">Cover</string>
+    <string name="audio_player_play">Play</string>
+    <string name="audio_player_pause">Pause</string>
+    <string name="audio_player_previous">Previous track</string>
+    <string name="audio_player_next">Next track</string>
+    <string name="audio_player_shuffle">Shuffle</string>
+    <string name="audio_player_repeat">Repeat</string>
+    <string name="audio_player_repeat_off">Repeat off</string>
+    <string name="audio_player_repeat_all">Repeat all</string>
+    <string name="audio_player_repeat_one">Repeat one</string>
+    <string name="audio_player_speed">Playback speed</string>
+    <string name="audio_player_state_on">On</string>
+    <string name="audio_player_state_off">Off</string>
+    <string name="audio_player_seek">Position</string>
+    <string name="audio_player_seek_backward_action">Back 10 seconds</string>
+    <string name="audio_player_seek_forward_action">Forward 10 seconds</string>
+    <string name="audio_player_position_format">%1$s of %2$s</string>
+    <string name="audio_player_cannot_open">This audio file cannot be opened</string>
+    <string name="audio_player_error_connection_lost">Connection lost. Playback is paused.</string>
+    <string name="audio_player_error_too_many_failures">Several files in a row could not be played. Playback is paused.</string>
+    <string name="audio_player_error_not_found">The file no longer exists</string>
+    <string name="audio_player_error_no_permission">No permission to read the file</string>
+    <string name="audio_player_error_read_failed">The file could not be read</string>
+    <string name="audio_player_error_damaged">The file is damaged</string>
+    <string name="audio_player_error_unsupported">This audio format is not supported</string>
+    <string name="audio_player_error_decoder">The audio decoder failed</string>
+    <string name="audio_player_error_other">The file could not be played</string>
+    <string name="audio_now_playing">Now playing</string>
+    <string name="file_list_select_action_play">Play</string>
+    <string name="settings_playback_title">Playback</string>
+    <string name="settings_playback_remember_position_title">Remember position</string>
+    <string name="settings_playback_remember_position_summary">Continue a video or an audio file of five minutes or more where you left it</string>
+    <string name="settings_audio_pause_on_headphones_unplug_title">Pause when headphones are unplugged</string>
+    <string name="settings_audio_folder_cover_title">Use the folder cover</string>
+    <string name="settings_audio_folder_cover_summary">Show cover.jpg, folder.jpg and similar pictures next to the tracks when a file has no cover of its own</string>
 </resources>

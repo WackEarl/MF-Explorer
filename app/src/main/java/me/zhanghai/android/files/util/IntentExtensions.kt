@@ -22,6 +22,7 @@ import me.zhanghai.android.files.compat.removeFlagsCompat
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.intentType
 import me.zhanghai.android.files.file.isImage
+import me.zhanghai.android.files.file.isAudio
 import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.viewer.image.ImageViewerActivity
 import me.zhanghai.android.files.viewer.video.VideoPlayerActivity
@@ -210,6 +211,21 @@ fun Intent.setOwnVideoPlayerComponent(mimeType: MimeType, withChooser: Boolean):
     }
 
 /**
+ * Makes an implicit `ACTION_VIEW` intent target this app's own audio player when an audio file is
+ * opened from inside the app without asking for a chooser. "Open with" (`withChooser = true`)
+ * keeps the implicit intent so the user can still pick another audio app.
+ */
+fun Intent.setOwnAudioPlayerComponent(mimeType: MimeType, withChooser: Boolean): Intent =
+    apply {
+        if (!withChooser && mimeType.isAudio) {
+            component = ComponentName(
+                BuildConfig.APPLICATION_ID,
+                INTERNAL_AUDIO_PLAYER_CLASS_NAME
+            )
+        }
+    }
+
+/**
  * Makes an implicit `ACTION_VIEW` intent target this app's own [PdfViewerActivity] when a PDF
  * document is opened from inside the app without asking for a chooser. "Open with"
  * (`withChooser = true`) keeps the implicit intent so the user can still pick another PDF app.
@@ -253,6 +269,24 @@ fun Intent.chooserWithOwnVideoPlayer(ownPlayer: Intent, vararg initialIntents: I
     withChooser(ownPlayer, *initialIntents).putExtra(
         Intent.EXTRA_EXCLUDE_COMPONENTS,
         arrayOf(ComponentName(BuildConfig.APPLICATION_ID, EXTERNAL_VIDEO_PLAYER_CLASS_NAME))
+    )
+
+/** The audio player itself, which only this app can start. */
+const val INTERNAL_AUDIO_PLAYER_CLASS_NAME =
+    "me.zhanghai.android.files.viewer.audio.AudioPlayerActivity"
+
+/** The exported alias of the audio player, which other apps start. */
+const val EXTERNAL_AUDIO_PLAYER_CLASS_NAME =
+    "me.zhanghai.android.files.viewer.audio.AudioPlayerActivityExternal"
+
+/**
+ * The chooser of "Open with" for an audio file, built like [chooserWithOwnVideoPlayer]: the
+ * exported alias is left out and this app's entry is an explicit intent to the player itself.
+ */
+fun Intent.chooserWithOwnAudioPlayer(ownPlayer: Intent, vararg initialIntents: Intent): Intent =
+    withChooser(ownPlayer, *initialIntents).putExtra(
+        Intent.EXTRA_EXCLUDE_COMPONENTS,
+        arrayOf(ComponentName(BuildConfig.APPLICATION_ID, EXTERNAL_AUDIO_PLAYER_CLASS_NAME))
     )
 
 /** The PDF viewer itself, which only this app can start. */

@@ -141,6 +141,26 @@
             android:defaultValue="@bool/pref_default_value_cache_remote_files_on_disk" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="@string/settings_playback_title">
+
+        <SwitchPreferenceCompat
+            android:key="@string/pref_key_playback_remember_position"
+            android:title="@string/settings_playback_remember_position_title"
+            android:summary="@string/settings_playback_remember_position_summary"
+            android:defaultValue="@bool/pref_default_value_playback_remember_position" />
+
+        <SwitchPreferenceCompat
+            android:key="@string/pref_key_audio_pause_on_headphones_unplug"
+            android:title="@string/settings_audio_pause_on_headphones_unplug_title"
+            android:defaultValue="@bool/pref_default_value_audio_pause_on_headphones_unplug" />
+
+        <SwitchPreferenceCompat
+            android:key="@string/pref_key_audio_folder_cover"
+            android:title="@string/settings_audio_folder_cover_title"
+            android:summary="@string/settings_audio_folder_cover_summary"
+            android:defaultValue="@bool/pref_default_value_audio_folder_cover" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/settings_debug_log_title">
 
         <SwitchPreferenceCompat

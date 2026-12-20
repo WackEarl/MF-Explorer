@@ -10,6 +10,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import me.zhanghai.android.files.viewer.media.safeCodecs
+import me.zhanghai.android.files.viewer.media.safeDecoderName
+import me.zhanghai.android.files.viewer.media.safeErrorName
+import me.zhanghai.android.files.viewer.media.safeMimeType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

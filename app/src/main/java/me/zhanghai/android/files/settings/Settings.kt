@@ -232,4 +232,23 @@ object Settings {
             R.string.pref_key_video_player_speed,
             R.dimen.pref_default_value_video_player_speed
         )
+
+    /** Whether the video and audio players continue a file of five minutes or more where it was left. */
+    val PLAYBACK_REMEMBER_POSITION: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_playback_remember_position,
+            R.bool.pref_default_value_playback_remember_position
+        )
+
+    val AUDIO_PAUSE_ON_HEADPHONES_UNPLUG: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_audio_pause_on_headphones_unplug,
+            R.bool.pref_default_value_audio_pause_on_headphones_unplug
+        )
+
+    val AUDIO_FOLDER_COVER: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_audio_folder_cover,
+            R.bool.pref_default_value_audio_folder_cover
+        )
 }
