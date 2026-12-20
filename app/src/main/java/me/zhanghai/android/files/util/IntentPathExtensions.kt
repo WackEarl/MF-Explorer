@@ -13,6 +13,7 @@ import java8.nio.file.Paths
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.compat.DocumentsContractCompat
 import me.zhanghai.android.files.storage.createOrLog
+import me.zhanghai.android.files.viewer.media.isMediaUriAllowedFromOtherApp
 import java.net.URI
 
 private const val EXTRA_PATH_URI = "${BuildConfig.APPLICATION_ID}.extra.PATH_URI"
@@ -36,6 +37,13 @@ var Intent.extraPath: Path?
         putExtra(EXTRA_PATH_URI, value?.toUri()?.toString())
     }
 
+/**
+ * The file that another app asks to save, if it may. The source comes from another app, so it is
+ * never a `file:` URI, which has no access check at all, and never a URI of this app's own file
+ * provider: either would let another app get this app to copy a private file of its own, or any
+ * file that it can read, to a place the user picks. A URI of another app's provider is opened
+ * through that provider, which checks the grant.
+ */
 val Intent.saveAsPath: Path?
     get() {
         val uri =
@@ -44,7 +52,7 @@ val Intent.saveAsPath: Path?
                 Intent.ACTION_SEND -> getParcelableExtraSafe(Intent.EXTRA_STREAM) as? Uri
                 else -> null
             }
-        return uri?.toPathOrNull()
+        return uri?.takeIf { isMediaUriAllowedFromOtherApp(it) }?.toPathOrNull()
     }
 
 private fun Uri.toPathOrNull(): Path? =
