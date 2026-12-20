@@ -29,6 +29,9 @@ object TrashLocations {
 
     fun trashDirectory(storageRoot: Path): Path = storageRoot.resolve(DIRECTORY_NAME)
 
+    /** Stub for the first test commit; the real check follows with the fix. */
+    fun isLocalRoot(root: Path): Boolean = false
+
     /**
      * Whether [name] is the name of the trash folder. The comparison ignores case, because on a
      * case-insensitive volume such as a FAT or exFAT SD card another spelling names the same
