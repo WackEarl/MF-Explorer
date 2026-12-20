@@ -1,0 +1,61 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. If this is a security problem, **do not file it here**; see [SECURITY.md](https://github.com/WackEarl/MF-Explorer/blob/master/SECURITY.md).
+        Remove passwords, private keys, private host names and personal paths from everything you paste or attach.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in the About screen, for example 2.5.1.
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version and device
+      description: For example Android 15 on a Pixel 8.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Local storage
+        - NFS
+        - SMB
+        - SFTP
+        - FTP / FTPS
+        - WebDAV
+        - Folder tabs
+        - File jobs (copy, move, delete)
+        - Image viewer
+        - Archives
+        - Settings, export and import
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence of steps that shows the problem.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Relevant logcat lines or screenshots, with private data removed.
+      render: text
