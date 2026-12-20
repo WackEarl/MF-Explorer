@@ -13,7 +13,6 @@ import java8.nio.file.Paths
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.compat.DocumentsContractCompat
 import me.zhanghai.android.files.storage.createOrLog
-import java.io.Serializable
 import java.net.URI
 
 private const val EXTRA_PATH_URI = "${BuildConfig.APPLICATION_ID}.extra.PATH_URI"
@@ -61,18 +60,31 @@ private fun Uri.toPathOrNull(): Path? =
         else -> null
     }
 
-private const val EXTRA_PATH_URI_LIST = "${BuildConfig.APPLICATION_ID}.extra.PATH_URI_LIST"
+private const val EXTRA_PATH_URIS = "${BuildConfig.APPLICATION_ID}.extra.PATH_URIS"
 
+/**
+ * The files of a list, for example the images that the viewer can swipe through. Only framework
+ * classes may be put in the intent, because the chooser and other apps unmarshal it: the list is
+ * an array of strings, never a [java.io.Serializable]. An intent that comes from another app can
+ * hold anything under this key, which then reads as no list: this never deserializes an object of
+ * another app, and never casts to a type that it does not have.
+ */
 var Intent.extraPathList: List<Path>
     get() {
-        @Suppress("UNCHECKED_CAST")
-        val extraPathUris = (getSerializableExtra(EXTRA_PATH_URI_LIST) as List<URI>?)
-            ?.takeIfNotEmpty()
-        extraPathUris?.let { return it.map { uri -> Paths.get(uri) } }
+        val paths = try {
+            getStringArrayExtra(EXTRA_PATH_URIS)?.mapNotNull { uriString ->
+                URI::class.createOrLog(uriString)?.let { Paths.get(it) }
+            }
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            // A wrong type (ClassCastException) or an extra that cannot be unmarshalled
+            // (BadParcelableException): the intent comes from another app and has no list.
+            e.logFailure("IntentPath", "Cannot read the path list of an intent")
+            null
+        }
+        paths?.takeIfNotEmpty()?.let { return it }
         return listOfNotNull(extraPath)
     }
     set(value) {
         // We cannot put Path into intent here, otherwise we will crash other apps unmarshalling it.
-        val pathUris = value.map { it.toUri() }
-        putExtra(EXTRA_PATH_URI_LIST, pathUris as Serializable)
+        putExtra(EXTRA_PATH_URIS, value.map { it.toUri().toString() }.toTypedArray())
     }
