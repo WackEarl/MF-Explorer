@@ -18,6 +18,10 @@ import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import coil.load
 import java8.nio.file.Path
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import me.zhanghai.android.fastscroll.PopupTextProvider
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.coil.AppIconPackageName
@@ -43,7 +47,11 @@ import me.zhanghai.android.files.util.valueCompat
 import java.util.Locale
 
 class FileListAdapter(
-    private val listener: Listener
+    private val listener: Listener,
+    private val folderPreviewLoader: FolderPreviewLoader = FolderPreviewLoader(),
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    loadFolderPreviewImage: FolderPreviewImageLoader = defaultFolderPreviewImageLoader,
+    previewScope: CoroutineScope? = null
 ) : AnimatedListAdapter<FileItem, FileListAdapter.ViewHolder>(CALLBACK), PopupTextProvider {
     private var isSearching = false
 
@@ -59,15 +67,28 @@ class FileListAdapter(
             }
         }
 
+    private val sorter = FileListSorter()
+
+    private var unsortedList: List<FileItem> = emptyList()
+
+    /**
+     * Called on the main thread whenever a list has been applied to the adapter. Sorting runs in
+     * the background, so the list is applied after [replaceListAndIsSearching] has returned.
+     */
+    var onListApplied: (() -> Unit)? = null
+
     private lateinit var _sortOptions: FileSortOptions
     var sortOptions: FileSortOptions
         get() = _sortOptions
         set(value) {
             _sortOptions = value
             if (!isSearching) {
-                val sortedList = list.sortedWith(value.createComparator())
-                super.replace(sortedList, true)
-                rebuildFilePositionMap()
+                val source = unsortedList.ifEmpty { list }
+                sorter.sort(source, value.createComparator()) { sortedList ->
+                    super.replace(sortedList, true)
+                    rebuildFilePositionMap()
+                    onListApplied?.invoke()
+                }
             }
         }
 
@@ -85,6 +106,36 @@ class FileListAdapter(
     private val filePositionMap = mutableMapOf<Path, Int>()
 
     private val failedThumbnails = FailedThumbnails()
+
+    private val folderPreviewBinder = FolderPreviewBinder(
+        folderPreviewLoader, mainDispatcher, loadFolderPreviewImage, previewScope
+    )
+
+    var showFolderPreview: Boolean
+        get() = folderPreviewBinder.showFolderPreview
+        set(value) {
+            if (folderPreviewBinder.showFolderPreview == value) {
+                return
+            }
+            folderPreviewBinder.showFolderPreview = value
+            refreshFolderPreviews()
+        }
+
+    /**
+     * Drops cached previews of [directory] and its children and rebinds all folder tiles. Needed on
+     * reload because DiffUtil compares [FileItem]s by value and does not rebind a folder whose mtime
+     * did not change, e.g. after a file in a subfolder was overwritten or a scan failed.
+     */
+    fun reloadFolderPreviews(directory: Path) {
+        folderPreviewLoader.invalidateDirectoryAndChildren(directory)
+        refreshFolderPreviews()
+    }
+
+    fun refreshFolderPreviews() {
+        if (::_viewType.isInitialized && itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount, PAYLOAD_RETRY_THUMBNAIL)
+        }
+    }
 
     /** Loads the thumbnails again that failed to read, e.g. while the share was offline. */
     fun retryFailedThumbnails() {
@@ -186,6 +237,9 @@ class FileListAdapter(
     }
 
     override fun clear() {
+        folderPreviewBinder.cancelAll()
+        sorter.cancel()
+        unsortedList = emptyList()
         super.clear()
 
         rebuildFilePositionMap()
@@ -204,9 +258,36 @@ class FileListAdapter(
         val clear = this.isSearching != isSearching
         this.isSearching = isSearching
         this.searchDirectory = if (isSearching) searchDirectory else null
-        val sortedList = if (!isSearching) list.sortedWith(sortOptions.createComparator()) else list
-        super.replace(sortedList, clear)
-        rebuildFilePositionMap()
+        unsortedList = list
+        if (!isSearching) {
+            sorter.sort(list, sortOptions.createComparator()) { sortedList ->
+                super.replace(sortedList, clear)
+                rebuildFilePositionMap()
+                onListApplied?.invoke()
+            }
+        } else {
+            sorter.cancel()
+            super.replace(list, clear)
+            rebuildFilePositionMap()
+            onListApplied?.invoke()
+        }
+    }
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        folderPreviewBinder.ensureScope()
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        folderPreviewBinder.cancelAll()
+        sorter.cancel()
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
+    override fun onViewRecycled(holder: ViewHolder) {
+        folderPreviewBinder.resetHolder(holder, null)
+        holder.thumbnailImage.dispose()
+        super.onViewRecycled(holder)
     }
 
     private fun relativeParentPath(path: Path): String? {
@@ -332,6 +413,7 @@ class FileListAdapter(
             isVisible = true
             setImageResource(iconRes)
         }
+        folderPreviewBinder.resetHolder(holder, if (isDirectory) path else null)
         holder.directoryThumbnailImage?.isVisible = isDirectory
         holder.thumbnailOutlineView?.isVisible = !isDirectory
         val supportsThumbnail = file.supportsThumbnail
@@ -431,6 +513,9 @@ class FileListAdapter(
                     R.string.file_item_description_separator
                 ) + details
             }
+        }
+        if (isDirectory) {
+            folderPreviewBinder.bind(holder, file, parentPath)
         }
         val isArchivePath = path.isArchivePath
         menu.findItem(R.id.action_copy)
@@ -552,7 +637,12 @@ class FileListAdapter(
             binding.nameText,
             binding.descriptionText,
             binding.menuButton
-        )
+        ) {
+            folderBadgeImage = binding.folderBadgeImage
+        }
+
+        var folderBadgeImage: ImageView? = null
+            private set
 
         constructor(binding: FileItemGridBinding) : this(
             binding.root,
@@ -568,9 +658,46 @@ class FileListAdapter(
             binding.nameText,
             null,
             binding.menuButton
-        )
+        ) {
+            folderInfoLayout = binding.folderInfoLayout
+            folderCountsLayout = binding.folderCountsLayout
+            folderEmptyText = binding.folderEmptyText
+            folderFileCountText = binding.folderFileCountText
+            folderFileCountIcon = binding.folderFileCountIcon
+            folderSubfolderCountText = binding.folderSubfolderCountText
+            folderSubfolderCountIcon = binding.folderSubfolderCountIcon
+            folderDateText = binding.folderDateText
+        }
+
+        var folderInfoLayout: View? = null
+            private set
+
+        var folderCountsLayout: View? = null
+            private set
+
+        var folderEmptyText: TextView? = null
+            private set
+
+        var folderFileCountText: TextView? = null
+            private set
+
+        var folderSubfolderCountText: TextView? = null
+            private set
+
+        var folderFileCountIcon: View? = null
+            private set
+
+        var folderSubfolderCountIcon: View? = null
+            private set
+
+        var folderDateText: TextView? = null
+            private set
 
         lateinit var popupMenu: PopupMenu
+
+        var folderPreviewJob: Job? = null
+
+        var boundFolderPath: Path? = null
     }
 
     interface Listener {

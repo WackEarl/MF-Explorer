@@ -23,6 +23,8 @@ import java8.nio.file.Path
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -69,6 +71,7 @@ internal class ImagePageLoader(
     private val readPriority: ViewerReadPriority,
     private val swipeWindow: ViewerSwipeWindow,
     private val storedThumbnails: StoredThumbnails,
+    private val preloadInfoTimeoutMillis: Long,
     private val readImageInfo: suspend (Path) -> ImageInfo
 ) {
     private fun isSelectedPage(path: Path): Boolean = readPriority.isCurrent(path)
@@ -87,7 +90,12 @@ internal class ImagePageLoader(
         binding.image.dispose()
         binding.largeImage.setOnImageEventListener(null)
         binding.largeImage.recycle()
-        binding.progress.show()
+        // An indicator that is on screen stays. show() would post its delay again, and hide() of
+        // a visible indicator does not cancel that: a load that fails sooner would end in the
+        // error page with the indicator drawn over it when the delay runs out.
+        if (binding.progress.visibility != View.VISIBLE) {
+            binding.progress.show()
+        }
         // No fade here: a ViewPropertyAnimator marks the view as having transient state, and a
         // view that is not attached (e.g. bound by RecyclerView's prefetch) may not run the
         // animation for a while. RecyclerView does not recycle a holder with transient state, so
@@ -251,10 +259,40 @@ internal class ImagePageLoader(
         }
         val turn = readPriority.acquire(path, timing)
         return try {
-            readImageInfo(path)
+            readImageInfoUnlessStuck(path, timing, read)
         } finally {
             readPriority.release(turn)
         }
+    }
+
+    /**
+     * Reads the image info while holding the turn. A page that is not selected and has not got its
+     * info after [preloadInfoTimeoutMillis] is given up on: its read is cancelled, which closes the
+     * streams of the blocked read and gives the turn back, so a neighbor that hangs on the share
+     * does not keep the selected page waiting for it. The page is cancelled like one that left the
+     * window and loads again when it is selected (see [PageLoadController.updateForWindow]). The
+     * time spent waiting for the turn is not counted: a queue behind other pages is not a hang.
+     * The page that is selected when the time runs out, or is selected before, is not cut off; its
+     * stall is dealt with by the load timeout of the adapter.
+     */
+    private suspend fun readImageInfoUnlessStuck(
+        path: Path,
+        timing: ViewerLoadTiming,
+        read: ViewerSwipeWindow.Read
+    ): ImageInfo = coroutineScope {
+        val info = async { readImageInfo(path) }
+        // Giving up waiting does not cancel the read itself.
+        val infoInTime = withTimeoutOrNull(preloadInfoTimeoutMillis) { info.await() }
+        if (infoInTime != null) {
+            return@coroutineScope infoInTime
+        }
+        if (isSelectedPage(path)) {
+            return@coroutineScope info.await()
+        }
+        timing.markCancelReason(ViewerLoadTiming.CancelReason.INFO_TIMEOUT)
+        read.cancel()
+        info.cancel()
+        throw ViewerReadCancelledException()
     }
 
     private suspend fun loadImageWithInfo(

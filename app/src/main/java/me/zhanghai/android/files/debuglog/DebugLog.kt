@@ -16,12 +16,14 @@ import java.util.concurrent.Executors
 import me.zhanghai.android.files.util.LogRedaction
 
 /**
- * The optional debug log of the image viewer, for finding slow or hanging image loads on a
+ * The optional debug log of the image viewer and the video player, for finding slow or hanging
+ * image loads and playback problems (first frame, buffering, decoders, errors, seeks) on a
  * device without adb. Off unless the setting is on. Lines go to a rotating file in the app's
  * private storage and, with the same tag, to logcat.
  *
  * Lines never contain a path, host or share name, only a hash of the file name and the type of
- * the source. See [me.zhanghai.android.files.viewer.image.ViewerLoadTiming].
+ * the source. See [me.zhanghai.android.files.viewer.image.ViewerLoadTiming] and
+ * [me.zhanghai.android.files.viewer.video.VideoPlayerDebugLog].
  */
 internal object DebugLog {
     const val TAG = "MfxViewerTiming"

@@ -1,0 +1,4 @@
+# Default detekt ruleset with buildUponDefaultConfig = true.
+# Existing findings are tracked in app/detekt-baseline.xml; new issues fail CI.
+build:
+  maxIssues: 0

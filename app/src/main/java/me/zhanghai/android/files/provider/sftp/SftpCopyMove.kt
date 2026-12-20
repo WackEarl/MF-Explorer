@@ -12,8 +12,8 @@ import java.time.Instant
 import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.FileSystemException
 import java8.nio.file.NoSuchFileException
-import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.common.CopyOptions
+import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
 import me.zhanghai.android.files.provider.common.StreamCopy
 import me.zhanghai.android.files.provider.common.checkExistingTarget
@@ -33,9 +33,7 @@ import me.zhanghai.android.files.util.logFailure
 internal object SftpCopyMove {
     @Throws(IOException::class)
     fun copy(source: SftpPath, target: SftpPath, copyOptions: CopyOptions) {
-        if (copyOptions.atomicMove) {
-            throw UnsupportedOperationException(StandardCopyOption.ATOMIC_MOVE.toString())
-        }
+        requireNotAtomicMove(copyOptions)
         val sourceAttributes = try {
             if (copyOptions.noFollowLinks) Client.lstat(source) else Client.stat(source)
         } catch (e: ClientException) {

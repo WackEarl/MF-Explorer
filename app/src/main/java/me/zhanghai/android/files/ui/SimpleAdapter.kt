@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.ui
 
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 
 abstract class SimpleAdapter<T, VH : RecyclerView.ViewHolder> : RecyclerView.Adapter<VH>() {
@@ -24,11 +25,47 @@ abstract class SimpleAdapter<T, VH : RecyclerView.ViewHolder> : RecyclerView.Ada
         notifyItemRangeInserted(oldSize, collection.size)
     }
 
+    /**
+     * Replaces the list and notifies only the items that changed, were inserted, removed or moved.
+     * Items are the same when they are equal, or when the adapter has stable IDs and their IDs
+     * are equal.
+     */
     fun replace(collection: Collection<T>) {
+        val oldList = _list.toList()
+        val newList = collection.toList()
+        val stableIds = hasStableIds
+        fun idOf(item: T): Long = if (stableIds) getItemId(item) else RecyclerView.NO_ID
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = oldList.size
+
+            override fun getNewListSize(): Int = newList.size
+
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+                val oldItem = oldList[oldItemPosition]
+                val newItem = newList[newItemPosition]
+                if (oldItem == newItem) {
+                    return true
+                }
+                if (!stableIds || oldItem == null || newItem == null) {
+                    return false
+                }
+                return idOf(oldItem) == idOf(newItem)
+            }
+
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+                oldList[oldItemPosition] == newList[newItemPosition]
+        })
         _list.clear()
-        _list.addAll(collection)
-        notifyDataSetChanged()
+        _list.addAll(newList)
+        diff.dispatchUpdatesTo(this)
     }
+
+    /**
+     * The stable ID of [item], for items that are not the current list. Only called when the
+     * adapter has stable IDs; such adapters have to override it.
+     */
+    protected open fun getItemId(item: T): Long =
+        throw UnsupportedOperationException("Override getItemId(item) in adapters with stable IDs")
 
     fun add(position: Int, item: T) {
         _list.add(position, item)

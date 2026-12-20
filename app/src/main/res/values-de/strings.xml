@@ -50,6 +50,8 @@
     <string name="activity_not_found">Keine passende Anwendung gefunden</string>
     <string name="open_settings">Einstellungen öffnen</string>
     <string name="shortcut_created">Verknüpfung erstellt</string>
+    <string name="shortcut_outdated">Verknüpfung aktualisiert, bitte nochmal antippen</string>
+    <string name="shortcut_invalid">Diese Verknüpfung kann nicht geöffnet werden</string>
 
     <plurals name="size_in_bytes_format">
         <item quantity="one">%1$,d Byte</item>
@@ -308,6 +310,18 @@
     <string name="file_list_breadcrumb_action_open_in_new_task">In neuem Fenster öffnen</string>
     <string name="file_list_breadcrumb_action_open_in_new_tab">In neuem Tab öffnen</string>
     <string name="file_list_tab_close">Tab schließen</string>
+    <string name="file_item_menu_description">Weitere Optionen</string>
+    <string name="file_item_folder_empty">Leer</string>
+    <string name="file_item_folder_description_in_parent">%1$s, in %2$s</string>
+    <string name="file_item_folder_list_description_empty">leer</string>
+    <plurals name="file_item_folder_list_file_count">
+        <item quantity="one">%1$s Datei</item>
+        <item quantity="other">%1$s Dateien</item>
+    </plurals>
+    <plurals name="file_item_folder_list_subfolder_count">
+        <item quantity="one">%1$s Ordner</item>
+        <item quantity="other">%1$s Ordner</item>
+    </plurals>
     <string name="file_list_tabs_full">Höchstens 10 Tabs</string>
     <string name="file_list_select_title_format">%1$,d</string>
     <string name="file_list_create_file_name_hint">Dateiname</string>
@@ -618,6 +632,39 @@
     <string name="image_viewer_subtitle_format">%1$,d/%2$,d</string>
     <string name="image_viewer_error">Das Bild kann nicht angezeigt werden</string>
     <string name="image_viewer_error_retry">Zum erneuten Versuch tippen</string>
+    <string name="video_player_title">Videoplayer</string>
+    <string name="video_player_play">Wiedergabe</string>
+    <string name="video_player_pause">Pause</string>
+    <string name="video_player_seek">Position</string>
+    <string name="video_player_loop">Video wiederholen</string>
+    <string name="video_player_speed">Wiedergabegeschwindigkeit</string>
+    <string name="video_player_fullscreen">Vollbild</string>
+    <string name="video_player_exit_fullscreen">Vollbild beenden</string>
+    <string name="video_player_open_with">Öffnen mit</string>
+    <string name="video_player_retry">Erneut versuchen</string>
+    <string name="video_player_ab_off">A-B</string>
+    <string name="video_player_ab_a_format">A %1$s</string>
+    <string name="video_player_ab_ab_format">A-B %1$s–%2$s</string>
+    <string name="video_player_ab_range_needs_length">B muss nach A liegen</string>
+    <string name="video_player_state_on">Ein</string>
+    <string name="video_player_state_off">Aus</string>
+    <string name="video_player_ab_state_a_set">Startpunkt gesetzt</string>
+    <string name="video_player_brightness_format">Helligkeit %1$d%%</string>
+    <string name="video_player_volume_format">Lautstärke %1$d%%</string>
+    <string name="video_player_seek_backward_format">−%1$d s</string>
+    <string name="video_player_seek_forward_format">+%1$d s</string>
+    <string name="video_player_seek_backward_action">10 Sekunden zurück</string>
+    <string name="video_player_seek_forward_action">10 Sekunden vor</string>
+    <string name="video_player_cannot_open">Dieses Video kann nicht geöffnet werden</string>
+    <string name="video_player_error_not_found">Dieses Video existiert nicht mehr</string>
+    <string name="video_player_error_no_permission">Diese App darf dieses Video nicht lesen</string>
+    <string name="video_player_error_read_failed">Dieses Video kann nicht gelesen werden. Prüfe die Verbindung zum Speicher und versuche es erneut</string>
+    <string name="video_player_error_damaged">Diese Videodatei ist beschädigt oder unvollständig</string>
+    <string name="video_player_error_unsupported">Dieses Gerät kann dieses Videoformat nicht abspielen. Versuche es mit einer anderen App</string>
+    <string name="video_player_error_decoder">Der Videodecoder dieses Geräts ist ausgefallen. Versuche es erneut oder nimm eine andere App</string>
+    <string name="video_player_error_other">Dieses Video kann nicht abgespielt werden</string>
+    <string name="pdf_viewer_title">PDF-Betrachter</string>
+    <string name="pdf_viewer_cannot_open">Dieses PDF-Dokument kann nicht geöffnet werden</string>
     <string name="save_as_title">Speichern als</string>
     <string name="save_as_error">Fehler beim Speichern der Datei</string>
     <string name="save_as_success_format">\"%1$s\" wurde als \"%2$s\" gespeichert</string>
@@ -666,6 +713,8 @@
     </string-array>
     <string name="settings_black_night_mode">Schwarzer Nachtmodus</string>
     <string name="settings_file_list_animation_title">Dateiliste animieren</string>
+    <string name="settings_show_folder_preview_title">Ordnervorschau anzeigen</string>
+    <string name="settings_show_folder_preview_summary">Zeigt ein Bild oder Video als Vorschau auf Ordnern im Raster und in der Liste; aus zeigt Zähler und Datum</string>
     <string name="settings_file_name_ellipsize_title">Langen Dateinamen anzeigen</string>
     <string-array name="settings_file_name_ellipsize_entries">
         <item>Den Anfang kürzen</item>
@@ -706,14 +755,14 @@
     <string name="settings_restore_tabs_summary">Aus speichert keine Tabs und löscht die gespeicherten</string>
     <string name="settings_transfer_title">Einstellungsdatei</string>
     <string name="settings_debug_log_title">Debug-Protokoll</string>
-    <string name="settings_debug_log_summary">Schreibt für jeden Bildladevorgang im Viewer eine Zeile in eine Protokolldatei im App-Speicher: Ladezeiten, Quellentyp und Fehler. Keine Pfade, Hosts oder Freigabenamen.</string>
+    <string name="settings_debug_log_summary">Schreibt Bildladevorgänge im Viewer und Ereignisse des Videoplayers (erstes Bild, Puffern, Decoder, Fehler, Sprünge) in eine Protokolldatei im App-Speicher: Ladezeiten, Quellentyp und Fehler. Keine Pfade, Hosts oder Freigabenamen.</string>
     <string name="settings_debug_log_share_title">Protokoll teilen</string>
     <string name="settings_debug_log_clear_title">Protokoll löschen</string>
     <string name="settings_debug_log_empty">Das Debug-Protokoll ist leer</string>
     <string name="settings_debug_log_cleared">Debug-Protokoll gelöscht</string>
     <string name="settings_export_title">Exportieren</string>
     <string name="settings_export_summary">Schreibt Einstellungen, Server, Tabs und Ordneransicht in eine Datei</string>
-    <string name="settings_export_password_warning">Diese Datei enthält die Server-Passwörter, das Passwort des eigenen FTP-Servers, private SFTP-Schlüssel samt Passphrase und WebDAV-Zugangstoken im Klartext. Wer die Datei hat, kann sie lesen.</string>
+    <string name="settings_export_password_warning">Die Datei enthält keine Passwörter, Schlüssel oder Tokens, aber Serveradressen, Ports, Benutzernamen, Pfade und SFTP-Host-Keys. Auf einem anderen Gerät müssen die Zugangsdaten neu eingegeben werden.</string>
     <string name="settings_export_success">Einstellungen exportiert</string>
     <string name="settings_import_title">Importieren</string>
     <string name="settings_import_summary">Ersetzt die Einstellungen auf diesem Gerät. Die App schließt sich danach</string>
@@ -732,4 +781,91 @@
     <string name="about_upstream_title">Material Files auf GitHub</string>
     <string name="about_author_github_title">Auf GitHub folgen</string>
     <string name="about_author_twitter_title">Auf Twitter folgen</string>
+
+    <string name="batch_rename_title_format">%1$d Elemente umbenennen</string>
+    <string name="batch_rename_mode_pattern">Muster</string>
+    <string name="batch_rename_mode_search_replace">Suchen &amp; Ersetzen</string>
+    <string name="batch_rename_pattern">Muster</string>
+    <string name="batch_rename_pattern_help">{name} Name ohne Endung, {ext} Endung, {n} Nummer, {n:3} Nummer mit 3 Stellen, {date} Änderungsdatum</string>
+    <string name="batch_rename_start_number">Startnummer</string>
+    <string name="batch_rename_padding">Stellen</string>
+    <string name="batch_rename_search">Suchen nach</string>
+    <string name="batch_rename_replacement">Ersetzen durch</string>
+    <string name="batch_rename_regex">Regulärer Ausdruck</string>
+    <string name="batch_rename_ignore_case">Groß-/Kleinschreibung ignorieren</string>
+    <string name="batch_rename_full_name">Im ganzen Namen suchen, einschließlich Endung</string>
+    <string name="batch_rename_preview">Vorschau</string>
+    <string name="batch_rename_preview_new_format">→ %1$s</string>
+    <string name="batch_rename_preview_description_format">%1$s wird in %2$s umbenannt</string>
+    <string name="batch_rename_preview_problem_description_format">%1$s zu %2$s: %3$s</string>
+    <string name="batch_rename_problem_empty">Name ist leer</string>
+    <string name="batch_rename_problem_invalid">Name enthält \/ oder ist nicht erlaubt</string>
+    <string name="batch_rename_problem_duplicate">Gleicher Name wie ein anderes Element in dieser Auswahl</string>
+    <string name="batch_rename_error_invalid_regex">Ungültiger regulärer Ausdruck</string>
+    <string name="batch_rename_error_invalid_pattern">Unbekannter Platzhalter; {name}, {ext}, {n}, {n:3} oder {date} verwenden</string>
+    <plurals name="batch_rename_error_count_format">
+        <item quantity="one">%1$d Name kann nicht verwendet werden</item>
+        <item quantity="other">%1$d Namen können nicht verwendet werden</item>
+    </plurals>
+    <plurals name="file_job_batch_rename_done_format">
+        <item quantity="one">%1$d Element umbenannt</item>
+        <item quantity="other">%1$d Elemente umbenannt</item>
+    </plurals>
+    <string name="batch_rename_conflict_title_format">„%1$s“ existiert bereits</string>
+    <string name="batch_rename_conflict_message_format">Ein Element mit demselben Namen existiert bereits in „%1$s“. Es kann hier nicht ersetzt werden; anderen Namen wählen oder überspringen.</string>
+    <string name="batch_rename_problem_too_long">Name ist länger als 255 Byte</string>
+    <plurals name="file_job_batch_rename_skipped_format">
+        <item quantity="one">%1$d übersprungen</item>
+        <item quantity="other">%1$d übersprungen</item>
+    </plurals>
+    <plurals name="file_job_batch_rename_failed_format">
+        <item quantity="one">%1$d fehlgeschlagen</item>
+        <item quantity="other">%1$d fehlgeschlagen</item>
+    </plurals>
+    <plurals name="file_job_batch_rename_not_run_format">
+        <item quantity="one">%1$d nicht umbenannt</item>
+        <item quantity="other">%1$d nicht umbenannt</item>
+    </plurals>
+    <string name="file_job_batch_rename_canceled">Umbenennen abgebrochen</string>
+    <string name="file_job_batch_rename_leftover_format">Noch unter temporärem Namen: %1$s</string>
+    <string name="batch_rename_conflict_existing_name">Vorhanden</string>
+    <string name="batch_rename_conflict_renaming_name">Umbenennen von</string>
+    <string name="settings_trash_enabled_title">Papierkorb verwenden</string>
+    <string name="settings_trash_enabled_summary">Gelöschte Dateien in einen Papierkorb auf demselben Speicher verschieben, statt sie zu löschen</string>
+    <string name="settings_trash_auto_empty_days_title">Papierkorb automatisch leeren nach (Tagen)</string>
+    <string name="settings_trash_auto_empty_days_summary">0 behält Einträge im Papierkorb, bis sie gelöscht werden</string>
+    <string name="navigation_trash">Papierkorb</string>
+    <string name="trash_title">Papierkorb</string>
+    <string name="trash_delete_permanently_checkbox">Endgültig löschen</string>
+    <string name="trash_delete_permanently">Endgültig löschen</string>
+    <string name="trash_cannot_move_title">Verschieben in den Papierkorb nicht möglich</string>
+    <string name="trash_cannot_move_message_format">%1$s kann nicht in den Papierkorb seines Speichers verschoben werden, zum Beispiel weil das Stammverzeichnis des Speichers nicht beschreibbar ist oder Verschieben nicht unterstützt wird. Endgültig löschen?
+
+%2$s</string>
+    <string name="trash_restore">Wiederherstellen</string>
+    <string name="trash_empty">Papierkorb leeren</string>
+    <string name="trash_empty_confirm_message">Alles in diesem Papierkorb endgültig löschen? Das kann nicht rückgängig gemacht werden.</string>
+    <string name="trash_delete_permanently_confirm_message_format">%1$s endgültig löschen? Das kann nicht rückgängig gemacht werden.</string>
+    <string name="trash_original_location_format">Ursprünglicher Ort: %1$s</string>
+    <string name="trash_original_location_unknown">Ursprünglicher Ort unbekannt</string>
+    <string name="trash_deleted_at_format">Gelöscht: %1$s</string>
+    <string name="trash_empty_view">Der Papierkorb ist leer</string>
+    <string name="trash_no_storages">Kein Speicher verfügbar</string>
+    <string name="trash_storage_item_content_description_format">Papierkorb von %1$s</string>
+    <string name="trash_restore_error_format">%1$s kann nicht wiederhergestellt werden: %2$s</string>
+    <string name="trash_delete_error_format">%1$s kann nicht gelöscht werden: %2$s</string>
+    <string name="trash_restore_type_conflict_format">%1$s kann nicht ersetzt werden: Eine Datei und ein Ordner können einander nicht ersetzen. Bitte umbenennen oder überspringen.</string>
+    <string name="trash_more_actions">Weitere Aktionen</string>
+    <plurals name="trash_moved_format">
+        <item quantity="one">%1$d Element in den Papierkorb verschoben</item>
+        <item quantity="other">%1$d Elemente in den Papierkorb verschoben</item>
+    </plurals>
+    <plurals name="trash_restore_unknown_format">
+        <item quantity="one">%1$d Element kann nicht wiederhergestellt werden, weil sein ursprünglicher Ort unbekannt ist</item>
+        <item quantity="other">%1$d Elemente können nicht wiederhergestellt werden, weil ihr ursprünglicher Ort unbekannt ist</item>
+    </plurals>
+    <plurals name="trash_storage_item_count_format">
+        <item quantity="one">%1$d Element</item>
+        <item quantity="other">%1$d Elemente</item>
+    </plurals>
 </resources>

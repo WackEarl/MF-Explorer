@@ -113,13 +113,6 @@
     </notice>
 
     <notice>
-        <name>Insetter</name>
-        <url>https://github.com/chrisbanes/insetter</url>
-        <copyright>Copyright 2019 Google LLC</copyright>
-        <license>Apache Software License 2.0</license>
-    </notice>
-
-    <notice>
         <name>RikkaX</name>
         <url>https://github.com/RikkaApps/RikkaX</url>
         <copyright>Copyright 2017 Rikka</copyright>
@@ -157,13 +150,6 @@
     <notice>
         <name>AndroidFastScroll</name>
         <url>https://github.com/zhanghai/AndroidFastScroll</url>
-        <copyright>Copyright 2019 Google LLC</copyright>
-        <license>Apache Software License 2.0</license>
-    </notice>
-
-    <notice>
-        <name>AndroidForegroundCompat</name>
-        <url>https://github.com/google/AndroidForegroundCompat</url>
         <copyright>Copyright 2019 Google LLC</copyright>
         <license>Apache Software License 2.0</license>
     </notice>
@@ -225,13 +211,6 @@
     </notice>
 
     <notice>
-        <name>SystemUiHelper</name>
-        <url>https://github.com/zhanghai/SystemUiHelper</url>
-        <copyright>Copyright 2015 Hai Zhang</copyright>
-        <license>Apache Software License 2.0</license>
-    </notice>
-
-    <notice>
         <name>android-retrostreams</name>
         <url>https://github.com/retrostreams/android-retrostreams</url>
         <copyright>Copyright 1994 Oracle and/or its affiliates</copyright>
@@ -243,13 +222,6 @@
         <url>https://mina.apache.org/ftpserver-project/index.html</url>
         <copyright>Copyright 2003 The Apache Software Foundation</copyright>
         <license>Apache Software License 2.0</license>
-    </notice>
-
-    <notice>
-        <name>Outfit</name>
-        <url>https://github.com/Outfitio/Outfit-Fonts</url>
-        <copyright>Copyright 2021 The Outfit Project Authors</copyright>
-        <license>SIL Open Font License v1.1</license>
     </notice>
 
 </notices>

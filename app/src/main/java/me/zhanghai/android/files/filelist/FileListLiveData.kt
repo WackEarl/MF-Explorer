@@ -5,12 +5,13 @@
 
 package me.zhanghai.android.files.filelist
 
-import android.os.AsyncTask
 import java8.nio.file.DirectoryIteratorException
 import java8.nio.file.Path
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.loadFileItem
 import me.zhanghai.android.files.provider.common.newDirectoryStream
+import me.zhanghai.android.files.util.BackgroundExecutor
+import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.util.CloseableLiveData
 import me.zhanghai.android.files.util.Failure
 import me.zhanghai.android.files.util.Loading
@@ -38,11 +39,15 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
     fun loadValue() {
         future?.cancel(true)
         value = Loading(value?.value)
-        future = (AsyncTask.THREAD_POOL_EXECUTOR as ExecutorService).submit<Unit> {
+        future = BackgroundExecutor.service.submit<Unit> {
             val value = try {
                 path.newDirectoryStream().use { directoryStream ->
                     val fileList = mutableListOf<FileItem>()
                     for (path in directoryStream) {
+                        // The trash folder is never listed, not even with hidden files shown.
+                        if (TrashLocations.isTrashDirectory(path)) {
+                            continue
+                        }
                         try {
                             fileList.add(path.loadFileItem())
                         } catch (e: DirectoryIteratorException) {

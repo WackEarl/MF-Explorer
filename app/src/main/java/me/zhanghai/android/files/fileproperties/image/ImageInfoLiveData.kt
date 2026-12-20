@@ -6,7 +6,6 @@
 package me.zhanghai.android.files.fileproperties.image
 
 import android.graphics.BitmapFactory
-import android.os.AsyncTask
 import android.util.Size
 import androidx.exifinterface.media.ExifInterface
 import com.caverock.androidsvg.SVG
@@ -15,6 +14,7 @@ import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.fileproperties.PathObserverLiveData
 import me.zhanghai.android.files.provider.common.getLastModifiedTime
 import me.zhanghai.android.files.provider.common.newInputStream
+import me.zhanghai.android.files.util.BackgroundExecutor
 import me.zhanghai.android.files.util.Failure
 import me.zhanghai.android.files.util.Loading
 import me.zhanghai.android.files.util.Stateful
@@ -36,7 +36,7 @@ class ImageInfoLiveData(
 
     override fun loadValue() {
         value = Loading(value?.value)
-        AsyncTask.THREAD_POOL_EXECUTOR.execute {
+        BackgroundExecutor.service.execute {
             val value = try {
                 val imageInfo = when (mimeType) {
                     MimeType.IMAGE_SVG_XML -> {

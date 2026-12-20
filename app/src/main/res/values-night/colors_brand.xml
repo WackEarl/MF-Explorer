@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+  ~ Copyright (c) 2026 Hai Zhang <dreaming.in.code.zh@gmail.com>
+  ~ All Rights Reserved.
+  -->
+<resources>
+    <!-- Muted lime palette derived from the launcher icon, dark theme. -->
+    <color name="brand_primary">@color/brand_primary_dark</color>
+    <color name="brand_on_primary">@color/brand_on_primary_dark</color>
+    <color name="brand_primary_container">@color/brand_primary_container_dark</color>
+    <color name="brand_on_primary_container">@color/brand_on_primary_container_dark</color>
+    <color name="brand_primary_inverse">@color/brand_primary_inverse_dark</color>
+    <color name="brand_primary_fixed">@color/brand_primary_fixed_dark</color>
+    <color name="brand_primary_fixed_dim">@color/brand_primary_fixed_dim_dark</color>
+    <color name="brand_on_primary_fixed">@color/brand_on_primary_fixed_dark</color>
+    <color name="brand_on_primary_fixed_variant">@color/brand_on_primary_fixed_variant_dark</color>
+    <color name="brand_secondary">@color/brand_secondary_dark</color>
+    <color name="brand_on_secondary">@color/brand_on_secondary_dark</color>
+    <color name="brand_secondary_container">@color/brand_secondary_container_dark</color>
+    <color name="brand_on_secondary_container">@color/brand_on_secondary_container_dark</color>
+    <color name="brand_secondary_fixed">@color/brand_secondary_fixed_dark</color>
+    <color name="brand_secondary_fixed_dim">@color/brand_secondary_fixed_dim_dark</color>
+    <color name="brand_on_secondary_fixed">@color/brand_on_secondary_fixed_dark</color>
+    <color name="brand_on_secondary_fixed_variant">@color/brand_on_secondary_fixed_variant_dark</color>
+    <color name="brand_tertiary">@color/brand_tertiary_dark</color>
+    <color name="brand_on_tertiary">@color/brand_on_tertiary_dark</color>
+    <color name="brand_tertiary_container">@color/brand_tertiary_container_dark</color>
+    <color name="brand_on_tertiary_container">@color/brand_on_tertiary_container_dark</color>
+    <color name="brand_tertiary_fixed">@color/brand_tertiary_fixed_dark</color>
+    <color name="brand_tertiary_fixed_dim">@color/brand_tertiary_fixed_dim_dark</color>
+    <color name="brand_on_tertiary_fixed">@color/brand_on_tertiary_fixed_dark</color>
+    <color name="brand_on_tertiary_fixed_variant">@color/brand_on_tertiary_fixed_variant_dark</color>
+    <color name="brand_error">@color/brand_error_dark</color>
+    <color name="brand_on_error">@color/brand_on_error_dark</color>
+    <color name="brand_error_container">@color/brand_error_container_dark</color>
+    <color name="brand_on_error_container">@color/brand_on_error_container_dark</color>
+    <color name="brand_on_background">@color/brand_on_background_dark</color>
+    <color name="brand_surface">@color/brand_surface_dark</color>
+    <color name="brand_on_surface">@color/brand_on_surface_dark</color>
+    <color name="brand_surface_variant">@color/brand_surface_variant_dark</color>
+    <color name="brand_on_surface_variant">@color/brand_on_surface_variant_dark</color>
+    <color name="brand_surface_dim">@color/brand_surface_dim_dark</color>
+    <color name="brand_surface_bright">@color/brand_surface_bright_dark</color>
+    <color name="brand_surface_container_lowest">@color/brand_surface_container_lowest_dark</color>
+    <color name="brand_surface_container_low">@color/brand_surface_container_low_dark</color>
+    <color name="brand_surface_container">@color/brand_surface_container_dark</color>
+    <color name="brand_surface_container_high">@color/brand_surface_container_high_dark</color>
+    <color name="brand_surface_container_highest">@color/brand_surface_container_highest_dark</color>
+    <color name="brand_outline">@color/brand_outline_dark</color>
+    <color name="brand_outline_variant">@color/brand_outline_variant_dark</color>
+    <color name="brand_surface_inverse">@color/brand_surface_inverse_dark</color>
+    <color name="brand_on_surface_inverse">@color/brand_on_surface_inverse_dark</color>
+</resources>

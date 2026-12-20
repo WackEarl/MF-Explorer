@@ -1,0 +1,5 @@
+- New: folder preview images and item counters in the grid view and the list view.
+- Video player: zoom fills the whole screen, loop and speed are remembered, double-tap left or right to seek 10 s.
+- Video playback position is remembered per file for videos of at least 5 minutes.
+- Updated README, banner and store listing.
+- Folder previews: cleaner folder badge, consistent folder count plurals, faster folder scans capped at 99+ with direct cover lookup.

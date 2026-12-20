@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.storage
 
 import android.view.ViewGroup
+import me.zhanghai.android.files.R
 import com.h6ah4i.android.widget.advrecyclerview.draggable.DraggableItemAdapter
 import com.h6ah4i.android.widget.advrecyclerview.draggable.ItemDraggableRange
 import com.h6ah4i.android.widget.advrecyclerview.utils.AbstractDraggableItemViewHolder
@@ -24,6 +25,8 @@ class StorageListAdapter(
 
     override fun getItemId(position: Int): Long = getItem(position).id
 
+    override fun getItemId(item: Storage): Long = item.id
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
         ViewHolder(
             StorageItemBinding.inflate(parent.context.layoutInflater, parent, false)
@@ -38,7 +41,13 @@ class StorageListAdapter(
         binding.iconImage.setImageResource(storage.iconRes)
         binding.nameText.isActivated = storage.isVisible
         binding.nameText.text = storage.getName(binding.nameText.context)
-        binding.descriptionText.text = storage.description
+        binding.descriptionText.text = if (storage.isSecretMissing) {
+            binding.descriptionText.context.getString(
+                R.string.storage_list_secret_missing, storage.description
+            )
+        } else {
+            storage.description
+        }
     }
 
     override fun onCheckCanStartDrag(holder: ViewHolder, position: Int, x: Int, y: Int): Boolean =

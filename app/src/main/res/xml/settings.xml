@@ -53,6 +53,12 @@
             android:entries="@array/settings_file_name_ellipsize_entries"
             android:entryValues="@array/pref_entry_values_file_name_ellipsize"
             app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            android:key="@string/pref_key_show_folder_preview"
+            android:title="@string/settings_show_folder_preview_title"
+            android:summary="@string/settings_show_folder_preview_summary"
+            android:defaultValue="@bool/pref_default_value_show_folder_preview" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/settings_behavior_title">
@@ -67,6 +73,20 @@
             android:title="@string/settings_restore_tabs_title"
             android:summary="@string/settings_restore_tabs_summary"
             android:defaultValue="@bool/pref_default_value_file_list_restore_tabs" />
+
+        <SwitchPreferenceCompat
+            android:key="@string/pref_key_trash_enabled"
+            android:title="@string/settings_trash_enabled_title"
+            android:summary="@string/settings_trash_enabled_summary"
+            android:defaultValue="@bool/pref_default_value_trash_enabled" />
+
+        <me.zhanghai.android.files.settings.NonNegativeIntegerPreference
+            android:key="@string/pref_key_trash_auto_empty_days"
+            android:title="@string/settings_trash_auto_empty_days_title"
+            android:summary="@string/settings_trash_auto_empty_days_summary"
+            android:defaultValue="@integer/pref_default_value_trash_auto_empty_days"
+            android:dependency="@string/pref_key_trash_enabled"
+            app:useSimpleSummaryProvider="true" />
 
         <me.zhanghai.android.files.settings.StoragesPreference
             android:title="@string/settings_storages_title"

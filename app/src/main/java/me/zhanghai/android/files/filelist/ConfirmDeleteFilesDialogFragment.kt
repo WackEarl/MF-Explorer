@@ -12,6 +12,7 @@ import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.trash.TrashDeleteOption
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.args
 import me.zhanghai.android.files.util.getQuantityString
@@ -23,6 +24,8 @@ class ConfirmDeleteFilesDialogFragment : AppCompatDialogFragment() {
 
     private val listener: Listener
         get() = requireParentFragment() as Listener
+
+    private lateinit var trashOption: TrashDeleteOption
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val files = args.files
@@ -44,14 +47,30 @@ class ConfirmDeleteFilesDialogFragment : AppCompatDialogFragment() {
             }
             getQuantityString(messageRes, files.size, files.size)
         }
-        return MaterialAlertDialogBuilder(requireContext(), theme)
-            .setMessage(message)
-            .setPositiveButton(android.R.string.ok) { _, _ -> listener.deleteFiles(files) }
+        trashOption = TrashDeleteOption(requireContext())
+        if (savedInstanceState != null) {
+            trashOption.restoreState(savedInstanceState.getBoolean(STATE_DELETE_PERMANENTLY))
+        }
+        return trashOption.attachTo(
+            MaterialAlertDialogBuilder(requireContext(), theme)
+                .setMessage(message)
+        )
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                listener.deleteFiles(files, trashOption.deletePermanently)
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .create()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+
+        outState.putBoolean(STATE_DELETE_PERMANENTLY, trashOption.saveState())
+    }
+
     companion object {
+        private const val STATE_DELETE_PERMANENTLY = "deletePermanently"
+
         fun show(files: FileItemSet, fragment: Fragment) {
             ConfirmDeleteFilesDialogFragment().putArgs(Args(files)).show(fragment)
         }
@@ -61,6 +80,7 @@ class ConfirmDeleteFilesDialogFragment : AppCompatDialogFragment() {
     class Args(val files: FileItemSet) : ParcelableArgs
 
     interface Listener {
-        fun deleteFiles(files: FileItemSet)
+        /** [permanently] is false when the files should go to the trash. */
+        fun deleteFiles(files: FileItemSet, permanently: Boolean)
     }
 }

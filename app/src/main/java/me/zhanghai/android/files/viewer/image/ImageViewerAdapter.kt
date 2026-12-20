@@ -36,6 +36,7 @@ internal class ImageViewerAdapter(
     internal val swipeWindow: ViewerSwipeWindow = ViewerSwipeWindow.shared,
     private val loadTimeoutMillis: Long = LOAD_TIMEOUT_MILLIS,
     private val storedThumbnails: StoredThumbnails = StoredThumbnails.Default,
+    private val preloadInfoTimeoutMillis: Long = PRELOAD_INFO_TIMEOUT_MILLIS,
     private val readImageInfo: suspend (Path) -> ImageInfo = {
         // The stream is closed if the page leaves the window meanwhile.
         withContext(Dispatchers.IO) {
@@ -48,6 +49,8 @@ internal class ImageViewerAdapter(
 
     override fun getItemId(position: Int): Long = getItem(position).hashCode().toLong()
 
+    override fun getItemId(item: Path): Long = item.hashCode().toLong()
+
     /** Failed and timed out pages, the stall checks and the swipe window of the loads. */
     private val loads = PageLoadController(
         isInWindow = swipeWindow::isInWindow, isSelected = ::isSelectedPage,
@@ -57,7 +60,7 @@ internal class ImageViewerAdapter(
     private val pageLoader = ImagePageLoader(
         lifecycleOwner, loads, this, preloadGate, newLargeImageDecoder,
         largeImageDecodeTimeoutMillis, readPriority, swipeWindow, storedThumbnails,
-        readImageInfo
+        preloadInfoTimeoutMillis, readImageInfo
     )
 
     /** Holders that show a page, also one that is not laid out yet. */
@@ -427,6 +430,13 @@ internal class ImageViewerAdapter(
          * that a hanging read waits for.
          */
         private const val LOAD_TIMEOUT_MILLIS = 15_000L
+
+        /**
+         * A page that is not selected gives up reading its image info after this long, counted
+         * from when it holds the turn. Reading the start of an image takes milliseconds, so this
+         * is a read that hangs on the share, well before the load timeout and the NFS RPC timeout.
+         */
+        private const val PRELOAD_INFO_TIMEOUT_MILLIS = 8_000L
     }
 
 }

@@ -28,7 +28,7 @@ import java.io.File
 
 object Settings {
     val STORAGES: SettingLiveData<List<Storage>> =
-        ParcelValueSettingLiveData(
+        StoragesSettingLiveData(
             R.string.pref_key_storages,
             listOf(FileSystemRoot(null, true), PrimaryStorageVolume(null, true))
         )
@@ -53,6 +53,18 @@ object Settings {
         BooleanSettingLiveData(
             R.string.pref_key_file_list_persistent_drawer_open,
             R.bool.pref_default_value_file_list_persistent_drawer_open
+        )
+
+    val TRASH_ENABLED: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_trash_enabled,
+            R.bool.pref_default_value_trash_enabled
+        )
+
+    val TRASH_AUTO_EMPTY_DAYS: SettingLiveData<Int> =
+        IntegerSettingLiveData(
+            R.string.pref_key_trash_auto_empty_days,
+            R.integer.pref_default_value_trash_auto_empty_days
         )
 
     val FILE_LIST_SHOW_HIDDEN_FILES: SettingLiveData<Boolean> =
@@ -88,7 +100,7 @@ object Settings {
         )
 
     val FTP_SERVER_PASSWORD: SettingLiveData<String> =
-        StringSettingLiveData(
+        EncryptedStringSettingLiveData(
             R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty
         )
 
@@ -186,6 +198,12 @@ object Settings {
         R.bool.pref_default_value_show_pdf_thumbnail_pre_28
     )
 
+    val SHOW_FOLDER_PREVIEW: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_show_folder_preview,
+            R.bool.pref_default_value_show_folder_preview
+        )
+
     val READ_REMOTE_FILES_FOR_THUMBNAIL: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
             R.string.pref_key_read_remote_files_for_thumbnail,
@@ -202,5 +220,16 @@ object Settings {
         BooleanSettingLiveData(
             R.string.pref_key_cache_remote_files_on_disk,
             R.bool.pref_default_value_cache_remote_files_on_disk
+        )
+    val VIDEO_PLAYER_LOOP: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_video_player_loop,
+            R.bool.pref_default_value_video_player_loop
+        )
+
+    val VIDEO_PLAYER_SPEED: SettingLiveData<Float> =
+        FloatSettingLiveData(
+            R.string.pref_key_video_player_speed,
+            R.dimen.pref_default_value_video_player_speed
         )
 }

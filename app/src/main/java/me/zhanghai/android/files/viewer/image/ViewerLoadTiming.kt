@@ -83,7 +83,9 @@ internal class ViewerLoadTiming(
         /** The holder was bound again, e.g. to another page. */
         REBIND,
         /** RecyclerView recycled the holder. */
-        RECYCLE
+        RECYCLE,
+        /** A neighbor did not get its image info from the share in time and gave up its turn. */
+        INFO_TIMEOUT
     }
 
     @Volatile

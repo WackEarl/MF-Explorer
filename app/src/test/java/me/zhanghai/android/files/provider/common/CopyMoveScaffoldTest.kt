@@ -569,4 +569,15 @@ class CopyMoveScaffoldTest {
         assertSame(failure, thrown)
         assertEquals(listOf<Throwable>(rollback), failure.suppressed.toList())
     }
+    @Test
+    fun requireNotAtomicMoveRejectsAtomicMoveAndAllowsRegularCopy() {
+        requireNotAtomicMove(CopyOptions(false, false, false, false, 0, null))
+        var threw = false
+        try {
+            requireNotAtomicMove(CopyOptions(false, false, true, false, 0, null))
+        } catch (e: UnsupportedOperationException) {
+            threw = true
+        }
+        assertTrue("expected UnsupportedOperationException for atomicMove", threw)
+    }
 }

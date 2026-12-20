@@ -71,6 +71,7 @@
                                 android:layout_width="@dimen/large_icon_size"
                                 android:layout_height="@dimen/large_icon_size"
                                 android:scaleType="centerCrop"
+                                android:importantForAccessibility="no"
                                 android:src="@mipmap/launcher_icon" />
 
                             <TextView
@@ -93,7 +94,7 @@
                             android:textAppearance="@style/TextAppearance.AppCompat.Body1"
                             android:textColor="?android:textColorSecondary" />
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:paddingStart="?android:listPreferredItemPaddingStart"
@@ -110,6 +111,7 @@
                                 android:layout_width="@dimen/icon_size"
                                 android:layout_height="@dimen/icon_size"
                                 android:scaleType="centerCrop"
+                                android:importantForAccessibility="no"
                                 android:src="@drawable/information_icon_white_24dp"
                                 app:tint="?colorControlNormal" />
 
@@ -138,9 +140,9 @@
                                     android:text="@string/app_version"
                                     android:textAppearance="@style/TextAppearance.AppCompat.Caption" />
                             </LinearLayout>
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/gitHubLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -154,6 +156,7 @@
                                 android:layout_width="@dimen/icon_size"
                                 android:layout_height="@dimen/icon_size"
                                 android:scaleType="centerCrop"
+                                android:importantForAccessibility="no"
                                 android:src="@drawable/github_icon_white_24dp"
                                 app:tint="?colorControlNormal" />
 
@@ -165,9 +168,9 @@
                                 android:maxLines="1"
                                 android:text="@string/about_github_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/licensesLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -181,6 +184,7 @@
                                 android:layout_width="@dimen/icon_size"
                                 android:layout_height="@dimen/icon_size"
                                 android:scaleType="centerCrop"
+                                android:importantForAccessibility="no"
                                 android:src="@drawable/text_file_icon_white_24dp"
                                 app:tint="?colorControlNormal" />
 
@@ -192,9 +196,9 @@
                                 android:maxLines="1"
                                 android:text="@string/about_licenses_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/privacyPolicyLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -209,6 +213,7 @@
                                 android:layout_width="@dimen/icon_size"
                                 android:layout_height="@dimen/icon_size"
                                 android:scaleType="centerCrop"
+                                android:importantForAccessibility="no"
                                 android:src="@drawable/lock_icon_white_24dp"
                                 app:tint="?colorControlNormal" />
 
@@ -220,7 +225,7 @@
                                 android:maxLines="1"
                                 android:text="@string/about_privacy_policy_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -254,7 +259,7 @@
                                 android:textColor="?android:textColorSecondary" />
                         </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/authorNameLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -270,6 +275,7 @@
                                 android:layout_width="@dimen/icon_size"
                                 android:layout_height="@dimen/icon_size"
                                 android:scaleType="centerCrop"
+                                android:importantForAccessibility="no"
                                 android:src="@drawable/person_icon_white_24dp"
                                 app:tint="?colorControlNormal" />
 
@@ -281,9 +287,9 @@
                                 android:maxLines="1"
                                 android:text="@string/about_author_name_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/authorUpstreamLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -299,6 +305,7 @@
                                 android:layout_width="@dimen/icon_size"
                                 android:layout_height="@dimen/icon_size"
                                 android:scaleType="centerCrop"
+                                android:importantForAccessibility="no"
                                 android:src="@drawable/github_icon_white_24dp"
                                 app:tint="?colorControlNormal" />
 
@@ -310,9 +317,9 @@
                                 android:maxLines="1"
                                 android:text="@string/about_upstream_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/authorGitHubLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -326,6 +333,7 @@
                                 android:layout_width="@dimen/icon_size"
                                 android:layout_height="@dimen/icon_size"
                                 android:scaleType="centerCrop"
+                                android:importantForAccessibility="no"
                                 android:src="@drawable/github_icon_white_24dp"
                                 app:tint="?colorControlNormal" />
 
@@ -337,9 +345,9 @@
                                 android:maxLines="1"
                                 android:text="@string/about_author_github_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
 
-                        <me.zhanghai.android.foregroundcompat.ForegroundLinearLayout
+                        <LinearLayout
                             android:id="@+id/authorTwitterLayout"
                             android:layout_width="match_parent"
                             android:layout_height="?listPreferredItemHeightSmall"
@@ -353,6 +361,7 @@
                                 android:layout_width="@dimen/icon_size"
                                 android:layout_height="@dimen/icon_size"
                                 android:scaleType="centerCrop"
+                                android:importantForAccessibility="no"
                                 android:src="@drawable/twitter_icon_white_24dp"
                                 app:tint="?colorControlNormal" />
 
@@ -364,7 +373,7 @@
                                 android:maxLines="1"
                                 android:text="@string/about_author_twitter_title"
                                 android:textAppearance="?textAppearanceListItem" />
-                        </me.zhanghai.android.foregroundcompat.ForegroundLinearLayout>
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>

@@ -17,9 +17,9 @@ import coil.decode.DecodeUtils
 import coil.fetch.DrawableResult
 import coil.fetch.FetchResult
 import coil.fetch.Fetcher
+import coil.request.ImageRequest
 import coil.request.Options
-import coil.request.videoFrameOption
-import coil.request.videoFramePercent
+import coil.request.Parameters
 import me.zhanghai.android.files.compat.getFrameAtTimeCompat
 import me.zhanghai.android.files.compat.getScaledFrameAtTimeCompat
 import me.zhanghai.android.files.util.withMediaMetadataRetriever
@@ -75,12 +75,11 @@ fun MediaMetadataRetriever.decodeVideoFrame(options: Options): DrawableResult {
             ?.toLongOrNull() ?: 0L
     // 1/3 is the first percentage tried by totem-video-thumbnailer.
     // @see https://gitlab.gnome.org/GNOME/totem/-/blob/master/src/totem-video-thumbnailer.c#L543
-    val framePercent = options.parameters.videoFramePercent() ?: (1.0 / 3.0)
+    val framePercent = videoFramePercent(options.parameters)
     val frameMicros = TimeUnit.MICROSECONDS.convert(
         (framePercent * durationMillis).roundToLong(), TimeUnit.MILLISECONDS
     )
-    val frameOption = options.parameters.videoFrameOption()
-        ?: MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+    val frameOption = videoFrameOption(options.parameters)
     val bitmapParams = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         MediaMetadataRetriever.BitmapParams().apply { preferredConfig = options.config }
     } else {
@@ -153,3 +152,40 @@ fun MediaMetadataRetriever.decodeVideoFrame(options: Options): DrawableResult {
         dataSource = DataSource.DISK
     )
 }
+
+/**
+ * The video frame parameters of coil-video, under the same keys, so requests keep working without
+ * that module and parameters set by existing code keep working.
+ */
+
+private const val VIDEO_FRAME_PERCENT_KEY = "coil#video_frame_percent"
+private const val VIDEO_FRAME_OPTION_KEY = "coil#video_frame_option"
+
+/** Sets the time of the frame to extract from a video, as a fraction of the duration. */
+fun ImageRequest.Builder.videoFramePercent(framePercent: Double): ImageRequest.Builder {
+    require(framePercent in 0.0..1.0) { "framePercent must be in the range [0.0, 1.0]." }
+    return setParameter(VIDEO_FRAME_PERCENT_KEY, framePercent)
+}
+
+/** Sets how the frame is picked, one of the MediaMetadataRetriever.OPTION_* constants. */
+fun ImageRequest.Builder.videoFrameOption(option: Int): ImageRequest.Builder {
+    require(
+        option == MediaMetadataRetriever.OPTION_PREVIOUS_SYNC ||
+            option == MediaMetadataRetriever.OPTION_NEXT_SYNC ||
+            option == MediaMetadataRetriever.OPTION_CLOSEST_SYNC ||
+            option == MediaMetadataRetriever.OPTION_CLOSEST
+    ) { "Invalid video frame option: $option." }
+    return setParameter(VIDEO_FRAME_OPTION_KEY, option)
+}
+
+fun Parameters.videoFramePercent(): Double? = value(VIDEO_FRAME_PERCENT_KEY)
+
+fun Parameters.videoFrameOption(): Int? = value(VIDEO_FRAME_OPTION_KEY)
+
+/** The position of the frame to decode as a fraction of the duration, 1/3 unless set. */
+internal fun videoFramePercent(parameters: Parameters): Double =
+    parameters.videoFramePercent() ?: (1.0 / 3.0)
+
+/** How the frame is picked, [MediaMetadataRetriever.OPTION_CLOSEST_SYNC] unless set. */
+internal fun videoFrameOption(parameters: Parameters): Int =
+    parameters.videoFrameOption() ?: MediaMetadataRetriever.OPTION_CLOSEST_SYNC

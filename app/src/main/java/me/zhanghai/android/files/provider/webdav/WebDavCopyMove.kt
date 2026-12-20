@@ -7,8 +7,8 @@ package me.zhanghai.android.files.provider.webdav
 
 import at.bitfire.dav4jvm.exception.DavException
 import java8.nio.file.FileAlreadyExistsException
-import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.provider.common.CopyOptions
+import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
 import me.zhanghai.android.files.provider.common.StreamCopy
 import me.zhanghai.android.files.provider.common.checkExistingTarget
@@ -28,9 +28,7 @@ import me.zhanghai.android.files.util.logFailure
 internal object WebDavCopyMove {
     @Throws(IOException::class)
     fun copy(source: WebDavPath, target: WebDavPath, copyOptions: CopyOptions) {
-        if (copyOptions.atomicMove) {
-            throw UnsupportedOperationException(StandardCopyOption.ATOMIC_MOVE.toString())
-        }
+        requireNotAtomicMove(copyOptions)
         val sourceResponse = try {
             Client.findProperties(source, copyOptions.noFollowLinks)
         } catch (e: DavException) {

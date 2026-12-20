@@ -14,7 +14,7 @@ jobs:
       uses: actions/checkout@v7
       with:
         submodules: true
-    - name: Set up JDK 17
+    - name: Set up JDK 21
       uses: actions/setup-java@v6
       with:
         distribution: 'temurin'
@@ -22,7 +22,7 @@ jobs:
     # Caches the wrapper and dependencies; Maven Central sometimes answers 429 (#65). Only
     # runs on master save the cache, other branches and pull requests read it.
     - name: Set up Gradle
-      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       with:
         cache-provider: basic
     # Robolectric downloads its android-all jars while the tests run, outside Gradle.
@@ -30,14 +30,16 @@ jobs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.m2/repository/org/robolectric
-        key: robolectric-${{ hashFiles('app/build.gradle') }}
+        key: robolectric-${{ hashFiles('app/build.gradle', 'gradle/libs.versions.toml') }}
         restore-keys: robolectric-
     - name: Run host NFS pipeline tests
       run: ./gradlew :app:testPipeDepth
-    - name: Run unit tests
-      run: ./gradlew testDebugUnitTest
+    - name: Run detekt static analysis
+      run: ./gradlew :app:detekt
+    - name: Run unit tests and JaCoCo coverage report
+      run: ./gradlew testDebugUnitTest :app:jacocoTestReport
     - name: Build with Gradle
-      run: ./gradlew assembleDebug lintVitalRelease
+      run: ./gradlew assembleDebug lintDebug lintVitalRelease
     - name: Upload unit test report
       if: failure()
       uses: actions/upload-artifact@v7
@@ -46,6 +48,13 @@ jobs:
         path: |
           app/build/reports/tests/testDebugUnitTest/
           app/build/test-results/testDebugUnitTest/
+        if-no-files-found: ignore
+        retention-days: 10
+    - name: Upload JaCoCo coverage report
+      uses: actions/upload-artifact@v7
+      with:
+        name: jacoco-coverage-report
+        path: app/build/reports/jacoco/jacocoTestReport/
         if-no-files-found: ignore
         retention-days: 10
     - name: Upload artifact

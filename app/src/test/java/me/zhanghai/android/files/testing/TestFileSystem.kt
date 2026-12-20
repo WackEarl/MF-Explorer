@@ -155,7 +155,24 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
         override fun newDirectoryStream(
             directory: Path,
             filter: DirectoryStream.Filter<in Path>
-        ): DirectoryStream<Path> = unsupported()
+        ): DirectoryStream<Path> {
+            val dirKey = key(directory).trimEnd('/')
+            val dirNode = node(directory)
+            if (!dirNode.isDirectory) {
+                throw IOException("Not a directory: $directory")
+            }
+            val prefix = if (dirKey.isEmpty()) "/" else "$dirKey/"
+            val children = nodes.keys
+                .filter { k ->
+                    k != "/" && k.startsWith(prefix) && '/' !in k.removePrefix(prefix)
+                }
+                .map { fileSystem.path(it) }
+                .filter { filter.accept(it) }
+            return object : DirectoryStream<Path> {
+                override fun iterator(): MutableIterator<Path> = children.toMutableList().iterator()
+                override fun close() {}
+            }
+        }
 
         override fun createDirectory(directory: Path, vararg attributes: FileAttribute<*>) {
             val k = key(directory)
@@ -174,7 +191,24 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
             operations += "delete $k"
         }
 
-        override fun copy(source: Path, target: Path, vararg options: CopyOption) = unsupported()
+        override fun copy(source: Path, target: Path, vararg options: CopyOption) {
+            val s = key(source)
+            val t = key(target)
+            operations += "copy $s -> $t"
+            val srcNode = node(source)
+            if (t in nodes && StandardCopyOption.REPLACE_EXISTING !in options) {
+                throw FileAlreadyExistsException(s, t, null)
+            }
+            val copied = if (srcNode.isDirectory) {
+                Node(isDirectory = true)
+            } else {
+                Node(bytes = srcNode.bytes.copyOf(), isDirectory = false)
+            }
+            if (StandardCopyOption.COPY_ATTRIBUTES in options) {
+                copied.lastModifiedTime = srcNode.lastModifiedTime
+            }
+            nodes[t] = copied
+        }
 
         override fun move(source: Path, target: Path, vararg options: CopyOption) {
             val s = key(source)

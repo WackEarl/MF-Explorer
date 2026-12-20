@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.filejob
 
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -94,6 +95,15 @@ import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOwnImageViewerComponent
+import me.zhanghai.android.files.util.setOwnVideoPlayerComponent
+import me.zhanghai.android.files.BuildConfig
+import me.zhanghai.android.files.file.isVideo
+import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnVideoPlayer
+import me.zhanghai.android.files.util.setOwnPdfViewerComponent
+import me.zhanghai.android.files.file.isPdf
+import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
+import me.zhanghai.android.files.util.chooserWithOwnPdfViewer
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.toEnumSet
 import me.zhanghai.android.files.util.toUserMessage
@@ -157,25 +167,6 @@ private const val PROGRESS_INTERVAL_MILLIS = 200L
 
 private const val NOTIFICATION_INTERVAL_MILLIS = 500L
 
-private fun FileJob.showToast(textRes: Int, duration: Int = Toast.LENGTH_SHORT) {
-    service.mainExecutorCompat.execute {
-        service.showToast(textRes, duration)
-    }
-}
-
-private fun FileJob.showToast(text: CharSequence, duration: Int = Toast.LENGTH_SHORT) {
-    service.mainExecutorCompat.execute {
-        service.showToast(text, duration)
-    }
-}
-
-private fun FileJob.getFileName(path: Path): String =
-    if (path.isAbsolute && path.nameCount == 0) {
-        path.fileSystem.separator
-    } else {
-        path.fileName.toString()
-    }
-
 private fun FileJob.getTargetFileName(source: Path): Path {
     if (source.isArchivePath) {
         val archiveFile = source.archiveFile.asByteStringListPath()
@@ -231,7 +222,7 @@ private fun FileJob.walkFileTreeForSettingAttributes(
 }
 
 @Throws(InterruptedIOException::class)
-private fun FileJob.throwIfInterrupted() {
+internal fun FileJob.throwIfInterrupted() {
     if (Thread.interrupted()) {
         throw InterruptedIOException()
     }
@@ -313,7 +304,7 @@ private fun FileJob.postScanNotification(scanInfo: ScanInfo, @PluralsRes titleRe
     postNotification(title, null, null, null, 0, 0, true, true)
 }
 
-private class ScanInfo {
+internal class ScanInfo {
     var fileCount = 0
         private set
     var size = 0L
@@ -427,7 +418,7 @@ private fun FileJob.postTransferCountNotification(
     postNotification(title, text, null, null, max, progress, indeterminate, true)
 }
 
-private class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
+internal class TransferInfo(scanInfo: ScanInfo, val target: Path?) {
     var fileCount: Int = scanInfo.fileCount
         private set
     var transferredFileCount = 0
@@ -500,79 +491,6 @@ private fun FileJob.showUserAction(exception: UserActionRequiredException): Bool
         throw InterruptedIOException().apply { initCause(e) }
     }
 
-@Throws(InterruptedIOException::class)
-private fun FileJob.showErrorDialog(
-    title: CharSequence,
-    message: CharSequence,
-    readOnlyFileStore: PosixFileStore?,
-    showAll: Boolean,
-    positiveButtonText: CharSequence?,
-    negativeButtonText: CharSequence?,
-    neutralButtonText: CharSequence?
-): ErrorResult =
-    try {
-        runBlocking {
-            suspendCoroutine { continuation ->
-                BackgroundActivityStarter.startActivity(
-                    FileJobErrorDialogActivity::class.createIntent().putArgs(
-                        FileJobErrorDialogFragment.Args(
-                            title, message, readOnlyFileStore, showAll, positiveButtonText,
-                            negativeButtonText, neutralButtonText
-                        ) { action, isAll ->
-                            continuation.resume(ErrorResult(action, isAll))
-                        }
-                    ), title, message, service
-                )
-            }
-        }
-    } catch (e: InterruptedException) {
-        throw InterruptedIOException().apply { initCause(e) }
-    }
-
-private fun FileJob.getReadOnlyFileStore(path: Path, exception: IOException): PosixFileStore? {
-    if (exception !is ReadOnlyFileSystemException || !path.isLinuxPath) {
-        return null
-    }
-    val fileStore = try {
-        path.getFileStore() as PosixFileStore
-    } catch (e: IOException) {
-        e.logFailure(FAILURE_LOG_TAG, "Cannot get the file store")
-        return null
-    }
-    return if (fileStore.isReadOnly) fileStore else null
-}
-
-private class ErrorResult(
-    val action: FileJobErrorAction,
-    val isAll: Boolean
-)
-
-@Throws(IOException::class)
-private fun FileJob.showConflictDialog(
-    sourceFile: FileItem,
-    targetFile: FileItem,
-    type: CopyMoveType
-): ConflictResult =
-    try {
-        runBlocking {
-            suspendCoroutine { continuation ->
-                BackgroundActivityStarter.startActivity(
-                    FileJobConflictDialogActivity::class.createIntent().putArgs(
-                        FileJobConflictDialogFragment.Args(
-                            sourceFile, targetFile, type
-                        ) { action, name, all ->
-                            continuation.resume(ConflictResult(action, name, all))
-                        }
-                    ), FileJobConflictDialogFragment.getTitle(sourceFile, targetFile, service),
-                    FileJobConflictDialogFragment.getMessage(sourceFile, targetFile, type, service),
-                    service
-                )
-            }
-        }
-    } catch (e: InterruptedException) {
-        throw InterruptedIOException().apply { initCause(e) }
-    }
-
 enum class CopyMoveType {
     COPY,
     EXTRACT,
@@ -590,13 +508,13 @@ fun CopyMoveType.getResourceId(
         CopyMoveType.MOVE -> moveRes
     }
 
-private class ConflictResult(
+internal class ConflictResult(
     val action: FileJobConflictAction,
     val name: String?,
     val isAll: Boolean
 )
 
-private class ActionAllInfo(
+internal class ActionAllInfo(
     var skipCopyMoveIntoItself: Boolean = false,
     var skipCopyMoveOverItself: Boolean = false,
     var merge: Boolean = false,
@@ -619,6 +537,8 @@ class ArchiveFileJob(
     private val filter: Int,
     private val password: String?
 ) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(archiveFile)
     @Throws(IOException::class)
     override fun run() {
         val scanInfo = scan(sources, R.plurals.file_job_archive_scan_notification_title_format)
@@ -735,6 +655,8 @@ private fun FileJob.postArchiveNotification(transferInfo: TransferInfo, currentF
 }
 
 class CopyFileJob(private val sources: List<Path>, private val targetDirectory: Path) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(targetDirectory)
     @Throws(IOException::class)
     override fun run() {
         val isExtract = sources.all { it.isArchivePath }
@@ -892,6 +814,8 @@ private fun FileJob.copy(
     )
 
 class CreateFileJob(private val path: Path, private val createDirectory: Boolean) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(path)
     @Throws(IOException::class)
     override fun run() {
         create(path, createDirectory)
@@ -945,6 +869,8 @@ private fun FileJob.create(path: Path, createDirectory: Boolean) {
 }
 
 class DeleteFileJob(private val paths: List<Path>) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = paths
     @Throws(IOException::class)
     override fun run() {
         val scanInfo = scan(paths, R.plurals.file_job_delete_scan_notification_title_format)
@@ -957,9 +883,9 @@ class DeleteFileJob(private val paths: List<Path>) : FileJob() {
     }
 
     @Throws(IOException::class)
-    private fun deleteRecursively(
+    internal fun deleteRecursively(
         path: Path,
-        transferInfo: TransferInfo,
+        transferInfo: TransferInfo?,
         actionAllInfo: ActionAllInfo
     ) {
         Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
@@ -1067,6 +993,15 @@ private fun FileJob.delete(
     } while (retry)
 }
 
+/**
+ * Deletes [path] recursively like a normal delete job, with the same retry, skip and cancel
+ * questions and the same reaction to a cancellation from the notification.
+ */
+@Throws(IOException::class)
+internal fun FileJob.deleteRecursivelyWithPrompts(path: Path) {
+    with(DeleteFileJob(emptyList())) { deleteRecursively(path, null, ActionAllInfo()) }
+}
+
 private fun FileJob.postDeleteNotification(transferInfo: TransferInfo, currentPath: Path) {
     postTransferCountNotification(
         transferInfo, currentPath, R.string.file_job_delete_notification_title_one_format,
@@ -1075,6 +1010,11 @@ private fun FileJob.postDeleteNotification(transferInfo: TransferInfo, currentPa
 }
 
 class MoveFileJob(private val sources: List<Path>, private val targetDirectory: Path) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = buildList {
+        addAll(sources)
+        add(targetDirectory)
+    }
     @Throws(IOException::class)
     override fun run() {
         val sourcesToMove = mutableListOf<Path>()
@@ -1493,12 +1433,33 @@ class OpenFileJob(
                 .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 .apply { extraPath = file }
                 .setOwnImageViewerComponent(mimeType, withChooser)
+                .setOwnVideoPlayerComponent(mimeType, withChooser)
+                .setOwnPdfViewerComponent(mimeType, withChooser)
                 .let {
                     if (withChooser) {
-                        it.withChooser(
-                            OpenFileAsDialogActivity::class.createIntent()
-                                .putArgs(OpenFileAsDialogFragment.Args(file))
-                        )
+                        val openAs = OpenFileAsDialogActivity::class.createIntent()
+                            .putArgs(OpenFileAsDialogFragment.Args(file))
+                        if (mimeType.isVideo) {
+                            it.chooserWithOwnVideoPlayer(
+                                Intent(it).setComponent(
+                                    ComponentName(
+                                        BuildConfig.APPLICATION_ID, INTERNAL_VIDEO_PLAYER_CLASS_NAME
+                                    )
+                                ),
+                                openAs
+                            )
+                        } else if (mimeType.isPdf) {
+                            it.chooserWithOwnPdfViewer(
+                                Intent(it).setComponent(
+                                    ComponentName(
+                                        BuildConfig.APPLICATION_ID, INTERNAL_PDF_VIEWER_CLASS_NAME
+                                    )
+                                ),
+                                openAs
+                            )
+                        } else {
+                            it.withChooser(openAs)
+                        }
                     } else {
                         it
                     }
@@ -1545,6 +1506,8 @@ private fun FileJob.open(
 }
 
 class RenameFileJob(private val path: Path, private val newName: String) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(path, path.resolveSibling(newName))
     @Throws(IOException::class)
     override fun run() {
         val newPath = path.resolveSibling(newName)
@@ -1719,6 +1682,8 @@ private fun FileJob.postRestoreSeLinuxContextNotification(
 }
 
 class SaveFileJob(private val source: Path, private val target: Path) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(target)
     override fun run() {
         save(source, target)
     }
@@ -2264,6 +2229,8 @@ class WriteFileJob(
     private val content: ByteArray,
     private val listener: ((Boolean) -> Unit)?
 ) : FileJob() {
+
+    override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(file)
     @Throws(IOException::class)
     override fun run() {
         val successful = write(file, content)
