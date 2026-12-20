@@ -1,0 +1,4 @@
+- New: audio player with a queue from the file list, shuffle, repeat, playback speed, cover art and a remembered position.
+- Playback continues in the background with a media notification and pauses when headphones are unplugged.
+- Added a security policy, contributing guide and issue templates.
+- Release candidate: the audio player has not been tested on a device yet.
