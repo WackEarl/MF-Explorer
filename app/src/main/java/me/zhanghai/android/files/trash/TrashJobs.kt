@@ -237,6 +237,8 @@ class DeleteFromTrashJob(
             try {
                 // The same delete as elsewhere: it can be cancelled and asks on errors.
                 deleteRecursivelyWithPrompts(entry.container)
+            } catch (e: InterruptedIOException) {
+                throw e
             } catch (e: IOException) {
                 e.logFailure(TAG, "Cannot delete from the trash")
                 showToast(
