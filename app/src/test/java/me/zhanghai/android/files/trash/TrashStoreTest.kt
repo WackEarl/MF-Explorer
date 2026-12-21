@@ -250,6 +250,22 @@ class TrashStoreTest {
         assertTrue(recent.container.exists())
     }
 
+    // Review #217, B-4 (a): the wall clock alone cannot tell a wrong time stamp from a right one,
+    // but an entry deleted "in the future" is never old enough to be removed.
+    @Test
+    fun autoEmptyKeepsAnEntryDeletedInTheFuture() {
+        val day = 24L * 60 * 60 * 1000
+        val start = now
+        now = start + 10 * day
+        val future = moved(file("future.txt"))
+        now = start
+
+        assertEquals(0, store.autoEmpty(1, now))
+
+        assertEquals(1, store.list().size)
+        assertTrue(future.container.exists())
+    }
+
     @Test
     fun autoEmptyWorksWhenTheAppHasNotRunForALongTime() {
         val day = 24L * 60 * 60 * 1000

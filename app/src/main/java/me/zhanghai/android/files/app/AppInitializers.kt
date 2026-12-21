@@ -109,11 +109,6 @@ private fun createNotificationChannels() {
     }
 }
 
-/**
- * Deletes items that stayed in the trash longer than the configured number of days. It compares
- * the stored deletion times with the current time, so it also catches up after the app has not
- * run for a long time. No background service is kept for this.
- */
 // The video player reads a saved position in onCreate; loading the file here keeps that read
 // off the disk on the main thread.
 private fun preloadPlaybackPositions() {
@@ -122,6 +117,13 @@ private fun preloadPlaybackPositions() {
     }
 }
 
+/**
+ * Deletes items that stayed in the trash longer than the configured number of days. It compares
+ * the stored deletion times with the current wall clock time, so it also catches up after the app
+ * has not run for a long time; an item deleted "in the future" stays. No background service is
+ * kept for this. Only local roots are handled here: the trash of a network root is emptied when
+ * its trash view is opened.
+ */
 private fun autoEmptyTrash() {
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
         val days = Settings.TRASH_AUTO_EMPTY_DAYS.valueCompat
@@ -133,7 +135,7 @@ private fun autoEmptyTrash() {
         val roots = LinkedHashSet<Path>()
         TrashLocations.trashStorages(application).mapTo(roots) { it.root }
         roots.addAll(TrashRoots.remembered())
-        for (root in roots) {
+        for (root in roots.filter(TrashLocations::isLocalRoot)) {
             try {
                 TrashStore(root).autoEmpty(days)
             } catch (e: Exception) {
