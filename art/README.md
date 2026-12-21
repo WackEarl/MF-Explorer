@@ -19,3 +19,15 @@ regeneration still uses Inkscape when it is installed.
 
 The `readme/` directory holds the README banner for light and dark
 backgrounds and a social preview image.
+
+`generate_lockups.py` centers the logo and wordmark lockup and renders the
+banner PNGs (TV banner, README banners) with `rsvg-convert`, so it works
+without Inkscape. It also composes the two images that have no SVG source,
+the Play Store feature graphic and the social preview. Run
+`./generate_lockups.py` and then `./deploy-png.sh`.
+
+`check_geometry.py` measures the result: the icon mark is centered in the
+adaptive-icon canvas, the back plane does not show through the monogram, the
+monogram is centered in the folder, and every lockup has equal margins on the
+left and right. Run `python3 check_geometry.py` after changing the artwork; it
+exits with an error if a check fails.
