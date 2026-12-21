@@ -59,7 +59,8 @@ object SettingsTransfer {
      * Replaces the settings with the ones in [text]. The app ends right after this, so every write
      * is synchronous, and everything that can fail (parsing, checking, encrypting the credentials)
      * is done first, before the first setting is overwritten: an import that cannot be prepared
-     * changes nothing.
+     * changes nothing. Only the settings in [IMPORTABLE] are taken from the file, the built-in FTP
+     * server settings and the SFTP host keys of this device stay as they are.
      *
      * @throws TransferException if [text] is not a settings file of this app
      * @throws IOException if the credentials cannot be encrypted or a setting cannot be stored
@@ -71,14 +72,138 @@ object SettingsTransfer {
         putAll(pathPreferences(), prepared.pathPreferences)
         // A file exported from 2.1.7 still has plaintext path suffixes.
         migratePathSettingsKeys()
-        HostKeys.replaceText(prepared.sftpHostKeys)
+    }
+
+    internal enum class ValueType { BOOLEAN, INT, FLOAT, STRING }
+
+    /**
+     * The settings a file may set, with the type they are stored in. Anything else in the
+     * `preferences` section is ignored, so a file cannot plant keys the app does not know. A new
+     * setting is not importable until it is added here or to [EXCLUDED]; the test
+     * `SettingsTransferAllowlistTest.everySettingIsClassified` insists on one of the two.
+     */
+    private val IMPORTABLE = mapOf(
+        R.string.pref_key_file_list_restore_tabs to ValueType.BOOLEAN,
+        R.string.pref_key_file_list_persistent_drawer_open to ValueType.BOOLEAN,
+        R.string.pref_key_trash_enabled to ValueType.BOOLEAN,
+        R.string.pref_key_file_list_show_hidden_files to ValueType.BOOLEAN,
+        R.string.pref_key_material_design_3 to ValueType.BOOLEAN,
+        R.string.pref_key_black_night_mode to ValueType.BOOLEAN,
+        R.string.pref_key_file_list_animation to ValueType.BOOLEAN,
+        R.string.pref_key_show_pdf_thumbnail_pre_28 to ValueType.BOOLEAN,
+        R.string.pref_key_show_folder_preview to ValueType.BOOLEAN,
+        R.string.pref_key_read_remote_files_for_thumbnail to ValueType.BOOLEAN,
+        R.string.pref_key_debug_log to ValueType.BOOLEAN,
+        R.string.pref_key_cache_remote_files_on_disk to ValueType.BOOLEAN,
+        R.string.pref_key_video_player_loop to ValueType.BOOLEAN,
+        R.string.pref_key_playback_remember_position to ValueType.BOOLEAN,
+        R.string.pref_key_audio_pause_on_headphones_unplug to ValueType.BOOLEAN,
+        R.string.pref_key_audio_folder_cover to ValueType.BOOLEAN,
+        R.string.pref_key_trash_auto_empty_days to ValueType.INT,
+        R.string.pref_key_video_player_speed to ValueType.FLOAT,
+        // The enum, resource id and parcel values are stored as strings. Only the type is checked
+        // here, not the content of the parcel values.
+        R.string.pref_key_file_list_default_directory to ValueType.STRING,
+        R.string.pref_key_file_list_open_tabs to ValueType.STRING,
+        R.string.pref_key_file_list_sort_options to ValueType.STRING,
+        R.string.pref_key_file_list_view_type to ValueType.STRING,
+        R.string.pref_key_create_archive_type to ValueType.STRING,
+        R.string.pref_key_theme_color to ValueType.STRING,
+        R.string.pref_key_night_mode to ValueType.STRING,
+        R.string.pref_key_file_name_ellipsize to ValueType.STRING,
+        R.string.pref_key_root_strategy to ValueType.STRING,
+        R.string.pref_key_archive_file_name_encoding to ValueType.STRING,
+        R.string.pref_key_open_apk_default_action to ValueType.STRING,
+        R.string.pref_key_standard_directory_settings to ValueType.STRING,
+        R.string.pref_key_bookmark_directories to ValueType.STRING,
+        R.string.pref_key_storages to ValueType.STRING
+    )
+
+    /**
+     * The settings of this device that a file never changes: the built-in FTP server (a file must
+     * not open it) and the encrypted storage secrets. The SFTP host keys are not a preference;
+     * they are not imported either.
+     */
+    private val EXCLUDED = listOf(
+        R.string.pref_key_ftp_server_anonymous_login,
+        R.string.pref_key_ftp_server_username,
+        R.string.pref_key_ftp_server_password,
+        R.string.pref_key_ftp_server_port,
+        R.string.pref_key_ftp_server_home_directory,
+        R.string.pref_key_ftp_server_writable
+    )
+
+    private const val MAX_ENTRIES = 1000
+    private const val MAX_KEY_LENGTH = 2048
+    private const val MAX_TRASH_AUTO_EMPTY_DAYS = 3650
+    private const val MAX_VIDEO_PLAYER_SPEED = 16f
+
+    internal fun importableKeys(): Map<String, ValueType> =
+        IMPORTABLE.mapKeys { (resId, _) -> application.getString(resId) }
+
+    internal fun excludedKeys(): Set<String> {
+        val storagesKey = application.getString(R.string.pref_key_storages)
+        return EXCLUDED.mapTo(LinkedHashSet()) { application.getString(it) } +
+            StoragesSettingLiveData.secretsKey(storagesKey)
+    }
+
+    /**
+     * The entries of the `preferences` section that this app imports. Unknown keys are dropped;
+     * a known key with another type or a value out of range makes the file invalid.
+     */
+    private fun checkPreferences(values: Map<String, Any>): Map<String, Any> {
+        val importable = importableKeys()
+        val checked = LinkedHashMap<String, Any>()
+        for ((key, value) in values) {
+            val type = importable[key] ?: continue
+            if (!isValid(key, type, value)) {
+                invalid()
+            }
+            checked[key] = value
+        }
+        return checked
+    }
+
+    private fun isValid(key: String, type: ValueType, value: Any): Boolean =
+        when (type) {
+            ValueType.BOOLEAN -> value is Boolean
+            ValueType.INT -> value is Int && isInRange(key, value)
+            ValueType.FLOAT -> value is Float && value.isFinite() && isInRange(key, value)
+            ValueType.STRING -> value is String
+        }
+
+    /** The two numbers with a limit; every other number is only checked for its type. */
+    private fun isInRange(key: String, value: Number): Boolean =
+        when (key) {
+            application.getString(R.string.pref_key_trash_auto_empty_days) ->
+                value.toInt() in 0..MAX_TRASH_AUTO_EMPTY_DAYS
+            application.getString(R.string.pref_key_video_player_speed) ->
+                value.toFloat() > 0f && value.toFloat() <= MAX_VIDEO_PLAYER_SPEED
+            else -> true
+        }
+
+    private fun invalid(): Nothing = throw TransferException(TransferException.Kind.INVALID)
+
+    /**
+     * The per-folder view and sort settings: only the view type and the sort options with a suffix
+     * for the folder, always as a string.
+     */
+    private fun checkPathPreferences(values: Map<String, Any>): Map<String, Any> {
+        val prefixes = listOf(R.string.pref_key_file_list_view_type,
+            R.string.pref_key_file_list_sort_options).map { application.getString(it) + "_" }
+        for ((key, value) in values) {
+            val prefix = prefixes.firstOrNull { key.startsWith(it) }
+            if (prefix == null || key.length == prefix.length || value !is String) {
+                invalid()
+            }
+        }
+        return values
     }
 
     /** What an import writes, all of it computed before the first write. */
     private class PreparedImport(
         val preferences: Map<String, Any>,
-        val pathPreferences: Map<String, Any>,
-        val sftpHostKeys: String?
+        val pathPreferences: Map<String, Any>
     )
 
     private fun prepareImport(json: JSONObject): PreparedImport {
@@ -89,23 +214,23 @@ object SettingsTransfer {
         // imported file also has.
         val previousStorages = readStorages(preferences.all, storagesKey)
         val values = mergeKept(
-            preferences, decodePreferences(json.getJSONObject("preferences")),
+            preferences, checkPreferences(decodePreferences(json.getJSONObject("preferences"))),
             keepIfMissing = keysKeptIfMissing() + storagesKey +
                 StoragesSettingLiveData.secretsKey(storagesKey) + ftpServerPasswordKey
         )
         prepareCredentials(values, storagesKey, previousStorages)
         prepareFtpServerPassword(values, ftpServerPasswordKey)
         return PreparedImport(
-            values, decodePreferences(json.getJSONObject("pathPreferences")),
-            if (json.isNull("sftpHostKeys")) null else json.getString("sftpHostKeys")
+            values, checkPathPreferences(decodePreferences(json.getJSONObject("pathPreferences")))
         )
     }
 
     private fun validate(text: String): JSONObject {
         val json = parse(text)
         try {
-            decodePreferences(json.getJSONObject("preferences"))
-            decodePreferences(json.getJSONObject("pathPreferences"))
+            checkPreferences(decodePreferences(json.getJSONObject("preferences")))
+            checkPathPreferences(decodePreferences(json.getJSONObject("pathPreferences")))
+            // Read as text so that a file of another shape is rejected, but never imported.
             if (!json.isNull("sftpHostKeys")) {
                 json.getString("sftpHostKeys")
             }
@@ -182,10 +307,16 @@ object SettingsTransfer {
     }
 
     private fun decodePreferences(encoded: JSONObject): Map<String, Any> {
+        if (encoded.length() > MAX_ENTRIES) {
+            invalid()
+        }
         val values = LinkedHashMap<String, Any>(encoded.length())
         val keys = encoded.keys()
         while (keys.hasNext()) {
             val key = keys.next()
+            if (key.length > MAX_KEY_LENGTH) {
+                invalid()
+            }
             val entry = try {
                 encoded.getJSONObject(key)
             } catch (e: JSONException) {
@@ -357,9 +488,9 @@ object SettingsTransfer {
     }
 
     /**
-     * The password of the built-in FTP server is stored encrypted. An older export has it in
-     * plain text and it is encrypted here. A newer export does not have it; then the current
-     * one stays, because the key is kept when the file lacks it. Nothing is written here.
+     * The password of the built-in FTP server is stored encrypted. A file never sets it, the
+     * current one stays; if this device still has it in plain text from an earlier version, it is
+     * encrypted here. Nothing is written here.
      *
      * @throws IOException if the password cannot be encrypted
      */

@@ -771,7 +771,7 @@
     <string name="settings_export_success">Einstellungen exportiert</string>
     <string name="settings_import_title">Importieren</string>
     <string name="settings_import_summary">Ersetzt die Einstellungen auf diesem Gerät. Die App schließt sich danach</string>
-    <string name="settings_import_confirm">Einstellungen, Server, Lesezeichen, Tabs und Ordneransicht auf diesem Gerät ersetzen? Die App schließt sich.</string>
+    <string name="settings_import_confirm">Einstellungen, Server, Lesezeichen, Tabs und Ordneransicht auf diesem Gerät ersetzen? Die Einstellungen des FTP-Servers und die SFTP-Hostschlüssel werden nicht übernommen. Die App schließt sich.</string>
     <string name="settings_transfer_invalid">Das ist keine Einstellungsdatei dieser App</string>
     <string name="settings_transfer_unsupported">Diese Einstellungsdatei nutzt ein neueres Format und kann nicht gelesen werden</string>
 

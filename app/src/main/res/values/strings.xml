@@ -906,7 +906,7 @@
     <string name="storage_list_secret_missing">%1$s (password or key missing, tap to enter it)</string>
     <string name="settings_import_title">Import</string>
     <string name="settings_import_summary">Replaces the settings on this device. The app then closes</string>
-    <string name="settings_import_confirm">Replace settings, servers, bookmarks, tabs and folder view on this device? The app will close.</string>
+    <string name="settings_import_confirm">Replace settings, servers, bookmarks, tabs and folder view on this device? FTP server settings and SFTP host keys are not imported. The app will close.</string>
     <string name="settings_transfer_invalid">This file is not a settings export from this app</string>
     <string name="settings_transfer_unsupported">This settings file uses a newer format and cannot be read</string>
 
