@@ -110,6 +110,10 @@ class BatchRenameExecutor(
         var current = entry.from
         var target = entry.newName
         var temporary: String? = null
+        /** Temporary name of a replaced file that was moved aside and not deleted yet. */
+        var backup: String? = null
+        /** The name [backup] goes back to if the item cannot take it. */
+        var backupTarget: String? = null
         var outcome = BatchRenameOutcome.NOT_RUN
         val changed: Boolean
             get() = from != entry.newName
