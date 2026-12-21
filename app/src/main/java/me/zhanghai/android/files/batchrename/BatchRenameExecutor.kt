@@ -140,7 +140,7 @@ class BatchRenameExecutor(
             // Phase 1: park every changing item under a temporary name.
             for (item in items.filter { it.changed }) {
                 checkInterrupted()
-                val temporary = freeTemporaryName(item)
+                val temporary = freeTemporaryName(item.parent, item.from)
                 if (moveWithRetry(item, item.from, temporary)) {
                     item.temporary = temporary
                     item.current = temporary
@@ -336,13 +336,13 @@ class BatchRenameExecutor(
         return if (extension.isEmpty()) "$base ($counter)" else "$base ($counter).$extension"
     }
 
-    private fun freeTemporaryName(item: Item): String {
+    private fun freeTemporaryName(parent: String, original: String): String {
         var counter = 0
         while (true) {
-            val name = temporaryName?.invoke(counter) ?: defaultTemporaryName(item, counter)
+            val name = temporaryName?.invoke(counter) ?: defaultTemporaryName(original, counter)
             counter++
             val exists = try {
-                fileSystem.exists(item.parent, name)
+                fileSystem.exists(parent, name)
             } catch (e: IOException) {
                 false
             }
@@ -356,15 +356,15 @@ class BatchRenameExecutor(
      * "mf-rename-<number>-<original name>", so that an item left behind when the process dies can
      * still be recognised by its original name. Shortened if it would exceed 255 bytes.
      */
-    private fun defaultTemporaryName(item: Item, counter: Int): String {
+    private fun defaultTemporaryName(original: String, counter: Int): String {
         val prefix = "mf-rename-$counter-${System.nanoTime()}-"
-        var original = item.from
-        while (original.isNotEmpty() &&
-            (prefix + original).toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES
+        var shortened = original
+        while (shortened.isNotEmpty() &&
+            (prefix + shortened).toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES
         ) {
-            original = original.dropLast(1)
+            shortened = shortened.dropLast(1)
         }
-        return prefix + original
+        return prefix + shortened
     }
 
     /** A leftover temporary name with its folder, so that it can be found among several folders. */
