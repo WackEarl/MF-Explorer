@@ -25,7 +25,6 @@ import me.zhanghai.android.files.util.valueCompat
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -116,6 +115,12 @@ class SettingsTransferErrorPathsTest {
     private val defaultSharedPreferences: SharedPreferences
         get() = me.zhanghai.android.files.app.defaultSharedPreferences
 
+    // Keys of the per-folder view settings, the only ones an import takes for the folders, with a
+    // hashed suffix like the app writes them (the import deletes other suffixes it cannot recover).
+    private fun viewKey(folder: String) =
+        application.getString(R.string.pref_key_file_list_view_type) + "_" +
+            PathSettingsKeys.sha256Hex(folder)
+
     private val pathPreferences: SharedPreferences
         get() = application.getSharedPreferences(
             "${PreferenceManagerCompat.getDefaultSharedPreferencesName(application)}_path",
@@ -201,7 +206,7 @@ class SettingsTransferErrorPathsTest {
         )
         StoragesSettingLiveData(R.string.pref_key_storages, emptyList()).putValue(listOf(sftp))
         defaultSharedPreferences.edit().putBoolean("key_other_setting_test", true).commit()
-        pathPreferences.edit().putString("view_one", "one").putString("view_two", "two").commit()
+        pathPreferences.edit().putString(viewKey("one"), "one").putString(viewKey("two"), "two").commit()
         HostKeys.replaceText("sftp.example.test\\:22=fingerprint\n")
         // The same storage without its password, as an export has it.
         val exported = settingsFile(
@@ -209,7 +214,7 @@ class SettingsTransferErrorPathsTest {
                 storagesKey to entry("string", StorageListJson.encode(listOf(sftp).withoutSecrets())),
                 "key_other_setting_test" to entry("boolean", false)
             ),
-            pathPreferences = mapOf("view_three" to entry("string", "three"))
+            pathPreferences = mapOf(viewKey("three") to entry("string", "three"))
         ).toString()
         val before = snapshot()
         assertTrue(before.defaultPreferences.keys.any { it.startsWith(storagesKey) && it != storagesKey })
@@ -275,20 +280,22 @@ class SettingsTransferErrorPathsTest {
     }
 
     @Test
-    fun exportThenImportKeepsPathPreferencesAndSftpHostKeys() {
+    fun exportThenImportKeepsPathPreferencesButNotTheSftpHostKeys() {
         val hostKeys = "sftp.example.test\\:22=fingerprint\n"
-        pathPreferences.edit().putString("view_one", "one").putString("view_two", "two").commit()
+        val deviceHostKeys = "other.example.test\\:22=device-fingerprint\n"
+        pathPreferences.edit().putString(viewKey("one"), "one").putString(viewKey("two"), "two").commit()
         HostKeys.replaceText(hostKeys)
         val pathBefore = pathPreferences.all
         SettingsTransfer.exportTo(backupUri)
+        // The export still has the host keys, an import does not take them.
+        assertEquals(hostKeys, JSONObject(BackupProvider.file.readText()).getString("sftpHostKeys"))
         pathPreferences.edit().clear().commit()
-        HostKeys.replaceText(null)
+        HostKeys.replaceText(deviceHostKeys)
 
         SettingsTransfer.importFrom(SettingsTransfer.read(backupUri))
 
         assertEquals(pathBefore, pathPreferences.all)
-        assertNotNull(HostKeys.exportText())
-        assertEquals(hostKeys, HostKeys.exportText())
+        assertEquals(deviceHostKeys, HostKeys.exportText())
     }
 
     /** A stream of [remaining] zero bytes. */

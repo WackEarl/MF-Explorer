@@ -350,7 +350,10 @@ class StorageCredentialsTest {
     }
 
     @Test
-    fun importOfAnOldExportRestoresItsCredentialsEncrypted() {
+    fun importOfAnOldExportRestoresItsStorageCredentialsButNotTheFtpServerPassword() {
+        EncryptedStringSettingLiveData(
+            R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty
+        ).putValue(DEVICE_FTP_SERVER_PASSWORD)
         val preferences = JSONObject()
             .put(storagesKey, JSONObject().put("t", "string").put("v", legacyParcel(storages)))
             .put(ftpServerPasswordKey, JSONObject().put("t", "string").put("v", FTP_SERVER_PASSWORD))
@@ -365,8 +368,9 @@ class StorageCredentialsTest {
 
         assertEquals(describe(storages), describe(newStoragesSetting().valueCompat))
         assertNoSecrets(storedText())
+        // The built-in FTP server keeps the password of this device; a file cannot set it.
         assertEquals(
-            FTP_SERVER_PASSWORD,
+            DEVICE_FTP_SERVER_PASSWORD,
             EncryptedStringSettingLiveData(
                 R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty
             ).valueCompat
@@ -408,5 +412,6 @@ class StorageCredentialsTest {
         private const val FTP_PASSWORD = "ftp-secret-4"
         private const val WEBDAV_PASSWORD = "webdav-secret-5"
         private const val FTP_SERVER_PASSWORD = "ftp-server-secret-6"
+        private const val DEVICE_FTP_SERVER_PASSWORD = "device-ftp-server-secret-7"
     }
 }
