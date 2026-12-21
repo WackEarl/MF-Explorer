@@ -229,15 +229,14 @@ class BatchRenameExecutor(
                         if (decision.all) {
                             replaceAll = true
                         }
-                        try {
-                            fileSystem.delete(item.parent, target)
-                        } catch (e: IOException) {
-                            if (conflicts.onError(item.parent, item.from, target, e)) {
-                                continue
-                            }
+                        // Moved aside, not deleted: it comes back if the item cannot take its name.
+                        val backup = freeTemporaryName(item.parent, target)
+                        if (!moveWithRetry(item, target, backup)) {
                             item.outcome = BatchRenameOutcome.FAILED
                             return
                         }
+                        item.backup = backup
+                        item.backupTarget = target
                     }
                     is BatchRenameConflictDecision.Rename -> {
                         if (BatchRenamePlanner.problemOf(decision.name) != null) {
@@ -263,10 +262,42 @@ class BatchRenameExecutor(
                 item.current = target
                 item.temporary = null
                 item.outcome = BatchRenameOutcome.RENAMED
+                discardBackup(item)
             } else {
                 item.outcome = BatchRenameOutcome.FAILED
+                rollbackBackup(item)
             }
             return
+        }
+    }
+
+    /** Deletes the replaced file once the item has its name; a kept one is reported. */
+    private fun discardBackup(item: Item) {
+        val backup = item.backup ?: return
+        while (true) {
+            try {
+                fileSystem.delete(item.parent, backup)
+                item.backup = null
+                return
+            } catch (e: java.io.InterruptedIOException) {
+                throw e
+            } catch (e: IOException) {
+                if (!conflicts.onError(item.parent, backup, backup, e)) {
+                    return
+                }
+            }
+        }
+    }
+
+    /** Gives the replaced file its name back. Never asks: nothing may stop a rollback. */
+    private fun rollbackBackup(item: Item) {
+        val backup = item.backup ?: return
+        val target = item.backupTarget ?: return
+        try {
+            fileSystem.move(item.parent, backup, target)
+            item.backup = null
+        } catch (e: IOException) {
+            // Stays under the temporary name and is reported, like in restore().
         }
     }
 
