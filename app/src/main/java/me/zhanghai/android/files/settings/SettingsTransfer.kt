@@ -153,26 +153,36 @@ object SettingsTransfer {
      */
     private fun checkPreferences(values: Map<String, Any>): Map<String, Any> {
         val importable = importableKeys()
-        val daysKey = application.getString(R.string.pref_key_trash_auto_empty_days)
-        val speedKey = application.getString(R.string.pref_key_video_player_speed)
         val checked = LinkedHashMap<String, Any>()
         for ((key, value) in values) {
             val type = importable[key] ?: continue
-            val valid = when (type) {
-                ValueType.BOOLEAN -> value is Boolean
-                ValueType.INT -> value is Int &&
-                    (key != daysKey || value in 0..MAX_TRASH_AUTO_EMPTY_DAYS)
-                ValueType.FLOAT -> value is Float && value.isFinite() &&
-                    (key != speedKey || (value > 0f && value <= MAX_VIDEO_PLAYER_SPEED))
-                ValueType.STRING -> value is String
-            }
-            if (!valid) {
-                throw TransferException(TransferException.Kind.INVALID)
+            if (!isValid(key, type, value)) {
+                invalid()
             }
             checked[key] = value
         }
         return checked
     }
+
+    private fun isValid(key: String, type: ValueType, value: Any): Boolean =
+        when (type) {
+            ValueType.BOOLEAN -> value is Boolean
+            ValueType.INT -> value is Int && isInRange(key, value)
+            ValueType.FLOAT -> value is Float && value.isFinite() && isInRange(key, value)
+            ValueType.STRING -> value is String
+        }
+
+    /** The two numbers with a limit; every other number is only checked for its type. */
+    private fun isInRange(key: String, value: Number): Boolean =
+        when (key) {
+            application.getString(R.string.pref_key_trash_auto_empty_days) ->
+                value.toInt() in 0..MAX_TRASH_AUTO_EMPTY_DAYS
+            application.getString(R.string.pref_key_video_player_speed) ->
+                value.toFloat() > 0f && value.toFloat() <= MAX_VIDEO_PLAYER_SPEED
+            else -> true
+        }
+
+    private fun invalid(): Nothing = throw TransferException(TransferException.Kind.INVALID)
 
     /**
      * The per-folder view and sort settings: only the view type and the sort options with a suffix
@@ -184,7 +194,7 @@ object SettingsTransfer {
         for ((key, value) in values) {
             val prefix = prefixes.firstOrNull { key.startsWith(it) }
             if (prefix == null || key.length == prefix.length || value !is String) {
-                throw TransferException(TransferException.Kind.INVALID)
+                invalid()
             }
         }
         return values
@@ -298,14 +308,14 @@ object SettingsTransfer {
 
     private fun decodePreferences(encoded: JSONObject): Map<String, Any> {
         if (encoded.length() > MAX_ENTRIES) {
-            throw TransferException(TransferException.Kind.INVALID)
+            invalid()
         }
         val values = LinkedHashMap<String, Any>(encoded.length())
         val keys = encoded.keys()
         while (keys.hasNext()) {
             val key = keys.next()
             if (key.length > MAX_KEY_LENGTH) {
-                throw TransferException(TransferException.Kind.INVALID)
+                invalid()
             }
             val entry = try {
                 encoded.getJSONObject(key)

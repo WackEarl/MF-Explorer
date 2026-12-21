@@ -7,6 +7,7 @@ package me.zhanghai.android.files.settings
 
 import android.content.SharedPreferences
 import android.net.Uri
+import java8.nio.file.Paths
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.compat.PreferenceManagerCompat
@@ -85,6 +86,12 @@ class SettingsTransferAllowlistTest {
     @After
     fun tearDown() {
         SecretCiphers.default = KeystoreSecretCipher
+        // Removing a key (unlike clear) tells the live settings of the app, which outlive the test,
+        // so that the values these tests import do not leak into other tests.
+        val editor = defaultSharedPreferences.edit()
+        (SettingsTransfer.importableKeys().keys + SettingsTransfer.excludedKeys())
+            .forEach { editor.remove(it) }
+        editor.commit()
     }
 
     private fun key(resId: Int): String = application.getString(resId)
@@ -200,10 +207,12 @@ class SettingsTransferAllowlistTest {
         val usernameKey = key(R.string.pref_key_ftp_server_username)
         val portKey = key(R.string.pref_key_ftp_server_port)
         val passwordKey = key(R.string.pref_key_ftp_server_password)
+        // The home directory is a parcel value, which the live settings of the app parse on a change.
+        Settings.FTP_SERVER_HOME_DIRECTORY.putValue(Paths.get("/device/home"))
+        val homeBefore = defaultSharedPreferences.getString(homeKey, null)
         defaultSharedPreferences.edit()
             .putBoolean(anonymousKey, false)
             .putBoolean(writableKey, false)
-            .putString(homeKey, "/device/home")
             .putString(usernameKey, "device-user")
             .putInt(portKey, 2121)
             .commit()
@@ -225,7 +234,7 @@ class SettingsTransferAllowlistTest {
 
         assertFalse(defaultSharedPreferences.getBoolean(anonymousKey, true))
         assertFalse(defaultSharedPreferences.getBoolean(writableKey, true))
-        assertEquals("/device/home", defaultSharedPreferences.getString(homeKey, null))
+        assertEquals(homeBefore, defaultSharedPreferences.getString(homeKey, null))
         assertEquals("device-user", defaultSharedPreferences.getString(usernameKey, null))
         assertEquals(2121, defaultSharedPreferences.getInt(portKey, 0))
         assertFalse(defaultSharedPreferences.contains(passwordKey))

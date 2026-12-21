@@ -10,6 +10,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.compat.PreferenceManagerCompat
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,6 +46,12 @@ class SettingsTransferTest {
         restoreTabsKey = application.getString(R.string.pref_key_file_list_restore_tabs)
         hiddenFilesKey = application.getString(R.string.pref_key_file_list_show_hidden_files)
         defaultSharedPreferences.edit().clear().commit()
+    }
+
+    @After
+    fun tearDown() {
+        // Removing a key (unlike clear) tells the live settings of the app, which outlive the test.
+        defaultSharedPreferences.edit().remove(hiddenFilesKey).commit()
     }
 
     private fun entry(type: String, value: Any): JSONObject =
