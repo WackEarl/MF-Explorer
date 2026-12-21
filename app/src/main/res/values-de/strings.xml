@@ -702,6 +702,7 @@
     <string name="ftp_server_port_title">Port</string>
     <string name="ftp_server_home_directory_title">Stammverzeichnis</string>
     <string name="ftp_server_writable_title">Erlaube Schreiben</string>
+    <string name="ftp_server_start_error_no_password">Lege in den FTP-Server-Einstellungen ein Passwort fest oder aktiviere den anonymen Login, bevor du den Server startest.</string>
     <string name="settings_title">Einstellungen</string>
     <string name="settings_interface_title">Benutzeroberfläche</string>
     <string name="settings_locale_title">Sprache</string>
