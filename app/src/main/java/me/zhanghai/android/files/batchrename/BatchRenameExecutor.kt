@@ -99,9 +99,8 @@ class BatchRenameResult(
  *    item of the batch still waits for its target or sits there.
  * A final name taken by something outside the batch asks the conflict handler. A replaced file is
  * moved aside, deleted after the item took its name, and moved back if that does not happen.
- * An item that is skipped or
- * fails goes back to its original name, or gets a numbered variant if another item of
- * the batch took that name in the meantime.
+ * An item that is skipped or fails goes back to its original name, or gets a numbered variant if
+ * another item of the batch took that name in the meantime.
  */
 class BatchRenameExecutor(
     private val fileSystem: BatchRenameFileSystem,
