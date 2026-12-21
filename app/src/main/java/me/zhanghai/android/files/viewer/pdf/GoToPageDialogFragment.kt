@@ -21,6 +21,7 @@ import me.zhanghai.android.files.util.args
 import me.zhanghai.android.files.util.hideTextInputLayoutErrorOnTextChange
 import me.zhanghai.android.files.util.layoutInflater
 import me.zhanghai.android.files.util.putArgs
+import java.util.Locale
 
 /**
  * Asks for a page number and tells [PdfViewerActivity] to scroll there. The typed text lives in an
@@ -44,7 +45,7 @@ class GoToPageDialogFragment : AppCompatDialogFragment() {
             isConfirm
         }
         if (savedInstanceState == null) {
-            binding.pageEdit.setText((args.currentPage + 1).toString())
+            binding.pageEdit.setText(String.format(Locale.ROOT, "%d", args.currentPage + 1))
             binding.pageEdit.selectAll()
         }
         return MaterialAlertDialogBuilder(context, theme)
