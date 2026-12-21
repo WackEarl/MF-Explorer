@@ -36,7 +36,10 @@ interface BatchRenameFileSystem {
 
 /** What the user decided for a name that is already taken. */
 sealed class BatchRenameConflictDecision {
-    /** Delete the existing file or folder and use its name. [all]: also for later conflicts. */
+    /**
+     * Replace the existing file: it is moved aside first and only deleted once the item is in
+     * place. [all]: also for later conflicts.
+     */
     class Replace(val all: Boolean = false) : BatchRenameConflictDecision()
     /** Rename to [name] instead. */
     class Rename(val name: String) : BatchRenameConflictDecision()
@@ -94,9 +97,10 @@ class BatchRenameResult(
  *    chains (1 -> 2, 2 -> 3) cannot overwrite each other.
  * 2. The temporary names are moved to the final names in an order where an item goes first once no
  *    item of the batch still waits for its target or sits there.
- * A final name taken by something outside the batch asks the conflict handler. An item that is
- * skipped or fails goes back to its original name, or gets a numbered variant if another item of
- * the batch took that name in the meantime.
+ * A final name taken by something outside the batch asks the conflict handler. A replaced file is
+ * moved aside, deleted after the item took its name, and moved back if that does not happen.
+ * An item that is skipped or fails goes back to its original name, or gets a numbered variant if
+ * another item of the batch took that name in the meantime.
  */
 class BatchRenameExecutor(
     private val fileSystem: BatchRenameFileSystem,
@@ -110,6 +114,10 @@ class BatchRenameExecutor(
         var current = entry.from
         var target = entry.newName
         var temporary: String? = null
+        /** Temporary name of a replaced file that was moved aside and not deleted yet. */
+        var backup: String? = null
+        /** The name [backup] goes back to if the item cannot take it. */
+        var backupTarget: String? = null
         var outcome = BatchRenameOutcome.NOT_RUN
         val changed: Boolean
             get() = from != entry.newName
@@ -136,7 +144,7 @@ class BatchRenameExecutor(
             // Phase 1: park every changing item under a temporary name.
             for (item in items.filter { it.changed }) {
                 checkInterrupted()
-                val temporary = freeTemporaryName(item)
+                val temporary = freeTemporaryName(item.parent, item.from)
                 if (moveWithRetry(item, item.from, temporary)) {
                     item.temporary = temporary
                     item.current = temporary
@@ -155,6 +163,10 @@ class BatchRenameExecutor(
                 canceled = true
             }
         } finally {
+            // A replaced file whose item never arrived gets its name back first.
+            for (item in items.filter { it.backup != null && it.temporary != null }) {
+                rollbackBackup(item)
+            }
             // Whatever is still parked goes back to its original name, also after an error.
             for (item in items.filter { it.temporary != null }) {
                 restore(item, items)
@@ -162,7 +174,9 @@ class BatchRenameExecutor(
         }
         return BatchRenameResult(
             items.map { it.outcome }, items.map { it.current }, canceled,
-            items.filter { it.temporary != null }.map { leftoverName(it.parent, it.current) }, error
+            items.filter { it.temporary != null }.map { leftoverName(it.parent, it.current) } +
+                items.mapNotNull { item -> item.backup?.let { leftoverName(item.parent, it) } },
+            error
         )
     }
 
@@ -200,8 +214,15 @@ class BatchRenameExecutor(
             }
             val exists = try {
                 fileSystem.exists(item.parent, target)
+            } catch (e: java.io.InterruptedIOException) {
+                throw e
             } catch (e: IOException) {
-                false
+                // Unknown is not free: retry or give up on this item.
+                if (conflicts.onError(item.parent, item.current, target, e)) {
+                    continue
+                }
+                item.outcome = BatchRenameOutcome.FAILED
+                return
             }
             if (exists || occupiedByOther) {
                 // Replace is only offered when the item and the existing file are both files.
@@ -225,15 +246,14 @@ class BatchRenameExecutor(
                         if (decision.all) {
                             replaceAll = true
                         }
-                        try {
-                            fileSystem.delete(item.parent, target)
-                        } catch (e: IOException) {
-                            if (conflicts.onError(item.parent, item.from, target, e)) {
-                                continue
-                            }
+                        // Moved aside, not deleted: it comes back if the item cannot take its name.
+                        val backup = freeTemporaryName(item.parent, target)
+                        if (!moveWithRetry(item, target, backup)) {
                             item.outcome = BatchRenameOutcome.FAILED
                             return
                         }
+                        item.backup = backup
+                        item.backupTarget = target
                     }
                     is BatchRenameConflictDecision.Rename -> {
                         if (BatchRenamePlanner.problemOf(decision.name) != null) {
@@ -259,10 +279,41 @@ class BatchRenameExecutor(
                 item.current = target
                 item.temporary = null
                 item.outcome = BatchRenameOutcome.RENAMED
+                discardBackup(item)
             } else {
                 item.outcome = BatchRenameOutcome.FAILED
+                rollbackBackup(item)
             }
             return
+        }
+    }
+
+    /** Deletes the replaced file once the item has its name; a kept one is reported. */
+    private fun discardBackup(item: Item) {
+        val backup = item.backup ?: return
+        var retry = true
+        while (retry) {
+            retry = try {
+                fileSystem.delete(item.parent, backup)
+                item.backup = null
+                false
+            } catch (e: java.io.InterruptedIOException) {
+                throw e
+            } catch (e: IOException) {
+                conflicts.onError(item.parent, backup, backup, e)
+            }
+        }
+    }
+
+    /** Gives the replaced file its name back. Never asks: nothing may stop a rollback. */
+    private fun rollbackBackup(item: Item) {
+        val backup = item.backup ?: return
+        val target = item.backupTarget ?: return
+        try {
+            fileSystem.move(item.parent, backup, target)
+            item.backup = null
+        } catch (e: IOException) {
+            // Stays under the temporary name and is reported, like in restore().
         }
     }
 
@@ -332,13 +383,13 @@ class BatchRenameExecutor(
         return if (extension.isEmpty()) "$base ($counter)" else "$base ($counter).$extension"
     }
 
-    private fun freeTemporaryName(item: Item): String {
+    private fun freeTemporaryName(parent: String, original: String): String {
         var counter = 0
         while (true) {
-            val name = temporaryName?.invoke(counter) ?: defaultTemporaryName(item, counter)
+            val name = temporaryName?.invoke(counter) ?: defaultTemporaryName(original, counter)
             counter++
             val exists = try {
-                fileSystem.exists(item.parent, name)
+                fileSystem.exists(parent, name)
             } catch (e: IOException) {
                 false
             }
@@ -352,15 +403,15 @@ class BatchRenameExecutor(
      * "mf-rename-<number>-<original name>", so that an item left behind when the process dies can
      * still be recognised by its original name. Shortened if it would exceed 255 bytes.
      */
-    private fun defaultTemporaryName(item: Item, counter: Int): String {
+    private fun defaultTemporaryName(original: String, counter: Int): String {
         val prefix = "mf-rename-$counter-${System.nanoTime()}-"
-        var original = item.from
-        while (original.isNotEmpty() &&
-            (prefix + original).toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES
+        var shortened = original
+        while (shortened.isNotEmpty() &&
+            (prefix + shortened).toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES
         ) {
-            original = original.dropLast(1)
+            shortened = shortened.dropLast(1)
         }
-        return prefix + original
+        return prefix + shortened
     }
 
     /** A leftover temporary name with its folder, so that it can be found among several folders. */

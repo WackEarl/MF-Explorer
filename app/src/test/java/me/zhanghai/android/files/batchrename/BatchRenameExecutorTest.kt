@@ -70,6 +70,7 @@ class BatchRenameExecutorTest {
 
         val replaceOffered = mutableListOf<Boolean>()
         val suggested = mutableListOf<String>()
+        val errors = mutableListOf<IOException>()
 
         override fun onConflict(
             parent: String, source: String, current: String, target: String,
@@ -83,7 +84,10 @@ class BatchRenameExecutorTest {
 
         override fun onError(
             parent: String, source: String, target: String, exception: IOException
-        ): Boolean = retryErrors
+        ): Boolean {
+            errors += exception
+            return retryErrors
+        }
     }
 
     private fun dir() = java.io.File(temporaryFolder.root.listFiles()!!.first(), "dir")
@@ -401,5 +405,119 @@ class BatchRenameExecutorTest {
         } finally {
             folder.setWritable(true)
         }
+    }
+
+    /** Logs every change before passing it on, and fails where a test asks for it. */
+    private inner class FaultyFs(
+        private val inner: BatchRenameFileSystem = Fs(),
+        private val moveError: (from: String, to: String) -> IOException? = { _, _ -> null },
+        private val deleteError: (name: String) -> IOException? = { null },
+        private val existsError: (name: String) -> IOException? = { null }
+    ) : BatchRenameFileSystem by inner {
+        val log = mutableListOf<String>()
+
+        override fun exists(parent: String, name: String): Boolean {
+            existsError(name)?.let { throw it }
+            return inner.exists(parent, name)
+        }
+
+        override fun move(parent: String, from: String, to: String) {
+            log += "move $from->$to"
+            moveError(from, to)?.let { throw it }
+            inner.move(parent, from, to)
+        }
+
+        override fun delete(parent: String, name: String) {
+            log += "delete $name"
+            deleteError(name)?.let { throw it }
+            inner.delete(parent, name)
+        }
+    }
+
+    private fun replaceTaken(
+        fileSystem: FaultyFs,
+        conflicts: Conflicts = Conflicts(BatchRenameConflictDecision.Replace())
+    ): BatchRenameResult = BatchRenameExecutor(fileSystem, conflicts, { "tmp-$it" })
+        .execute(listOf(entry("a.txt", "taken.txt")))
+
+    private val untouched =
+        mapOf("a.txt" to "content of a.txt", "taken.txt" to "content of taken.txt")
+
+    // B-8: the replaced file must survive until the new one is in place.
+    @Test
+    fun replaceKeepsTheOldTargetWhenTheMoveFails() {
+        setUp("a.txt", "taken.txt")
+        val result = replaceTaken(FaultyFs(moveError = { from, to ->
+            IOException("denied").takeIf { from == "tmp-0" && to == "taken.txt" }
+        }))
+        assertEquals(untouched, listing())
+        assertEquals(BatchRenameOutcome.FAILED, result.outcomes[0])
+        assertTrue(result.leftoverTemporaryNames.isEmpty())
+    }
+
+    @Test
+    fun replaceDeletesTheOldTargetOnlyAfterTheNewFileIsInPlace() {
+        setUp("a.txt", "taken.txt")
+        val fileSystem = FaultyFs()
+        replaceTaken(fileSystem)
+        assertEquals(
+            listOf("move a.txt->tmp-0", "move taken.txt->tmp-1", "move tmp-0->taken.txt",
+                "delete tmp-1"),
+            fileSystem.log
+        )
+        assertEquals(mapOf("taken.txt" to "content of a.txt"), listing())
+    }
+
+    @Test
+    fun replaceRestoresTheTargetWhenTheBatchIsCanceledDuringTheMove() {
+        setUp("a.txt", "taken.txt")
+        val result = replaceTaken(FaultyFs(moveError = { from, to ->
+            java.io.InterruptedIOException().takeIf { from == "tmp-0" && to == "taken.txt" }
+        }))
+        assertTrue(result.canceled)
+        assertEquals(untouched, listing())
+    }
+
+    @Test
+    fun replaceReportsTheAsideTargetWhenItCannotBeDeleted() {
+        setUp("a.txt", "taken.txt")
+        val result = replaceTaken(FaultyFs(deleteError = { name ->
+            IOException("denied").takeIf { name == "tmp-1" }
+        }))
+        assertEquals(BatchRenameOutcome.RENAMED, result.outcomes[0])
+        assertEquals(listOf("/dir/tmp-1"), result.leftoverTemporaryNames)
+        assertEquals(
+            mapOf("taken.txt" to "content of a.txt", "tmp-1" to "content of taken.txt"),
+            listing()
+        )
+    }
+
+    @Test
+    fun replaceReportsTheAsideTargetWhenItCannotBePutBack() {
+        setUp("a.txt", "taken.txt")
+        val result = replaceTaken(FaultyFs(moveError = { from, to ->
+            IOException("denied").takeIf {
+                to == "taken.txt" && (from == "tmp-0" || from == "tmp-1")
+            }
+        }))
+        assertEquals(listOf("/dir/tmp-1"), result.leftoverTemporaryNames)
+        assertEquals(
+            mapOf("a.txt" to "content of a.txt", "tmp-1" to "content of taken.txt"),
+            listing()
+        )
+    }
+
+    @Test
+    fun existsFailureInTheConflictPathIsNotTreatedAsFree() {
+        setUp("a.txt", "taken.txt")
+        val fileSystem = FaultyFs(existsError = { name ->
+            IOException("exists failed").takeIf { name == "taken.txt" }
+        })
+        val conflicts = Conflicts(retryErrors = false)
+        val result = replaceTaken(fileSystem, conflicts)
+        assertFalse(fileSystem.log.any { it.endsWith("->taken.txt") })
+        assertEquals(BatchRenameOutcome.FAILED, result.outcomes[0])
+        assertEquals(listOf("exists failed"), conflicts.errors.map { it.message })
+        assertEquals(untouched, listing())
     }
 }
