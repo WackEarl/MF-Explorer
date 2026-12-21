@@ -106,31 +106,26 @@ class FtpServerService : Service() {
         val allowed = FtpServerStartCheck.isAllowed(
             anonymousLogin = password == null, password = password.orEmpty()
         )
-        if (allowed) {
-            startServer(username, password)
-        } else {
+        if (!allowed) {
             mainExecutorCompat.execute {
                 onStartError(getString(R.string.ftp_server_start_error_no_password))
             }
+        } else {
+            val port = Settings.FTP_SERVER_PORT.valueCompat
+            val homeDirectory = Settings.FTP_SERVER_HOME_DIRECTORY.valueCompat
+            val writable = Settings.FTP_SERVER_WRITABLE.valueCompat
+            val server = FtpServer(username, password, port, homeDirectory, writable)
+            this.server = server
+            try {
+                server.start()
+            } catch (e: Exception) {
+                e.logFailure(FAILURE_LOG_TAG, "Failure in doStart")
+                this.server = null
+                mainExecutorCompat.execute { onStartError(e.toString()) }
+                return
+            }
+            postState(State.RUNNING)
         }
-    }
-
-    @WorkerThread
-    private fun startServer(username: String?, password: String?) {
-        val port = Settings.FTP_SERVER_PORT.valueCompat
-        val homeDirectory = Settings.FTP_SERVER_HOME_DIRECTORY.valueCompat
-        val writable = Settings.FTP_SERVER_WRITABLE.valueCompat
-        val server = FtpServer(username, password, port, homeDirectory, writable)
-        this.server = server
-        try {
-            server.start()
-        } catch (e: Exception) {
-            e.logFailure(FAILURE_LOG_TAG, "Failure in doStart")
-            this.server = null
-            mainExecutorCompat.execute { onStartError(e.toString()) }
-            return
-        }
-        postState(State.RUNNING)
     }
 
     @WorkerThread
