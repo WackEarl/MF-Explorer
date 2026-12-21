@@ -138,7 +138,11 @@ class TrashFragment : Fragment() {
                 val storages = withContext(Dispatchers.IO) {
                     TrashLocations.trashStorages(context).map { storage ->
                         val store = TrashStore(storage.root)
-                        store.autoEmpty(Settings.TRASH_AUTO_EMPTY_DAYS.valueCompat)
+                        // A network root is emptied when its own view is opened, so the
+                        // list of storages does not wait for it.
+                        if (TrashLocations.isLocalRoot(storage.root)) {
+                            store.autoEmpty(Settings.TRASH_AUTO_EMPTY_DAYS.valueCompat)
+                        }
                         TrashStorageAdapter.Item(storage, store.list().size)
                     }
                 }
