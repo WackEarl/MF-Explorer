@@ -210,8 +210,15 @@ class BatchRenameExecutor(
             }
             val exists = try {
                 fileSystem.exists(item.parent, target)
+            } catch (e: java.io.InterruptedIOException) {
+                throw e
             } catch (e: IOException) {
-                false
+                // Unknown is not free: retry or give up on this item.
+                if (conflicts.onError(item.parent, item.current, target, e)) {
+                    continue
+                }
+                item.outcome = BatchRenameOutcome.FAILED
+                return
             }
             if (exists || occupiedByOther) {
                 // Replace is only offered when the item and the existing file are both files.
