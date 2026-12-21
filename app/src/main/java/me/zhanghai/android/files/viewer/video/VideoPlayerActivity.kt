@@ -21,6 +21,7 @@ import android.provider.Settings
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.accessibility.AccessibilityManager
 import android.widget.SeekBar
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
@@ -120,7 +121,8 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
         }
     }
     private val hideControlsRunnable = Runnable {
-        if (player?.isPlaying == true && !isSeekBarDragging) {
+        // TalkBack may have started after the hiding was planned.
+        if (player?.isPlaying == true && !isSeekBarDragging && !isTouchExplorationOn) {
             systemUiHelper.hide()
         }
     }
@@ -592,7 +594,7 @@ class VideoPlayerActivity : AppActivity(), VideoGestureLayout.Listener {
 
     private fun scheduleHideControls() {
         handler.removeCallbacks(hideControlsRunnable)
-        if (player?.isPlaying == true) {
+        if (player?.isPlaying == true && !isTouchExplorationOn) {
             handler.postDelayed(hideControlsRunnable, HIDE_CONTROLS_MILLIS)
         }
     }
@@ -1031,6 +1033,11 @@ private fun applyStoredPosition(
     }
     return true
 }
+
+// With touch exploration (TalkBack) on, hidden controls cannot be found again and lose the focus,
+// so they stay.
+private val Context.isTouchExplorationOn: Boolean
+    get() = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
 
 @StringRes
 private fun errorMessageOf(error: PlaybackException): Int =
