@@ -26,6 +26,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -214,12 +215,7 @@ class SettingsTransferErrorPathsTest {
         assertTrue(before.defaultPreferences.keys.any { it.startsWith(storagesKey) && it != storagesKey })
         cipher.failEncryption = true
 
-        try {
-            SettingsTransfer.importFrom(exported)
-            fail("Expected an IOException")
-        } catch (e: IOException) {
-            // Expected.
-        }
+        assertThrows(IOException::class.java) { SettingsTransfer.importFrom(exported) }
 
         assertEquals(before, snapshot())
         cipher.failEncryption = false
