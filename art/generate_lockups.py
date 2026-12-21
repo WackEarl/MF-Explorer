@@ -10,8 +10,7 @@ bounding box, then
 
   - writes the centered placement (horizontally and vertically) into banner.svg
     (group transform) and readme/banner-{light,dark}.svg (viewBox),
-  - renders banner-xhdpi.png (without the tagline, see XHDPI_WORDMARK_SHIFT), banner-play.png
-    and the two README banners,
+  - renders banner-xhdpi.png (320x180), banner-play.png and the two README banners,
   - composes and renders the two images that have no SVG source of their own:
     the Play Store feature graphic and the social preview.
 
@@ -38,20 +37,6 @@ BANNER_SCALE = 0.2989  # lockup units to px in the 320x180 banner
 # preview; the feature graphic keeps its width of about 710 px.
 SOCIAL_SCALE = 4 * BANNER_SCALE
 FEATURE_WIDTH = 710.0
-# At 320x180 the tagline would be about 5 px tall and not readable, so banner-xhdpi.png (the
-# banner of the app on Android TV) is rendered without it. The wordmark then moves down by half
-# of the space the tagline took (distance + cap height in lockup_text.py) to stay centered on
-# the logo. The 1280x720 banner keeps the tagline.
-XHDPI_WORDMARK_SHIFT = 28.0
-
-
-def without_tagline(svg_text: str) -> str:
-    """banner.svg without the tagline, the wordmark centered on the logo again."""
-    tagline = re.search(r'<path id="tagline"[^>]*/>', svg_text)
-    wordmark = re.search(r'<path id="wordmark"[^>]*/>', svg_text)
-    assert tagline and wordmark, "banner.svg: wordmark/tagline paths not found"
-    moved = f'<g transform="translate(0 {num(XHDPI_WORDMARK_SHIFT)})">{wordmark.group(0)}</g>'
-    return svg_text.replace(tagline.group(0), "").replace(wordmark.group(0), moved)
 
 
 def lockup_content(svg: Path) -> str:
@@ -142,9 +127,7 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        xhdpi = tmp / "banner-xhdpi.svg"
-        xhdpi.write_text(without_tagline((ART / "banner.svg").read_text()))
-        rsvg(xhdpi, ART / "banner-xhdpi.png", 320, 180)
+        rsvg(ART / "banner.svg", ART / "banner-xhdpi.png", 320, 180)
         rsvg(ART / "banner.svg", ART / "banner-play.png", 1280, 720)
         for name in ("banner-light", "banner-dark"):
             rsvg(ART / "readme" / f"{name}.svg", ART / "readme" / f"{name}.png", 1280, 410)

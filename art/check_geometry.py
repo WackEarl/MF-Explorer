@@ -9,6 +9,10 @@ Criteria (Vikunja #228):
   2  the back plane does not show through the "MF" cut-out
   3  the "MF" monogram has the same gap to the folder body on all four sides
   4  the lockups (logo + wordmark) are centered on their canvas
+  5  the text block is flush with the bottom edge of the icon (the tagline baseline sits on
+     the lower edge of the icon) and the tagline is exactly as wide as the wordmark above it
+     (left and right edges flush); vector sources to 0.5 lockup units, PNGs to 0.5 units but
+     at least 1 px
 
 Run from anywhere: python3 art/check_geometry.py
 """
@@ -359,11 +363,143 @@ def check_lockups() -> None:
             )
 
 
+# --------------------------------------------------------------- criterion 5
+
+TOLERANCE_UNITS = 0.5
+UNIT_ZOOM = 8  # pixels per lockup unit when measuring the vector sources
+ICON_GROUP = re.compile(r'<g transform="translate\(-97\.01 -116\.07\) scale\(4\.2363\)">.*?</g>', re.S)
+WORDMARK = re.compile(r'<path id="wordmark"[^>]*/>')
+TAGLINE = re.compile(r'<path id="tagline"[^>]*/>')
+VIEW = (-50, -50, 1000, 400)  # lockup units
+
+
+def steepest_drop(profile) -> int:
+    """Index of the first empty row after the largest fall in a row-by-row ink profile.
+
+    For a line of text this is the baseline: the flat bottoms of most letters end there, the
+    descenders (y, comma) and the overshoot of round letters only thin out the rows below.
+    """
+    values = list(profile) + [0]
+    return max(range(len(profile)), key=lambda r: values[r] - values[r + 1]) + 1
+
+
+def row_profile(mask: Image.Image):
+    return list(mask.resize((1, mask.size[1]), Image.BOX).getdata())
+
+
+def units_measure(content: str):
+    """(x0, y0, x1, y1, baseline) of drawn lockup content in lockup units."""
+    width, height = VIEW[2] * UNIT_ZOOM, VIEW[3] * UNIT_ZOOM
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="{VIEW[0]} {VIEW[1]} {VIEW[2]} {VIEW[3]}">{content}</svg>'
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = Path(tmp) / "part.svg", Path(tmp) / "part.png"
+        src.write_text(svg)
+        subprocess.run(["rsvg-convert", "-w", str(width), "-h", str(height), str(src), "-o", str(out)], check=True)
+        alpha = Image.open(out).convert("RGBA").getchannel("A")
+    mask = alpha.point(lambda a: 255 if a > 20 else 0)
+    x0, y0, x1, y1 = mask.getbbox()
+    baseline = steepest_drop(row_profile(mask.crop((0, y0, width, y1)))) + y0
+    return (
+        x0 / UNIT_ZOOM + VIEW[0],
+        y0 / UNIT_ZOOM + VIEW[1],
+        x1 / UNIT_ZOOM + VIEW[0],
+        y1 / UNIT_ZOOM + VIEW[1],
+        baseline / UNIT_ZOOM + VIEW[1],
+    )
+
+
+def lockup_parts(svg: Path):
+    """(icon, wordmark, tagline) measured in lockup units."""
+    text = svg.read_text()
+    return tuple(
+        units_measure(pattern.search(text).group(0)) for pattern in (ICON_GROUP, WORDMARK, TAGLINE)
+    )
+
+
+def check_text_block_vectors() -> None:
+    for name in ("banner.svg", "readme/banner-dark.svg", "readme/banner-light.svg"):
+        icon, wordmark, tagline = lockup_parts(ART / name)
+        gap = tagline[4] - icon[3]
+        report(
+            abs(gap) <= TOLERANCE_UNITS,
+            f"5 text block flush with the icon bottom, {name}",
+            f"icon bottom {icon[3]:.2f}, tagline baseline {tagline[4]:.2f}, difference {gap:+.2f} units (limit {TOLERANCE_UNITS})",
+        )
+        left, right = tagline[0] - wordmark[0], tagline[2] - wordmark[2]
+        report(
+            abs(left) <= TOLERANCE_UNITS and abs(right) <= TOLERANCE_UNITS,
+            f"5 tagline as wide as the wordmark, {name}",
+            f"wordmark x {wordmark[0]:.2f}-{wordmark[2]:.2f} (width {wordmark[2] - wordmark[0]:.2f}), "
+            f"tagline x {tagline[0]:.2f}-{tagline[2]:.2f} (width {tagline[2] - tagline[0]:.2f}); "
+            f"left {left:+.2f}, right {right:+.2f} units (limit {TOLERANCE_UNITS})",
+        )
+
+
+def ink_mask(im: Image.Image, kind: str) -> Image.Image:
+    if kind == "alpha":
+        return im.getchannel("A").point(lambda a: 255 if a > 20 else 0)
+    rgb = Image.merge("RGB", im.split()[:3])
+    r, g, b = ImageChops.difference(rgb, Image.new("RGB", im.size, BACKGROUND)).split()
+    total = ImageChops.add(ImageChops.add(r, g), b)
+    return total.point(lambda v: 255 if v > 40 else 0)
+
+
+def check_text_block_pngs() -> None:
+    lockup_width, _ = lockup_geometry()
+    icon, _wordmark, _tagline = lockup_parts(ART / "readme" / "banner-dark.svg")
+    for path, size, kind in LOCKUPS:
+        label = path.relative_to(ROOT).as_posix()
+        im = Image.open(path).convert("RGBA")
+        mask = ink_mask(im, kind)
+        bb = mask.getbbox()
+        scale = (bb[2] - bb[0]) / lockup_width
+        tolerance = max(TOLERANCE_UNITS * scale, 1.0)
+        # split between the icon and the text: halfway through the gap in the lockup
+        split = round(bb[0] + (icon[2] + 12.7) * scale)
+        icon_bottom = mask.crop((bb[0], 0, split, size[1])).getbbox()[3]
+        text = mask.crop((split, 0, size[0], size[1]))
+        rows = text.getprojection()[1]
+        bands, start = [], None
+        for y, value in enumerate(list(rows) + [0]):
+            if value and start is None:
+                start = y
+            elif not value and start is not None:
+                bands.append((start, y))
+                start = None
+        if len(bands) != 2:
+            report(False, f"5 text block, {label}", f"expected 2 text lines (wordmark, tagline), found {len(bands)}")
+            continue
+        (w0, w1), (t0, t1) = bands
+        wordmark = text.crop((0, w0, text.size[0], w1)).getbbox()
+        tagline = text.crop((0, t0, text.size[0], t1)).getbbox()
+        baseline = t0 + steepest_drop(row_profile(text.crop((0, t0, text.size[0], t1))))
+        gap = baseline - icon_bottom
+        report(
+            abs(gap) <= tolerance,
+            f"5 text block flush with the icon bottom, {label}",
+            f"icon bottom row {icon_bottom}, tagline baseline row {baseline}, difference {gap:+d} px "
+            f"= {gap / scale:+.2f} units (limit {tolerance:.2f} px = {tolerance / scale:.2f} units)",
+        )
+        left, right = tagline[0] - wordmark[0], tagline[2] - wordmark[2]
+        report(
+            abs(left) <= tolerance and abs(right) <= tolerance,
+            f"5 tagline as wide as the wordmark, {label}",
+            f"wordmark width {wordmark[2] - wordmark[0]} px, tagline width {tagline[2] - tagline[0]} px; "
+            f"left {left:+d}, right {right:+d} px (limit {tolerance:.2f} px = {tolerance / scale:.2f} units); "
+            f"tagline cap height {baseline - t0} px, whole line {t1 - t0} px",
+        )
+
+
 def main() -> int:
     check_icon_centered()
     check_no_show_through()
     check_monogram()
     check_lockups()
+    check_text_block_vectors()
+    check_text_block_pngs()
     failed = [label for ok, label in RESULTS if not ok]
     print()
     print(f"{len(RESULTS) - len(failed)} passed, {len(failed)} failed")
