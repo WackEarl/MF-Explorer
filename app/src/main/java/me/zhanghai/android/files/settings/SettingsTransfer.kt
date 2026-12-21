@@ -40,8 +40,10 @@ object SettingsTransfer {
             .put("preferences", encodePreferences(exportablePreferences()))
             .put("pathPreferences", encodePreferences(pathPreferences().all))
             .put("sftpHostKeys", HostKeys.exportText() ?: JSONObject.NULL)
-        // Written straight to the chosen file, without a temporary copy in the cache.
-        application.contentResolver.openOutputStream(uri)?.use { output ->
+        // Written straight to the chosen file, without a temporary copy in the cache. Mode "wt":
+        // the default "w" does not truncate on every provider since Android 10, so a longer
+        // earlier file would leave its tail behind the new JSON.
+        application.contentResolver.openOutputStream(uri, "wt")?.use { output ->
             output.write(json.toString().toByteArray(Charsets.UTF_8))
         } ?: throw IOException("Could not open the settings file")
     }
