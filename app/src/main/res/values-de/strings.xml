@@ -311,6 +311,9 @@
     <string name="file_list_breadcrumb_action_open_in_new_tab">In neuem Tab öffnen</string>
     <string name="file_list_tab_close">Tab schließen</string>
     <string name="file_item_menu_description">Weitere Optionen</string>
+    <string name="file_list_item_selected">Ausgewählt</string>
+    <string name="file_list_item_select_action">Auswählen</string>
+    <string name="file_list_create_description">Neu erstellen</string>
     <string name="file_item_folder_empty">Leer</string>
     <string name="file_item_folder_description_in_parent">%1$s, in %2$s</string>
     <string name="file_item_folder_list_description_empty">leer</string>
@@ -627,6 +630,7 @@
     <string name="navigation_edit_bookmark_directory_title">Lesezeichenordner</string>
     <string name="navigation_edit_bookmark_directory_name">Name</string>
     <string name="navigation_edit_bookmark_directory_path">Pfad</string>
+    <string name="bookmark_directory_list_add">Lesezeichen hinzufügen</string>
     <string name="archive_viewer_title">Archivbetrachter</string>
     <string name="image_viewer_title">Bildbetrachter</string>
     <string name="image_viewer_subtitle_format">%1$,d/%2$,d</string>
@@ -663,6 +667,7 @@
     <string name="video_player_error_unsupported">Dieses Gerät kann dieses Videoformat nicht abspielen. Versuche es mit einer anderen App</string>
     <string name="video_player_error_decoder">Der Videodecoder dieses Geräts ist ausgefallen. Versuche es erneut oder nimm eine andere App</string>
     <string name="video_player_error_other">Dieses Video kann nicht abgespielt werden</string>
+    <string name="video_player_gesture_area">Video. Doppeltippen blendet die Steuerung ein oder aus.</string>
     <string name="pdf_viewer_title">PDF-Betrachter</string>
     <string name="pdf_viewer_cannot_open">Dieses PDF-Dokument kann nicht geöffnet werden</string>
     <string name="save_as_title">Speichern als</string>

@@ -316,6 +316,9 @@
     <string name="file_list_breadcrumb_action_open_in_new_tab">Open in new tab</string>
     <string name="file_list_tab_close">Close tab</string>
     <string name="file_item_menu_description">More options</string>
+    <string name="file_list_item_selected">Selected</string>
+    <string name="file_list_item_select_action">Select</string>
+    <string name="file_list_create_description">Create</string>
     <string name="file_item_folder_empty">Empty</string>
     <string name="file_item_folder_description_in_parent">%1$s, in %2$s</string>
     <string name="file_item_folder_list_description_empty">empty</string>
@@ -748,6 +751,7 @@
     <string name="navigation_edit_bookmark_directory_title">Bookmark folder</string>
     <string name="navigation_edit_bookmark_directory_name">Name</string>
     <string name="navigation_edit_bookmark_directory_path">Path</string>
+    <string name="bookmark_directory_list_add">Add bookmark</string>
     <string name="navigation_ftp_server" translatable="false">@string/ftp_server_title</string>
     <string name="navigation_settings" translatable="false">@string/settings_title</string>
     <string name="navigation_about" translatable="false">@string/about_title</string>
@@ -788,6 +792,7 @@
     <string name="video_player_error_unsupported">This device cannot play this video format. Try another app</string>
     <string name="video_player_error_decoder">The video decoder of this device failed. Try again or use another app</string>
     <string name="video_player_error_other">Cannot play this video</string>
+    <string name="video_player_gesture_area">Video. Double tap to show or hide the controls.</string>
     <string name="pdf_viewer_title">PDF viewer</string>
     <string name="pdf_viewer_cannot_open">Cannot open this PDF document</string>
     <string name="image_viewer_delete_message_format" translatable="false">@string/file_delete_message_file_format</string>
