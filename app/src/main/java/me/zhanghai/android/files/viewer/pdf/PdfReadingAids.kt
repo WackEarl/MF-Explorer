@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.viewer.pdf
 
 import android.content.Context
+import androidx.appcompat.app.ActionBar
 import me.zhanghai.android.files.R
 
 /**
@@ -23,3 +24,15 @@ internal fun Context.pdfPageIndicator(page: Int, pageCount: Int): String =
         page.coerceIn(0, (pageCount - 1).coerceAtLeast(0)) + 1,
         pageCount
     )
+
+/**
+ * Shows "Page x of y" as the subtitle once the document is loaded ([pageCount] above zero), and no
+ * subtitle before. A scroll gesture reports the viewport continuously, so the bar is only touched
+ * when the text changes.
+ */
+internal fun ActionBar.setPdfPageIndicator(context: Context, page: Int, pageCount: Int) {
+    val text = if (pageCount > 0) context.pdfPageIndicator(page, pageCount) else null
+    if (subtitle?.toString() != text) {
+        subtitle = text
+    }
+}

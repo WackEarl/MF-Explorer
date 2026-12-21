@@ -144,4 +144,43 @@ class PdfViewerAccessTest {
         assertFalse(menu.findItem(R.id.action_go_to_page).isVisible)
         assertEquals("Page 1 of 1", activity.supportActionBar!!.subtitle.toString())
     }
+
+    private fun createActivity(state: android.os.Bundle? = null): PdfViewerActivity {
+        val intent = Intent(Intent.ACTION_VIEW).setComponent(internal)
+            .setDataAndType(foreignProviderUri, "application/pdf")
+        val builder = Robolectric.buildActivity(PdfViewerActivity::class.java, intent)
+        return (if (state == null) builder.create() else builder.create(state)).get()
+    }
+
+    @Test
+    fun onlyAFreshStartRestoresTheReadingPosition() {
+        val activity = createActivity()
+        assertTrue(activity.documentFragment!!.restoresReadingPosition)
+
+        val state = android.os.Bundle()
+        PdfViewerActivity::class.java
+            .getDeclaredMethod("onSaveInstanceState", android.os.Bundle::class.java)
+            .apply { isAccessible = true }
+            .invoke(activity, state)
+        // After a configuration change the library restores its own position; the fragment of a
+        // recreated activity is not asked to restore anything.
+        assertFalse(createActivity(state).documentFragment?.restoresReadingPosition ?: false)
+    }
+
+    @Test
+    fun stoppingBeforeTheDocumentHasShownAnythingSavesNothing() {
+        val store = PdfReadingPositionStore.getInstance(RuntimeEnvironment.getApplication())
+        store.clear()
+        val controller = Robolectric.buildActivity(
+            PdfViewerActivity::class.java,
+            Intent(Intent.ACTION_VIEW).setComponent(internal)
+                .setDataAndType(foreignProviderUri, "application/pdf")
+        )
+        controller.create().start().resume().pause().stop()
+
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences(
+            PdfReadingPositionStore.PREFS_NAME, android.content.Context.MODE_PRIVATE
+        )
+        assertTrue(prefs.all.isEmpty())
+    }
 }

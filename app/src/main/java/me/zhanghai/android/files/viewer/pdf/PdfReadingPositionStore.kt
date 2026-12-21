@@ -22,7 +22,15 @@ data class PdfReadingPosition(
     val x: Float,
     val y: Float,
     val relativeZoom: Float
-)
+) {
+    /** Whether this can be restored: a page of the document and finite numbers. */
+    fun isValid(): Boolean = hasValidPage() && hasValidNumbers()
+
+    private fun hasValidPage() = pageCount > 0 && page in 0 until pageCount
+
+    private fun hasValidNumbers() =
+        relativeZoom > 0f && listOf(x, y, relativeZoom).all { it.isFinite() }
+}
 
 /**
  * Persists the reading position of each PDF document, keyed only by the SHA-256 hash of the
@@ -142,6 +150,9 @@ class PdfReadingPositionStore internal constructor(
         private const val VERSION = "v1"
         private const val SEPARATOR = ':'
         private const val FIELD_COUNT = 7
+        private const val ORDER_INDEX = 1
+        private const val PAGE_COUNT_INDEX = 2
+        private const val X_INDEX = 4
         private const val INITIAL_CAPACITY = 16
         private const val LOAD_FACTOR = 0.75f
 
@@ -195,21 +206,20 @@ class PdfReadingPositionStore internal constructor(
             val parts = raw?.split(SEPARATOR)?.takeIf {
                 it.size == FIELD_COUNT && it[0] == VERSION
             } ?: return null
-            val order = parts[1].toLongOrNull()
-            val pageCount = parts[2].toIntOrNull()
-            val page = parts[3].toIntOrNull()
-            val x = parts[4].toFloatOrNull()
-            val y = parts[5].toFloatOrNull()
-            val zoom = parts[6].toFloatOrNull()
-            val valid = order != null && order >= 0L && pageCount != null && pageCount > 0 &&
-                page != null && page in 0 until pageCount &&
-                x != null && x.isFinite() && y != null && y.isFinite() &&
-                zoom != null && zoom.isFinite() && zoom > 0f
-            return if (valid) {
-                Entry(PdfReadingPosition(pageCount!!, page!!, x!!, y!!, zoom!!), order!!)
-            } else {
-                null
+            val order = parts[ORDER_INDEX].toLongOrNull()?.takeIf { it >= 0L }
+            val position = parsePosition(parts)
+            return if (order != null && position != null) Entry(position, order) else null
+        }
+
+        private fun parsePosition(parts: List<String>): PdfReadingPosition? {
+            val counts = parts.subList(PAGE_COUNT_INDEX, X_INDEX).mapNotNull { it.toIntOrNull() }
+            val numbers = parts.subList(X_INDEX, FIELD_COUNT).mapNotNull { it.toFloatOrNull() }
+            if (counts.size != X_INDEX - PAGE_COUNT_INDEX || numbers.size != FIELD_COUNT - X_INDEX) {
+                return null
             }
+            val (pageCount, page) = counts
+            val (x, y, relativeZoom) = numbers
+            return PdfReadingPosition(pageCount, page, x, y, relativeZoom).takeIf { it.isValid() }
         }
     }
 }

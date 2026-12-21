@@ -6,11 +6,13 @@
 package me.zhanghai.android.files.viewer.pdf
 
 import android.annotation.SuppressLint
-import android.util.SparseArray
 import android.graphics.RectF
+import android.os.Bundle
+import android.util.SparseArray
 import androidx.pdf.ExperimentalPdfApi
 import androidx.pdf.PdfDocument
 import androidx.pdf.PdfFeature
+import androidx.pdf.PdfPoint
 import androidx.pdf.view.PdfView
 import androidx.pdf.viewer.fragment.PdfViewerFragment
 import me.zhanghai.android.files.util.logFailure
@@ -22,6 +24,9 @@ import me.zhanghai.android.files.util.logFailure
  * searched, because the library has no search entry of its own: the host has to turn on
  * [isTextSearchActive], which opens the library's search bar.
  *
+ * It also reports the page in view for the page indicator, scrolls to a page on request, and saves
+ * and restores the reading position of the document with [PdfReadingPositionStore].
+ *
  * The library's toolbox is not a search entry. It is only the button that sends the document to an
  * app that handles `android.intent.action.ANNOTATE`, so it needs no handling here.
  */
@@ -29,6 +34,30 @@ class PdfDocumentFragment : PdfViewerFragment() {
     // The library's own `pdfView` property is restricted API, but the view is handed to this
     // public hook every time the fragment creates it, which includes a recreation on rotation.
     private var documentView: PdfView? = null
+
+    // The zoom the viewer chose by itself when it showed the document, which the saved zoom is
+    // relative to. Zero until the first content has shown; kept across a configuration change,
+    // when the viewer comes back with its own restored zoom.
+    private var initialZoom = 0f
+
+    /**
+     * Whether to scroll to the saved reading position once the document shows its first content.
+     * Only a fresh start of the activity asks for it: after a configuration change the library
+     * restores its own position. It is used up by the first content.
+     */
+    var restoresReadingPosition = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        initialZoom = savedInstanceState?.getFloat(STATE_INITIAL_ZOOM) ?: 0f
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+
+        outState.putFloat(STATE_INITIAL_ZOOM, initialZoom)
+    }
 
     @OptIn(ExperimentalPdfApi::class)
     override fun onPdfViewCreated(pdfView: PdfView) {
@@ -47,6 +76,9 @@ class PdfDocumentFragment : PdfViewerFragment() {
                 }
             }
         )
+        // The library calls onLoadDocumentSuccess before it gives the document to the view, so the
+        // view can only be positioned once it has shown its first content.
+        pdfView.addOnFirstContentLoadListener { onFirstContentLoad(pdfView) }
     }
 
     override fun onDestroyView() {
@@ -57,6 +89,51 @@ class PdfDocumentFragment : PdfViewerFragment() {
     /** Scrolls to the 0-based [page]. */
     fun goToPage(page: Int) {
         documentView?.scrollToPage(page)
+    }
+
+    private fun onFirstContentLoad(view: PdfView) {
+        if (initialZoom <= 0f) {
+            initialZoom = view.zoom
+        }
+        if (restoresReadingPosition) {
+            restoresReadingPosition = false
+            restoreReadingPosition(view)
+        }
+    }
+
+    private fun restoreReadingPosition(view: PdfView) {
+        runCatching {
+            val key = documentUri?.let { PdfReadingPositionStore.keyFor(it) }
+            val document = view.pdfDocument
+            // Someone who has already scrolled or zoomed has taken over; leave them alone.
+            if (key != null && document != null &&
+                view.gestureState == PdfView.GESTURE_STATE_IDLE
+            ) {
+                applyReadingPosition(
+                    view, PdfReadingPositionStore.getInstance(requireContext()), key,
+                    document.pageCount, initialZoom
+                )
+            }
+        }.onFailure { it.logFailure(FAILURE_LOG_TAG, "Failure in restoring the reading position") }
+    }
+
+    /**
+     * Saves where the reader is, or forgets the document if the reader is at its start with the
+     * initial zoom. Does nothing before the document has shown its first content, or if the view
+     * shows no page at its centre.
+     */
+    fun saveReadingPosition() {
+        runCatching {
+            val view = documentView
+            val key = documentUri?.let { PdfReadingPositionStore.keyFor(it) }
+            val document = view?.pdfDocument
+            if (view != null && key != null && document != null) {
+                storeReadingPosition(
+                    view, PdfReadingPositionStore.getInstance(requireContext()), key,
+                    document.pageCount, initialZoom
+                )
+            }
+        }.onFailure { it.logFailure(FAILURE_LOG_TAG, "Failure in saving the reading position") }
     }
 
     // The library marks the feature check as restricted, but it is the only source of truth for
@@ -73,6 +150,58 @@ class PdfDocumentFragment : PdfViewerFragment() {
     override fun onLoadDocumentError(error: Throwable) {
         error.logFailure(FAILURE_LOG_TAG, "Failure in loading the PDF document")
     }
+
+    private companion object {
+        const val STATE_INITIAL_ZOOM = "initial_zoom"
+    }
 }
 
 private const val FAILURE_LOG_TAG = "PdfDocumentFragment"
+
+/**
+ * Scrolls [view] to the position saved for [key] and sets the zoom relative to [initialZoom]. A
+ * position saved for a document with another page count belongs to a file that was replaced, so
+ * it is deleted and the document opens at its start.
+ */
+private fun applyReadingPosition(
+    view: PdfView,
+    store: PdfReadingPositionStore,
+    key: String,
+    pageCount: Int,
+    initialZoom: Float
+) {
+    val saved = store.get(key) ?: return
+    val position = PdfReadingPositionStore.restorableOrNull(saved, pageCount)
+    if (position == null) {
+        store.remove(key)
+    } else {
+        view.zoom = (initialZoom * position.relativeZoom).coerceIn(view.minZoom, view.maxZoom)
+        view.scrollToPosition(PdfPoint(position.page, position.x, position.y))
+    }
+}
+
+/** Saves the centre of [view] and its zoom relative to [initialZoom], or deletes the entry. */
+private fun storeReadingPosition(
+    view: PdfView,
+    store: PdfReadingPositionStore,
+    key: String,
+    pageCount: Int,
+    initialZoom: Float
+) {
+    if (initialZoom <= 0f) {
+        return
+    }
+    val center = view.viewToPdfPoint(view.width / 2f, view.height / 2f) ?: return
+    val top = view.viewToPdfPoint(view.width / 2f, 0f)
+    val relativeZoom = view.zoom / initialZoom
+    if (PdfReadingPositionStore.shouldStore(
+            top?.pageNum ?: view.firstVisiblePage, top?.y ?: 0f, relativeZoom
+        )
+    ) {
+        store.save(
+            key, PdfReadingPosition(pageCount, center.pageNum, center.x, center.y, relativeZoom)
+        )
+    } else {
+        store.remove(key)
+    }
+}

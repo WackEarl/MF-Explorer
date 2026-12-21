@@ -70,7 +70,7 @@ class PdfViewerActivity : AppActivity() {
         supportActionBar!!.setDisplayHomeAsUpEnabled(true)
         title = intent.extraPath?.fileName?.toString() ?: queryDisplayName(uri)
             ?: getString(R.string.pdf_viewer_title)
-        updatePageIndicator()
+        supportActionBar?.setPdfPageIndicator(this, firstVisiblePage, pageCount)
 
         // After a configuration change the restored fragment keeps its document, so only load it
         // for a new activity.
@@ -80,6 +80,7 @@ class PdfViewerActivity : AppActivity() {
                 replace(R.id.pdfFragmentContainer, fragment, FRAGMENT_TAG)
             }
             fragment.documentUri = uri
+            fragment.restoresReadingPosition = true
         }
     }
 
@@ -102,28 +103,22 @@ class PdfViewerActivity : AppActivity() {
             this.pageCount = pageCount
             invalidateOptionsMenu()
         }
-        updatePageIndicator()
+        supportActionBar?.setPdfPageIndicator(this, firstVisiblePage, pageCount)
     }
 
     /** Called by the fragment whenever the viewport changes, with the 0-based first page in it. */
     internal fun onFirstVisiblePageChanged(page: Int) {
         firstVisiblePage = page
-        updatePageIndicator()
+        supportActionBar?.setPdfPageIndicator(this, firstVisiblePage, pageCount)
     }
 
-    /** Shows "Page x of y" as the toolbar subtitle once the document is loaded. */
-    private fun updatePageIndicator() {
-        val subtitle = if (pageCount > 0) pdfPageIndicator(firstVisiblePage, pageCount) else null
-        val actionBar = supportActionBar ?: return
-        // A scroll gesture reports the viewport continuously, so touch the toolbar only on change.
-        if (actionBar.subtitle?.toString() != subtitle) {
-            actionBar.subtitle = subtitle
-        }
-    }
+    internal val documentFragment: PdfDocumentFragment?
+        get() = supportFragmentManager.findFragmentByTag(FRAGMENT_TAG) as? PdfDocumentFragment
 
-    internal fun goToPage(page: Int) {
-        (supportFragmentManager.findFragmentByTag(FRAGMENT_TAG) as? PdfDocumentFragment)
-            ?.goToPage(page)
+    override fun onStop() {
+        super.onStop()
+
+        documentFragment?.saveReadingPosition()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -148,8 +143,7 @@ class PdfViewerActivity : AppActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean =
         when (item.itemId) {
             R.id.action_search -> {
-                (supportFragmentManager.findFragmentByTag(FRAGMENT_TAG) as? PdfDocumentFragment)
-                    ?.isTextSearchActive = true
+                documentFragment?.isTextSearchActive = true
                 true
             }
             R.id.action_go_to_page -> {
@@ -160,17 +154,16 @@ class PdfViewerActivity : AppActivity() {
             R.id.action_open_with -> {
                 documentUri?.let {
                     startActivitySafe(
-                        it.createOpenPdfWithIntent(ownViewerComponent(), externalViewerComponent())
+                        it.createOpenPdfWithIntent(
+                            ComponentName(this, PdfViewerActivity::class.java),
+                            ComponentName(packageName, EXTERNAL_PDF_VIEWER_CLASS_NAME)
+                        )
                     )
                 }
                 true
             }
             else -> super.onOptionsItemSelected(item)
         }
-
-    private fun ownViewerComponent() = ComponentName(this, PdfViewerActivity::class.java)
-
-    private fun externalViewerComponent() = ComponentName(packageName, EXTERNAL_PDF_VIEWER_CLASS_NAME)
 
     private fun queryDisplayName(uri: Uri): String? =
         try {

@@ -73,7 +73,7 @@ class GoToPageDialogFragment : AppCompatDialogFragment() {
                 getString(R.string.pdf_viewer_go_to_page_error_format, args.pageCount)
             return
         }
-        (activity as? PdfViewerActivity)?.goToPage(page - 1)
+        (activity as? PdfViewerActivity)?.documentFragment?.goToPage(page - 1)
         dismiss()
     }
 
