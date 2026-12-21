@@ -36,7 +36,10 @@ interface BatchRenameFileSystem {
 
 /** What the user decided for a name that is already taken. */
 sealed class BatchRenameConflictDecision {
-    /** Delete the existing file or folder and use its name. [all]: also for later conflicts. */
+    /**
+     * Replace the existing file: it is moved aside first and only deleted once the item is in
+     * place. [all]: also for later conflicts.
+     */
     class Replace(val all: Boolean = false) : BatchRenameConflictDecision()
     /** Rename to [name] instead. */
     class Rename(val name: String) : BatchRenameConflictDecision()
@@ -94,8 +97,10 @@ class BatchRenameResult(
  *    chains (1 -> 2, 2 -> 3) cannot overwrite each other.
  * 2. The temporary names are moved to the final names in an order where an item goes first once no
  *    item of the batch still waits for its target or sits there.
- * A final name taken by something outside the batch asks the conflict handler. An item that is
- * skipped or fails goes back to its original name, or gets a numbered variant if another item of
+ * A final name taken by something outside the batch asks the conflict handler. A replaced file is
+ * moved aside, deleted after the item took its name, and moved back if that does not happen.
+ * An item that is skipped or
+ * fails goes back to its original name, or gets a numbered variant if another item of
  * the batch took that name in the meantime.
  */
 class BatchRenameExecutor(
