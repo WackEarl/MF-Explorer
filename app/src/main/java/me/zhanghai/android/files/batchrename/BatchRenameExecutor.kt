@@ -291,17 +291,16 @@ class BatchRenameExecutor(
     /** Deletes the replaced file once the item has its name; a kept one is reported. */
     private fun discardBackup(item: Item) {
         val backup = item.backup ?: return
-        while (true) {
-            try {
+        var retry = true
+        while (retry) {
+            retry = try {
                 fileSystem.delete(item.parent, backup)
                 item.backup = null
-                return
+                false
             } catch (e: java.io.InterruptedIOException) {
                 throw e
             } catch (e: IOException) {
-                if (!conflicts.onError(item.parent, backup, backup, e)) {
-                    return
-                }
+                conflicts.onError(item.parent, backup, backup, e)
             }
         }
     }
