@@ -8,9 +8,8 @@ The lockup (folder logo with the "Explorer" wordmark and tagline) is defined
 by the vector paths in readme/banner-dark.svg. This script measures its
 bounding box, then
 
-  - writes the horizontally centered placement into banner.svg (group
-    transform) and readme/banner-{light,dark}.svg (viewBox); the vertical
-    placement is kept,
+  - writes the centered placement (horizontally and vertically) into banner.svg
+    (group transform) and readme/banner-{light,dark}.svg (viewBox),
   - renders banner-xhdpi.png, banner-play.png and the two README banners,
   - composes and renders the two images that have no SVG source of their own:
     the Play Store feature graphic and the social preview.
@@ -83,25 +82,23 @@ def center_banner(box) -> None:
     """320x180 TV banner: translate the lockup to the middle of the canvas."""
     path = ART / "banner.svg"
     text = path.read_text()
-    cx = (box[0] + box[2]) / 2
-    pattern = r'<g transform="translate\([-\d.]+ ([-\d.]+)\) scale\(0\.2989\)">'
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    pattern = r'<g transform="translate\([-\d.]+ [-\d.]+\) scale\(0\.2989\)">'
     match = re.search(pattern, text)
     assert match, "banner.svg: lockup group not found"
-    # Only the horizontal placement changes; the vertical one is kept.
-    transform = f"translate({num(160 - cx * BANNER_SCALE)} {match.group(1)}) scale({BANNER_SCALE})"
+    transform = f"translate({num(160 - cx * BANNER_SCALE)} {num(90 - cy * BANNER_SCALE)}) scale({BANNER_SCALE})"
     path.write_text(text.replace(match.group(0), f'<g transform="{transform}">', 1))
 
 
 def center_readme(box) -> None:
     """README banners: shift the viewBox so the lockup sits in its middle."""
-    cx = (box[0] + box[2]) / 2
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
     for name in ("banner-light.svg", "banner-dark.svg"):
         path = ART / "readme" / name
         text = path.read_text()
         match = re.search(r'viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"', text)
         width, height = float(match.group(3)), float(match.group(4))
-        # Only the horizontal origin changes; the vertical one is kept.
-        view = f'viewBox="{cx - width / 2:.2f} {match.group(2)} {match.group(3)} {match.group(4)}"'
+        view = f'viewBox="{cx - width / 2:.2f} {cy - height / 2:.2f} {match.group(3)} {match.group(4)}"'
         path.write_text(text.replace(match.group(0), view, 1))
 
 
