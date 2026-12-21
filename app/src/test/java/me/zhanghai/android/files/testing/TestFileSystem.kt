@@ -59,6 +59,9 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
     /** Called before a move; may throw to break the rename. */
     var onMove: ((source: String, target: String) -> Unit)? = null
 
+    /** Called before a delete; may throw to break the delete. */
+    var onDelete: ((path: String) -> Unit)? = null
+
     /** Whether a move may replace an existing target, as POSIX rename does. */
     var moveReplacesExisting = true
 
@@ -92,7 +95,7 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
     private inner class TestFileSystemProvider(
         private val fileSystem: TestFileSystem
     ) : FileSystemProvider() {
-        override fun getScheme(): String = scheme
+        override fun getScheme(): String = this@TestFileSystem.scheme
 
         override fun newFileSystem(uri: URI, env: Map<String, *>): FileSystem = unsupported()
 
@@ -185,6 +188,7 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
 
         override fun delete(path: Path) {
             val k = key(path)
+            onDelete?.invoke(k)
             if (nodes.remove(k) == null) {
                 throw NoSuchFileException(k)
             }
