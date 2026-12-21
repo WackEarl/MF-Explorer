@@ -6,8 +6,12 @@
 package me.zhanghai.android.files.viewer.pdf
 
 import android.annotation.SuppressLint
+import android.util.SparseArray
+import android.graphics.RectF
+import androidx.pdf.ExperimentalPdfApi
 import androidx.pdf.PdfDocument
 import androidx.pdf.PdfFeature
+import androidx.pdf.view.PdfView
 import androidx.pdf.viewer.fragment.PdfViewerFragment
 import me.zhanghai.android.files.util.logFailure
 
@@ -22,13 +26,47 @@ import me.zhanghai.android.files.util.logFailure
  * app that handles `android.intent.action.ANNOTATE`, so it needs no handling here.
  */
 class PdfDocumentFragment : PdfViewerFragment() {
+    // The library's own `pdfView` property is restricted API, but the view is handed to this
+    // public hook every time the fragment creates it, which includes a recreation on rotation.
+    private var documentView: PdfView? = null
+
+    @OptIn(ExperimentalPdfApi::class)
+    override fun onPdfViewCreated(pdfView: PdfView) {
+        documentView = pdfView
+        pdfView.addOnViewportChangedListener(
+            object : PdfView.OnViewportChangedListener {
+                override fun onViewportChanged(
+                    firstVisiblePage: Int,
+                    visiblePagesCount: Int,
+                    pageLocations: SparseArray<RectF>,
+                    zoomLevel: Float
+                ) {
+                    if (pdfView.pdfDocument != null) {
+                        (activity as? PdfViewerActivity)?.onFirstVisiblePageChanged(firstVisiblePage)
+                    }
+                }
+            }
+        )
+    }
+
+    override fun onDestroyView() {
+        documentView = null
+        super.onDestroyView()
+    }
+
+    /** Scrolls to the 0-based [page]. */
+    fun goToPage(page: Int) {
+        documentView?.scrollToPage(page)
+    }
+
     // The library marks the feature check as restricted, but it is the only source of truth for
     // what the platform's PDF renderer supports (search needs SDK extension 13).
     @SuppressLint("RestrictedApi")
     override fun onLoadDocumentSuccess(document: PdfDocument) {
         // Called again after a configuration change, when the view is recreated.
         (activity as? PdfViewerActivity)?.onDocumentLoaded(
-            isSearchAvailable = document.isFeatureSupported(PdfFeature.SEARCH)
+            isSearchAvailable = document.isFeatureSupported(PdfFeature.SEARCH),
+            pageCount = document.pageCount
         )
     }
 

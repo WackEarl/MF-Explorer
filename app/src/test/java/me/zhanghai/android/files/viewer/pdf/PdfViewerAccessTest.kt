@@ -12,7 +12,9 @@ import android.net.Uri
 import android.view.Menu
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.util.EXTERNAL_PDF_VIEWER_CLASS_NAME
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -105,7 +107,10 @@ class PdfViewerAccessTest {
         val intent = Intent(Intent.ACTION_VIEW).setComponent(internal)
             .setDataAndType(foreignProviderUri, "application/pdf")
         val activity = Robolectric.buildActivity(PdfViewerActivity::class.java, intent).create().get()
-        activity.onDocumentLoaded(isSearchAvailable = true)
+        assertNull(activity.supportActionBar!!.subtitle)
+        activity.onDocumentLoaded(isSearchAvailable = true, pageCount = 12)
+        activity.onFirstVisiblePageChanged(2)
+        assertEquals("Page 3 of 12", activity.supportActionBar!!.subtitle.toString())
 
         val state = android.os.Bundle()
         PdfViewerActivity::class.java
@@ -122,5 +127,21 @@ class PdfViewerAccessTest {
         restored.onPrepareOptionsMenu(menu)
 
         assertTrue(menu.findItem(R.id.action_search).isVisible)
+        assertTrue(menu.findItem(R.id.action_go_to_page).isVisible)
+        assertEquals("Page 3 of 12", restored.supportActionBar!!.subtitle.toString())
+    }
+
+    @Test
+    fun aSinglePageDocumentHasNoGoToPageEntry() {
+        val intent = Intent(Intent.ACTION_VIEW).setComponent(internal)
+            .setDataAndType(foreignProviderUri, "application/pdf")
+        val activity = Robolectric.buildActivity(PdfViewerActivity::class.java, intent).create().get()
+        activity.onDocumentLoaded(isSearchAvailable = false, pageCount = 1)
+        val menu: Menu = activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
+        activity.onCreateOptionsMenu(menu)
+        activity.onPrepareOptionsMenu(menu)
+
+        assertFalse(menu.findItem(R.id.action_go_to_page).isVisible)
+        assertEquals("Page 1 of 1", activity.supportActionBar!!.subtitle.toString())
     }
 }
