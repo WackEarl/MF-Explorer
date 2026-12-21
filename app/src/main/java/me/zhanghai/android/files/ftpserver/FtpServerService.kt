@@ -106,12 +106,17 @@ class FtpServerService : Service() {
         val allowed = FtpServerStartCheck.isAllowed(
             anonymousLogin = password == null, password = password.orEmpty()
         )
-        if (!allowed) {
+        if (allowed) {
+            startServer(username, password)
+        } else {
             mainExecutorCompat.execute {
                 onStartError(getString(R.string.ftp_server_start_error_no_password))
             }
-            return
         }
+    }
+
+    @WorkerThread
+    private fun startServer(username: String?, password: String?) {
         val port = Settings.FTP_SERVER_PORT.valueCompat
         val homeDirectory = Settings.FTP_SERVER_HOME_DIRECTORY.valueCompat
         val writable = Settings.FTP_SERVER_WRITABLE.valueCompat
