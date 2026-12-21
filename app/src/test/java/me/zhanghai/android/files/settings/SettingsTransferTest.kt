@@ -29,6 +29,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class SettingsTransferTest {
     private lateinit var restoreTabsKey: String
+    private lateinit var hiddenFilesKey: String
 
     // Not defaultSharedPreferences: that is a lazy that keeps the first test's application.
     // The instance the settings transfer uses.
@@ -42,6 +43,7 @@ class SettingsTransferTest {
             .apply { isAccessible = true }
             .set(null, RuntimeEnvironment.getApplication())
         restoreTabsKey = application.getString(R.string.pref_key_file_list_restore_tabs)
+        hiddenFilesKey = application.getString(R.string.pref_key_file_list_show_hidden_files)
         defaultSharedPreferences.edit().clear().commit()
     }
 
@@ -57,9 +59,8 @@ class SettingsTransferTest {
             .toString()
 
     /** What 2.1.12 exported: it did not know the key for restoring tabs. */
-    private val oldExport = settingsFile(
-        mapOf("key_show_hidden_files_test" to entry("boolean", true))
-    )
+    private val oldExport
+        get() = settingsFile(mapOf(hiddenFilesKey to entry("boolean", true)))
 
     @Test
     fun importOfAnOldExportKeepsRestoreTabsOff() {
@@ -69,7 +70,7 @@ class SettingsTransferTest {
 
         assertFalse(defaultSharedPreferences.getBoolean(restoreTabsKey, true))
         // The file's own settings are still imported, everything else is replaced.
-        assertTrue(defaultSharedPreferences.getBoolean("key_show_hidden_files_test", false))
+        assertTrue(defaultSharedPreferences.getBoolean(hiddenFilesKey, false))
     }
 
     @Test
