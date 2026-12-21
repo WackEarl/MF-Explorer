@@ -13,6 +13,7 @@ import androidx.annotation.WorkerThread
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import me.zhanghai.android.files.R
 import me.zhanghai.android.files.compat.mainExecutorCompat
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.WakeWifiLock
@@ -101,6 +102,15 @@ class FtpServerService : Service() {
         } else {
             username = Settings.FTP_SERVER_USERNAME.valueCompat
             password = Settings.FTP_SERVER_PASSWORD.valueCompat
+        }
+        val allowed = FtpServerStartCheck.isAllowed(
+            anonymousLogin = password == null, password = password.orEmpty()
+        )
+        if (!allowed) {
+            mainExecutorCompat.execute {
+                onStartError(getString(R.string.ftp_server_start_error_no_password))
+            }
+            return
         }
         val port = Settings.FTP_SERVER_PORT.valueCompat
         val homeDirectory = Settings.FTP_SERVER_HOME_DIRECTORY.valueCompat
