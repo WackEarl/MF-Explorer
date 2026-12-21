@@ -48,6 +48,10 @@ WORDMARK_CAP = 84.89   # cap height of "Explorer" (unchanged from V1)
 TAGLINE_CAP = 18.0     # cap height of the tagline (V1: 21.5)
 BASELINE_TO_TAGLINE = 38.0   # wordmark baseline -> tagline cap line (descender p stays clear)
 CAP_UNITS = 700        # Space Grotesk cap height in font units
+# The 320x180 banner is rendered without the tagline and with the wordmark moved down by this.
+assert generate_lockups.XHDPI_WORDMARK_SHIFT == (BASELINE_TO_TAGLINE + TAGLINE_CAP) / 2, (
+    "update XHDPI_WORDMARK_SHIFT in generate_lockups.py"
+)
 
 # weight of the wordmark, outline stroke (lockup units) and tracking (font units / 1000 em)
 VARIANTS = {
