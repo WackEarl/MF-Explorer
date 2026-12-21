@@ -65,9 +65,9 @@ class FtpServerService : Service() {
         executorService.execute { doStart() }
     }
 
-    private fun onStartError(exception: Exception) {
+    private fun onStartError(message: String) {
         state = State.STOPPED
-        showToast(exception.toString())
+        showToast(message)
         notification.stopForeground()
         wakeWifiLock.isAcquired = false
         stopSelf()
@@ -112,7 +112,7 @@ class FtpServerService : Service() {
         } catch (e: Exception) {
             e.logFailure(FAILURE_LOG_TAG, "Failure in doStart")
             this.server = null
-            mainExecutorCompat.execute { onStartError(e) }
+            mainExecutorCompat.execute { onStartError(e.toString()) }
             return
         }
         postState(State.RUNNING)
