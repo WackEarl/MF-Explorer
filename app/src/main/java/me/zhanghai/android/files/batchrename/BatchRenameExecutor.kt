@@ -159,6 +159,10 @@ class BatchRenameExecutor(
                 canceled = true
             }
         } finally {
+            // A replaced file whose item never arrived gets its name back first.
+            for (item in items.filter { it.backup != null && it.temporary != null }) {
+                rollbackBackup(item)
+            }
             // Whatever is still parked goes back to its original name, also after an error.
             for (item in items.filter { it.temporary != null }) {
                 restore(item, items)
@@ -166,7 +170,9 @@ class BatchRenameExecutor(
         }
         return BatchRenameResult(
             items.map { it.outcome }, items.map { it.current }, canceled,
-            items.filter { it.temporary != null }.map { leftoverName(it.parent, it.current) }, error
+            items.filter { it.temporary != null }.map { leftoverName(it.parent, it.current) } +
+                items.mapNotNull { item -> item.backup?.let { leftoverName(item.parent, it) } },
+            error
         )
     }
 
