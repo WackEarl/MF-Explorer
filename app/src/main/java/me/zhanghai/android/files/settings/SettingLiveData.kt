@@ -21,7 +21,8 @@ abstract class SettingLiveData<T>(
     @AnyRes private val defaultValueRes: Int
 ) : LiveData<T>(), OnSharedPreferenceChangeListener {
     private val sharedPreferences = getSharedPreferences(nameSuffix)
-    private val key = getKey(keyRes, keySuffix)
+    // Internal for the test that every setting is classified for the settings import.
+    internal val key = getKey(keyRes, keySuffix)
     private var defaultValue: T? = null
 
     constructor(@StringRes keyRes: Int, @AnyRes defaultValueRes: Int) : this(

@@ -74,6 +74,12 @@ object SettingsTransfer {
         HostKeys.replaceText(prepared.sftpHostKeys)
     }
 
+    /** The settings a file may set, with their type. Not yet filled in. */
+    internal fun importableKeys(): Map<String, Any> = emptyMap()
+
+    /** The settings of this device that a file never changes. Not yet filled in. */
+    internal fun excludedKeys(): Set<String> = emptySet()
+
     /** What an import writes, all of it computed before the first write. */
     private class PreparedImport(
         val preferences: Map<String, Any>,
