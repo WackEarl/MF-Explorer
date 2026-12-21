@@ -1,0 +1,109 @@
+name: Android Release Smoke
+
+# Builds the minified release (R8, shrinkResources) with a throwaway signing key
+# and starts it on an API 34 emulator. An R8 error (missing classes, a broken
+# keep rule) or a crash at startup shows up here, not first in the tag workflow.
+# No secrets: the key is created in the job and thrown away with the runner.
+# Not a required check.
+on:
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'fastlane/**'
+      - 'art/**'
+  schedule:
+    # 01:30 UTC, after the nightly emulator tests at 01:00 UTC.
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: release-smoke-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  release-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      API_LEVEL: 34
+      TARGET: google_apis
+      ARCH: x86_64
+      PROFILE: pixel_6
+
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@v7
+      with:
+        submodules: true
+    - name: Set up JDK 21
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '21'
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      with:
+        cache-provider: basic
+    - name: Create a throwaway signing key
+      run: |
+        keytool -genkeypair -keystore "$RUNNER_TEMP/ci-release.jks" -alias ci \
+          -keyalg RSA -keysize 2048 -validity 1 \
+          -storepass ci-throwaway -keypass ci-throwaway -dname "CN=MF Explorer CI"
+    - name: Build the minified release
+      env:
+        STORE_FILE: ${{ runner.temp }}/ci-release.jks
+        STORE_PASSWORD: ci-throwaway
+        KEY_ALIAS: ci
+        KEY_PASSWORD: ci-throwaway
+      run: ./gradlew assembleRelease --stacktrace
+    - name: Check the release outputs
+      run: |
+        test -s app/build/outputs/apk/release/app-release.apk
+        test -s app/build/outputs/mapping/release/mapping.txt
+    # The emulator needs KVM; GitHub-hosted Linux runners provide it but with restricted rights.
+    - name: Enable KVM
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    # Restore only. The push to master in android-emulator.yml writes this cache. On a miss the
+    # emulator runner creates the AVD itself, which takes longer.
+    - name: Restore AVD cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.android/avd/*
+          ~/.android/adb*
+        key: avd-${{ env.API_LEVEL }}-${{ env.TARGET }}-${{ env.ARCH }}-${{ env.PROFILE }}-v1
+    - name: Start the release APK on the emulator
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      with:
+        api-level: ${{ env.API_LEVEL }}
+        target: ${{ env.TARGET }}
+        arch: ${{ env.ARCH }}
+        profile: ${{ env.PROFILE }}
+        force-avd-creation: false
+        emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+        disable-animations: true
+        script: .github/scripts/stabilize-emulator.sh && .github/scripts/release-smoke.sh
+    - name: Upload logcat
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-smoke-logcat
+        path: app/build/ci-artifacts/
+        if-no-files-found: ignore
+        retention-days: 10
+    - name: Upload R8 mapping
+      if: github.event_name == 'workflow_dispatch' || failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-mapping
+        path: app/build/outputs/mapping/release/mapping.txt
+        if-no-files-found: ignore
+        retention-days: 10

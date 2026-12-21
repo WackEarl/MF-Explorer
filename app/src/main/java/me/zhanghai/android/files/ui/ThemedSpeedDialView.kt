@@ -29,6 +29,7 @@ import com.leinardi.android.speeddial.FabWithLabelView
 import com.leinardi.android.speeddial.SpeedDialActionItem
 import com.leinardi.android.speeddial.SpeedDialView
 import kotlinx.parcelize.Parcelize
+import me.zhanghai.android.files.R
 import me.zhanghai.android.files.compat.foregroundCompat
 import me.zhanghai.android.files.compat.setTextAppearanceCompat
 import me.zhanghai.android.files.util.ParcelableState
@@ -62,6 +63,8 @@ class ThemedSpeedDialView : SpeedDialView {
                 setMargins(context.dpToDimensionPixelSize(16))
             }
             useCompatPadding = false
+            // The library gives the main button no label of its own.
+            contentDescription = context.getString(R.string.file_list_create_description)
         }
         val context = context
         if (context.isMaterial3Theme) {

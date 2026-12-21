@@ -12,6 +12,8 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.widget.PopupMenu
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
@@ -378,6 +380,11 @@ class FileListAdapter(
         menu.findItem(R.id.action_copy).isVisible = !hasPickOptions
         val checked = file in selectedFiles
         holder.itemLayout.isChecked = checked
+        // Screen readers hear the selection, which the checked state only shows to the eye.
+        ViewCompat.setStateDescription(
+            holder.itemLayout,
+            if (checked) holder.itemLayout.context.getString(R.string.file_list_item_selected) else null
+        )
         holder.nameText.apply {
             if (isSingleLineCompat) {
                 val nameEllipsize = nameEllipsize
@@ -406,8 +413,17 @@ class FileListAdapter(
                 }
                 true
             }
+            // The long press selects, which TalkBack would announce without a name.
+            ViewCompat.replaceAccessibilityAction(
+                this, AccessibilityActionCompat.ACTION_LONG_CLICK,
+                context.getString(R.string.file_list_item_select_action), null
+            )
         }
-        holder.iconLayout.setOnClickListener { selectFile(file) }
+        holder.iconLayout.apply {
+            setOnClickListener { selectFile(file) }
+            // The row itself is the node for screen readers; the icon area is only a touch shortcut.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
         val iconRes = file.mimeType.iconRes
         holder.iconImage.apply {
             isVisible = true

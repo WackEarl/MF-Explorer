@@ -17,7 +17,8 @@
     <me.zhanghai.android.files.viewer.video.VideoGestureLayout
         android:id="@+id/gestureLayout"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="match_parent"
+        android:contentDescription="@string/video_player_gesture_area">
 
         <androidx.media3.ui.PlayerView
             android:id="@+id/playerView"

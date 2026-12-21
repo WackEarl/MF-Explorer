@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -28,5 +29,30 @@ class ContinuousIntegrationTest {
             .find(workflow)
         assertTrue("JDK step not found in android.yml", step != null)
         assertEquals(step!!.groupValues[2], step.groupValues[1])
+    }
+
+    private val releaseSmokeWorkflow by lazy {
+        File("../.github/workflows/android-release-smoke.yml").readText()
+    }
+
+    /** Review #217 T-1: R8 only ran in the tag workflow, and the release APK was never started. */
+    @Test
+    fun releaseSmokeWorkflowBuildsTheMinifiedRelease() {
+        assertTrue(
+            "android-release-smoke.yml does not run assembleRelease",
+            releaseSmokeWorkflow.contains("assembleRelease")
+        )
+        assertTrue(
+            "android-release-smoke.yml does not run release-smoke.sh",
+            releaseSmokeWorkflow.contains("release-smoke.sh")
+        )
+    }
+
+    @Test
+    fun releaseSmokeWorkflowUsesNoSecrets() {
+        assertFalse(
+            "android-release-smoke.yml uses secrets",
+            releaseSmokeWorkflow.contains("secrets.")
+        )
     }
 }

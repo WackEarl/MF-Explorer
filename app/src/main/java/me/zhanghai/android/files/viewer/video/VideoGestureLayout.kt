@@ -64,6 +64,12 @@ class VideoGestureLayout @JvmOverloads constructor(
 
     var listener: Listener? = null
 
+    init {
+        // A node that a screen reader can focus and click, which toggles the controls.
+        isClickable = true
+        isFocusable = true
+    }
+
     var zoom: VideoZoom = VideoZoom.FIT
         private set
 
@@ -99,7 +105,6 @@ class VideoGestureLayout @JvmOverloads constructor(
                 }
                 seekAccumulator.reset()
                 performClick()
-                listener?.onTap()
                 return true
             }
 
@@ -222,8 +227,13 @@ class VideoGestureLayout @JvmOverloads constructor(
         return true
     }
 
-    // For accessibility services, which click a view through it. Tapping already goes to the listener.
-    override fun performClick(): Boolean = super.performClick()
+    // A tap and the click of an accessibility service both end up here, so each reaches the
+    // listener once.
+    override fun performClick(): Boolean {
+        super.performClick()
+        listener?.onTap()
+        return true
+    }
 
     private fun swipe(event: MotionEvent) {
         val dx = event.x - downX
