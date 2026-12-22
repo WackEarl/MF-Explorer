@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.zhanghai.android.files.debuglog.DebugLog
+import me.zhanghai.android.files.provider.common.PathChangeNotifier
 import me.zhanghai.android.files.provider.common.newDirectoryStream
 import me.zhanghai.android.files.provider.common.readAttributes
 import me.zhanghai.android.files.provider.ftp.isFtpPath
@@ -626,7 +627,13 @@ class FolderPreviewLoader(
         const val DEFAULT_MAX_CONCURRENCY = 3
         const val DEFAULT_FTP_MAX_CONCURRENCY = 1
         const val DEFAULT_SCAN_TIMEOUT_MILLIS = 8_000L
-        val sharedCache = FolderPreviewCache()
+        /**
+         * The listener is added when the cache is first used, before its first entry: a path change
+         * reported earlier meets an empty cache and has nothing to drop.
+         */
+        val sharedCache = FolderPreviewCache().also { cache ->
+            PathChangeNotifier.addListener { paths -> cache.invalidateAffected(paths) }
+        }
         private const val TAG = "FolderPreview"
     }
 }
