@@ -8,6 +8,10 @@ package me.zhanghai.android.files.viewer.audio
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import java.lang.reflect.Proxy
 
 /**
  * The player that the session shows to its controllers: [player] with the metadata that
@@ -16,8 +20,8 @@ import androidx.media3.common.Player
  * The getter alone is not enough: the session does not ask for the metadata again when it hears
  * that it changed, it takes the one that the event carries, and a [ForwardingPlayer] passes that
  * on as it is. So the listeners that the session adds are wrapped, and the wrapper merges the
- * metadata of the event. Other events, and the player of `onEvents`, which is this player, go
- * through as they are.
+ * metadata of the event. Other events go through as they are, and the player of `onEvents` is
+ * this player, which the [ForwardingPlayer] already takes care of.
  */
 class AudioMetadataPlayer(player: Player) : ForwardingPlayer(player) {
     private val listeners = mutableMapOf<Player.Listener, Player.Listener>()
@@ -29,7 +33,7 @@ class AudioMetadataPlayer(player: Player) : ForwardingPlayer(player) {
         if (listeners.containsKey(listener)) {
             return
         }
-        val wrapper = MergingListener(listener)
+        val wrapper = MergingListener(listener).asListener()
         listeners[listener] = wrapper
         super.addListener(wrapper)
     }
@@ -38,10 +42,37 @@ class AudioMetadataPlayer(player: Player) : ForwardingPlayer(player) {
         listeners.remove(listener)?.let { super.removeListener(it) }
     }
 
-    private class MergingListener(private val delegate: Player.Listener) :
-        Player.Listener by delegate {
-        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
-            delegate.onMediaMetadataChanged(AudioMetadataMerge.forDisplay(mediaMetadata))
+    /**
+     * Passes every call to [delegate], the metadata of a change merged. It is a proxy because
+     * `Player.Listener` has a default method for each event and Kotlin's delegation does not pass
+     * those on: a wrapper made with it would swallow all events but the ones it overrides.
+     */
+    private class MergingListener(private val delegate: Player.Listener) : InvocationHandler {
+        fun asListener(): Player.Listener =
+            Proxy.newProxyInstance(
+                Player.Listener::class.java.classLoader,
+                arrayOf(Player.Listener::class.java),
+                this
+            ) as Player.Listener
+
+        override fun invoke(proxy: Any, method: Method, args: Array<out Any?>?): Any? {
+            val arguments = args.orEmpty()
+            return when {
+                // The session compares and removes its listeners by identity of the wrapper.
+                method.name == "equals" && arguments.size == 1 -> proxy === arguments[0]
+                method.name == "hashCode" && arguments.isEmpty() -> System.identityHashCode(proxy)
+                method.name == "toString" && arguments.isEmpty() -> "Merging($delegate)"
+                method.name == "onMediaMetadataChanged" && arguments.size == 1 ->
+                    call(method, AudioMetadataMerge.forDisplay(arguments[0] as MediaMetadata))
+                else -> call(method, *arguments)
+            }
         }
+
+        private fun call(method: Method, vararg arguments: Any?): Any? =
+            try {
+                method.invoke(delegate, *arguments)
+            } catch (e: InvocationTargetException) {
+                throw e.cause ?: e
+            }
     }
 }
