@@ -66,7 +66,7 @@
     <ID>CyclomaticComplexMethod:CollatorFileNameExtensions.kt$fun Collator.getCollationKeyForFileName(source: String): CollationKey</ID>
     <ID>CyclomaticComplexMethod:EditFtpServerFragment.kt$EditFtpServerFragment$override fun getServerOrSetError(): FtpServer?</ID>
     <ID>CyclomaticComplexMethod:EditNfsServerFragment.kt$EditNfsServerFragment$private fun getServerOrSetError(): NfsServer?</ID>
-    <ID>CyclomaticComplexMethod:EditSftpServerFragment.kt$EditSftpServerFragment$private fun getServerOrSetError(): SftpServer?</ID>
+    <ID>CyclomaticComplexMethod:EditSftpServerFragment.kt$EditSftpServerFragment$override fun getServerOrSetError(): SftpServer?</ID>
     <ID>CyclomaticComplexMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
     <ID>CyclomaticComplexMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun getServerOrSetError(): SmbServer?</ID>
     <ID>CyclomaticComplexMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$override fun getServerOrSetError(): WebDavServer?</ID>
@@ -265,7 +265,7 @@
     <ID>LongMethod:EditNfsServerFragment.kt$EditNfsServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
     <ID>LongMethod:EditNfsServerFragment.kt$EditNfsServerFragment$private fun getServerOrSetError(): NfsServer?</ID>
     <ID>LongMethod:EditSftpServerFragment.kt$EditSftpServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
-    <ID>LongMethod:EditSftpServerFragment.kt$EditSftpServerFragment$private fun getServerOrSetError(): SftpServer?</ID>
+    <ID>LongMethod:EditSftpServerFragment.kt$EditSftpServerFragment$override fun getServerOrSetError(): SftpServer?</ID>
     <ID>LongMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
     <ID>LongMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun getServerOrSetError(): SmbServer?</ID>
     <ID>LongMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
@@ -573,7 +573,7 @@
     <ID>NestedBlockDepth:CollatorFileNameExtensions.kt$fun Collator.getCollationKeyForFileName(source: String): CollationKey</ID>
     <ID>NestedBlockDepth:CoordinatorScrollingFrameLayout.kt$CoordinatorScrollingFrameLayout$override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)</ID>
     <ID>NestedBlockDepth:CoordinatorScrollingLinearLayout.kt$CoordinatorScrollingLinearLayout$override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)</ID>
-    <ID>NestedBlockDepth:EditSftpServerFragment.kt$EditSftpServerFragment$private fun getServerOrSetError(): SftpServer?</ID>
+    <ID>NestedBlockDepth:EditSftpServerFragment.kt$EditSftpServerFragment$override fun getServerOrSetError(): SftpServer?</ID>
     <ID>NestedBlockDepth:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
     <ID>NestedBlockDepth:ExternalStorageProviderHacks.kt$ExternalStorageProviderHacks$fun transformQueryResult(uri: Uri, cursor: Cursor): Cursor</ID>
     <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
@@ -1016,7 +1016,6 @@
     <ID>TooManyFunctions:DocumentFileSystemProvider.kt$DocumentFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
     <ID>TooManyFunctions:DocumentResolver.kt$DocumentResolver</ID>
     <ID>TooManyFunctions:EditNfsServerFragment.kt$EditNfsServerFragment : Fragment</ID>
-    <ID>TooManyFunctions:EditSftpServerFragment.kt$EditSftpServerFragment : Fragment</ID>
     <ID>TooManyFunctions:FileByteChannel.kt$FileByteChannel : AbstractFileByteChannel</ID>
     <ID>TooManyFunctions:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment : AppCompatDialogFragment</ID>
     <ID>TooManyFunctions:FileJobService.kt$FileJobService$Companion</ID>
