@@ -97,12 +97,8 @@ class LayerRulesTest {
         )
 
         val ALLOWED_PROVIDER_VIOLATIONS = mapOf(
-            "provider/common/WalkFileTreeSearchable.kt -> trash.TrashLocations" to "#477",
-            "provider/common/RemoteConnectionInvalidator.kt -> settings.Settings" to "#477",
-            "provider/common/RemoteConnectionInvalidator.kt -> storage.Storage" to "#477",
-            "provider/root/RootablePath.kt -> settings.Settings" to "#477",
-            "provider/archive/archiver/ArchiveReader.kt -> settings.Settings" to "#477",
-            "provider/linux/LinuxPath.kt -> storage.StorageVolumeListLiveData" to "#477"
+            // Exception until #512 (search in the root process).
+            "provider/common/WalkFileTreeSearchable.kt -> trash.TrashLocations" to "#512"
         )
 
         val ALLOWED_UTIL_VIOLATIONS = mapOf(
