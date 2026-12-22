@@ -66,14 +66,14 @@ class AudioMetadataPlayer(player: Player) : ForwardingPlayer(player) {
                 method.name == "hashCode" && arguments.isEmpty() -> System.identityHashCode(proxy)
                 method.name == "toString" && arguments.isEmpty() -> "Merging($delegate)"
                 method.name == "onMediaMetadataChanged" && arguments.size == 1 ->
-                    call(method, AudioMetadataMerge.forDisplay(arguments[0] as MediaMetadata))
-                else -> call(method, *arguments)
+                    call(method, arrayOf(AudioMetadataMerge.forDisplay(arguments[0] as MediaMetadata)))
+                else -> call(method, arguments)
             }
         }
 
-        // The spread is a copy of an array of a few elements, once per event.
+        // The spread copies an array of a few elements, once per event.
         @Suppress("SpreadOperator")
-        private fun call(method: Method, vararg arguments: Any?): Any? =
+        private fun call(method: Method, arguments: Array<out Any?>): Any? =
             try {
                 method.invoke(delegate, *arguments)
             } catch (e: InvocationTargetException) {
