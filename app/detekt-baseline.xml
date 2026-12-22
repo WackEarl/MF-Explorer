@@ -68,7 +68,7 @@
     <ID>CyclomaticComplexMethod:EditNfsServerFragment.kt$EditNfsServerFragment$private fun getServerOrSetError(): NfsServer?</ID>
     <ID>CyclomaticComplexMethod:EditSftpServerFragment.kt$EditSftpServerFragment$private fun getServerOrSetError(): SftpServer?</ID>
     <ID>CyclomaticComplexMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
-    <ID>CyclomaticComplexMethod:EditSmbServerFragment.kt$EditSmbServerFragment$private fun getServerOrSetError(): SmbServer?</ID>
+    <ID>CyclomaticComplexMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun getServerOrSetError(): SmbServer?</ID>
     <ID>CyclomaticComplexMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$override fun getServerOrSetError(): WebDavServer?</ID>
     <ID>CyclomaticComplexMethod:ExifThumbnail.kt$ExifThumbnail$fun decodeDetailed(source: BufferedSource, width: Int, height: Int, scale: Scale): Decoded</ID>
     <ID>CyclomaticComplexMethod:ExifThumbnail.kt$ExifThumbnail$private fun Bitmap.cropBars(content: Rect): Bitmap?</ID>
@@ -267,7 +267,7 @@
     <ID>LongMethod:EditSftpServerFragment.kt$EditSftpServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
     <ID>LongMethod:EditSftpServerFragment.kt$EditSftpServerFragment$private fun getServerOrSetError(): SftpServer?</ID>
     <ID>LongMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
-    <ID>LongMethod:EditSmbServerFragment.kt$EditSmbServerFragment$private fun getServerOrSetError(): SmbServer?</ID>
+    <ID>LongMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun getServerOrSetError(): SmbServer?</ID>
     <ID>LongMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
     <ID>LongMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$override fun getServerOrSetError(): WebDavServer?</ID>
     <ID>LongMethod:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment$override fun onCreateDialog(savedInstanceState: Bundle?): Dialog</ID>
