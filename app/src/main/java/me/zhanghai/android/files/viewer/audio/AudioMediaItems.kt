@@ -19,12 +19,17 @@ import androidx.media3.common.MediaMetadata
  * for a file that was opened from outside. The id lets the service find the file again after the
  * activity was restarted.
  *
- * Until the player has read the tags of a file, the title is its name without the extension. The
- * cover of the folder is only the fallback: the cover in the tags of the file, which the player
- * reads, replaces it.
+ * What the tags of a file say comes first: its title and its cover. The metadata of an item
+ * therefore carries neither a title nor a cover URI, because ExoPlayer puts the metadata of the
+ * item over what it reads from the tags, and a cover URI would even wipe the cover in the tags.
+ * The name of the file without its extension and the cover of the folder only wait in the extras
+ * of the item, as the fallback; [AudioMetadataMerge] puts them in where the tags have nothing.
  */
 object AudioMediaItems {
     private const val EXTRA_NETWORK = "me.zhanghai.android.files.viewer.audio.extra.NETWORK"
+    private const val EXTRA_FILE_TITLE = "me.zhanghai.android.files.viewer.audio.extra.FILE_TITLE"
+    private const val EXTRA_FOLDER_COVER =
+        "me.zhanghai.android.files.viewer.audio.extra.FOLDER_COVER"
 
     fun create(uri: Uri, fileName: String?, coverUri: Uri?, isNetwork: Boolean): MediaItem =
         MediaItem.Builder()
@@ -32,12 +37,24 @@ object AudioMediaItems {
             .setUri(uri)
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(fileName?.let(::titleOf))
-                    .setArtworkUri(coverUri)
-                    .setExtras(Bundle().apply { putBoolean(EXTRA_NETWORK, isNetwork) })
+                    .setExtras(
+                        Bundle().apply {
+                            putBoolean(EXTRA_NETWORK, isNetwork)
+                            fileName?.let { putString(EXTRA_FILE_TITLE, titleOf(it)) }
+                            coverUri?.let { putString(EXTRA_FOLDER_COVER, it.toString()) }
+                        }
+                    )
                     .build()
             )
             .build()
+
+    /** The name of the file without its extension, which is the title where the tags have none. */
+    fun fileTitleOf(metadata: MediaMetadata): String? =
+        metadata.extras?.getString(EXTRA_FILE_TITLE)
+
+    /** The cover of the folder, which is the cover where the tags have none. */
+    fun folderCoverOf(metadata: MediaMetadata): Uri? =
+        metadata.extras?.getString(EXTRA_FOLDER_COVER)?.let(Uri::parse)
 
     /** Whether the file of [item] is read over a network, which needs the Wi-Fi to stay awake. */
     fun isNetwork(item: MediaItem?): Boolean =

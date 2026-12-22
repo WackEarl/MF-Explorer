@@ -111,7 +111,7 @@ class AudioPlaybackService : MediaSessionService() {
                 .setChannelName(R.string.audio_player_notification_channel)
                 .build()
         )
-        session = MediaSession.Builder(this, player)
+        session = MediaSession.Builder(this, AudioMetadataPlayer(player))
             .setCallback(SessionCallback())
             .setSessionActivity(createSessionActivity())
             .build()
@@ -121,6 +121,9 @@ class AudioPlaybackService : MediaSessionService() {
 
     /** The session, for the tests: it joins [getSessions] only when a controller connects. */
     internal val currentSession: MediaSession? get() = session
+
+    /** The player behind the session, for the tests: the session shows its wrapper. */
+    internal val currentPlayer: ExoPlayer? get() = player
 
     // The default of onTaskRemoved keeps the service while something plays, and stops it if not.
 

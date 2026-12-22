@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -57,5 +58,75 @@ class AudioMetadataMergeTest {
         val reported = playerMetadata(item(), tags().build())
 
         assertArrayEquals(coverBytes, reported.artworkData)
+    }
+
+    private val folderCover = Uri.parse("content://x/cover.png")
+
+    private fun forDisplay(item: MediaItem, tags: MediaMetadata): MediaMetadata =
+        AudioMetadataMerge.forDisplay(playerMetadata(item, tags))
+
+    private fun plainItem(): MediaItem =
+        AudioMediaItems.create(Uri.parse("content://x/short-4min.mp3"), "short-4min.mp3", folderCover, false)
+
+    @Test
+    fun theTagsKeepTheirTitleAndCoverAndNoCoverUriIsLeft() {
+        val shown = forDisplay(item(), tags().build())
+
+        assertEquals("Tag Title", shown.title.toString())
+        assertArrayEquals(coverBytes, shown.artworkData)
+        assertNull(shown.artworkUri)
+    }
+
+    @Test
+    fun withoutATagTitleTheFileNameIsTheTitle() {
+        val shown = forDisplay(plainItem(), MediaMetadata.EMPTY)
+
+        assertEquals("short-4min", shown.title.toString())
+    }
+
+    @Test
+    fun anEmptyTagTitleCountsAsMissing() {
+        val shown = forDisplay(plainItem(), MediaMetadata.Builder().setTitle("").build())
+
+        assertEquals("short-4min", shown.title.toString())
+    }
+
+    @Test
+    fun withoutATagCoverTheFolderCoverIsShown() {
+        val shown = forDisplay(plainItem(), MediaMetadata.Builder().setTitle("T").build())
+
+        assertEquals(folderCover, shown.artworkUri)
+        assertNull(shown.artworkData)
+    }
+
+    @Test
+    fun withoutTagsAndFolderCoverNothingIsMadeUp() {
+        val item = AudioMediaItems.create(Uri.parse("content://x/a.mp3"), null, null, false)
+
+        val shown = forDisplay(item, MediaMetadata.EMPTY)
+
+        assertNull(shown.title)
+        assertNull(shown.artworkUri)
+        assertNull(shown.artworkData)
+    }
+
+    @Test
+    fun anItemWithoutFileNameHasNoFallbackTitle() {
+        val item = AudioMediaItems.create(Uri.parse("content://x/a.mp3"), null, folderCover, false)
+
+        assertNull(forDisplay(item, MediaMetadata.EMPTY).title)
+    }
+
+    @Test
+    fun artistAlbumDurationAndExtrasStayAsTheyAre() {
+        val tags = tags().setArtist("Tag Artist").setAlbumTitle("Tag Album").build()
+        val reported = playerMetadata(item(), tags)
+
+        val shown = AudioMetadataMerge.forDisplay(reported)
+
+        assertEquals("Tag Artist", shown.artist.toString())
+        assertEquals("Tag Album", shown.albumTitle.toString())
+        assertEquals(reported.extras.toString(), shown.extras.toString())
+        assertEquals(false, AudioMediaItems.isNetwork(item()))
     }
 }
