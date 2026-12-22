@@ -152,10 +152,6 @@ class FolderPreviewCache(
      */
     val invalidations: StateFlow<Long> = _invalidations.asStateFlow()
 
-    private fun onEntriesRemoved() {
-        _invalidations.value += 1
-    }
-
     @Synchronized
     fun get(key: FolderPreviewCacheKey): FolderPreviewSummary? {
         val entry = entries[key] ?: return null
@@ -194,7 +190,7 @@ class FolderPreviewCache(
             return
         }
         if (removeIf(path, includeChildren = false)) {
-            onEntriesRemoved()
+            _invalidations.value += 1
         }
     }
 
@@ -204,7 +200,7 @@ class FolderPreviewCache(
             return
         }
         if (removeIf(path, includeChildren = true)) {
-            onEntriesRemoved()
+            _invalidations.value += 1
         }
     }
 
@@ -228,18 +224,6 @@ class FolderPreviewCache(
         return removed
     }
 
-    private fun matches(
-        key: FolderPreviewCacheKey,
-        uri: String,
-        query: String,
-        prefix: String,
-        includeChildren: Boolean
-    ): Boolean {
-        val (keyUri, keyQuery) = splitQuery(key.pathUri)
-        return (keyUri == uri || (includeChildren && keyUri.startsWith(prefix))) &&
-            keyQuery == query
-    }
-
     @Synchronized
     fun invalidateAffected(paths: Iterable<Path>) {
         if (entries.isEmpty() && failures.isEmpty()) {
@@ -251,7 +235,7 @@ class FolderPreviewCache(
             path.parent?.let { removed = removeIf(it, includeChildren = false) or removed }
         }
         if (removed) {
-            onEntriesRemoved()
+            _invalidations.value += 1
         }
     }
 
@@ -264,11 +248,6 @@ class FolderPreviewCache(
     @Synchronized
     fun size(): Int = entries.size
 
-    private fun splitQuery(uri: String): Pair<String, String> {
-        val index = uri.indexOf('?')
-        return if (index < 0) uri to "" else uri.substring(0, index) to uri.substring(index)
-    }
-
     companion object {
         const val DEFAULT_MAX_ENTRIES = 512
         const val DEFAULT_TTL_MILLIS = 10L * 60L * 1000L
@@ -276,6 +255,22 @@ class FolderPreviewCache(
         private const val INITIAL_CAPACITY = 64
         private const val LOAD_FACTOR = 0.75f
     }
+}
+
+private fun splitQuery(uri: String): Pair<String, String> {
+    val index = uri.indexOf('?')
+    return if (index < 0) uri to "" else uri.substring(0, index) to uri.substring(index)
+}
+
+private fun matches(
+    key: FolderPreviewCacheKey,
+    uri: String,
+    query: String,
+    prefix: String,
+    includeChildren: Boolean
+): Boolean {
+    val (keyUri, keyQuery) = splitQuery(key.pathUri)
+    return (keyUri == uri || (includeChildren && keyUri.startsWith(prefix))) && keyQuery == query
 }
 
 fun interface FolderPreviewScanner {
@@ -615,7 +610,7 @@ class FolderPreviewLoader(
             null
         } catch (_: DirectoryIteratorException) {
             null
-        } catch (e: RuntimeException) {
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
             // A preview is decoration only: never let a provider's surprise crash the list.
             e.logFailure(TAG, "Cannot scan the folder for its preview")
             null
