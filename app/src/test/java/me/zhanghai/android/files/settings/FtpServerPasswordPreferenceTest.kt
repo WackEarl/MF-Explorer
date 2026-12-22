@@ -62,7 +62,7 @@ class FtpServerPasswordPreferenceTest {
             .getDeclaredField("application")
             .apply { isAccessible = true }
             .set(null, RuntimeEnvironment.getApplication())
-        SecretCiphers.default = TestCipher()
+        EncryptedSecrets.replaceDefaultForTesting(TestCipher())
         key = application.getString(R.string.pref_key_ftp_server_password)
         if (!FileSystemProviders.isInstalled) {
             FileSystemProviders.install()
@@ -74,7 +74,7 @@ class FtpServerPasswordPreferenceTest {
 
     @After
     fun tearDown() {
-        SecretCiphers.default = KeystoreSecretCipher
+        EncryptedSecrets.resetDefaultForTesting()
     }
 
     /**
