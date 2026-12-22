@@ -34,7 +34,6 @@ import me.zhanghai.android.files.util.toBase64
 import me.zhanghai.android.files.util.use
 import me.zhanghai.android.files.util.valueCompat
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -90,6 +89,7 @@ class StorageCredentialsTest {
     }
 
     private lateinit var cipher: TestCipher
+    private lateinit var secrets: EncryptedSecrets
     private lateinit var storagesKey: String
     private lateinit var secretsKey: String
     private lateinit var ftpServerPasswordKey: String
@@ -125,7 +125,7 @@ class StorageCredentialsTest {
             .apply { isAccessible = true }
             .set(null, RuntimeEnvironment.getApplication())
         cipher = TestCipher()
-        SecretCiphers.default = cipher
+        secrets = EncryptedSecrets(cipher)
         storagesKey = application.getString(R.string.pref_key_storages)
         secretsKey = StoragesSettingLiveData.secretsKey(storagesKey)
         ftpServerPasswordKey = application.getString(R.string.pref_key_ftp_server_password)
@@ -133,11 +133,6 @@ class StorageCredentialsTest {
         if (!FileSystemProviders.isInstalled) {
             FileSystemProviders.install()
         }
-    }
-
-    @After
-    fun tearDown() {
-        SecretCiphers.default = KeystoreSecretCipher
     }
 
     /** Everything stored in the default preferences, as one text. */
@@ -163,7 +158,7 @@ class StorageCredentialsTest {
             parcel.marshall()
         }.toBase64().value
 
-    private fun newStoragesSetting() = StoragesSettingLiveData(R.string.pref_key_storages, emptyList())
+    private fun newStoragesSetting() = StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets)
 
     private fun describe(storages: List<Storage>): List<String> =
         storages.map { storage ->
@@ -187,7 +182,7 @@ class StorageCredentialsTest {
         assertNoSecrets(stored)
         assertTrue(StorageListJson.isJson(defaultSharedPreferences.getString(storagesKey, null)!!))
         assertTrue(
-            EncryptedSecrets.isEncrypted(defaultSharedPreferences.getString(secretsKey, null)!!)
+            secrets.isEncrypted(defaultSharedPreferences.getString(secretsKey, null)!!)
         )
     }
 
@@ -232,6 +227,8 @@ class StorageCredentialsTest {
      */
     @Test
     fun savingStoragesWorksWhileTheNavigationDrawerObservesThemWithoutAPrimaryVolume() {
+        // Settings.STORAGES is the production setting, which keeps EncryptedSecrets.default.
+        EncryptedSecrets.replaceDefaultForTesting(cipher)
         Settings.STORAGES.putValue(listOf(FileSystemRoot(null, true)))
         val fileList = Robolectric.buildActivity(
             FileListActivity::class.java,
@@ -261,6 +258,7 @@ class StorageCredentialsTest {
             )
         } finally {
             fileList.pause().stop().destroy()
+            EncryptedSecrets.resetDefaultForTesting()
         }
     }
 
@@ -280,7 +278,8 @@ class StorageCredentialsTest {
     @Test
     fun ftpServerPasswordIsStoredEncrypted() {
         val setting = EncryptedStringSettingLiveData(
-            R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty
+            R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty,
+            secrets
         )
 
         setting.putValue(FTP_SERVER_PASSWORD)
@@ -289,7 +288,8 @@ class StorageCredentialsTest {
         assertEquals(
             FTP_SERVER_PASSWORD,
             EncryptedStringSettingLiveData(
-                R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty
+                R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty,
+                secrets
             ).valueCompat
         )
     }
@@ -299,7 +299,8 @@ class StorageCredentialsTest {
         defaultSharedPreferences.edit().putString(ftpServerPasswordKey, FTP_SERVER_PASSWORD).commit()
 
         val value = EncryptedStringSettingLiveData(
-            R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty
+            R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty,
+            secrets
         ).valueCompat
 
         assertEquals(FTP_SERVER_PASSWORD, value)
@@ -308,7 +309,7 @@ class StorageCredentialsTest {
 
     private fun export(): String {
         val file = File(application.cacheDir, "export-test.json")
-        SettingsTransfer.exportTo(Uri.fromFile(file))
+        SettingsTransfer.exportTo(Uri.fromFile(file), secrets)
         return file.readText()
     }
 
@@ -316,7 +317,8 @@ class StorageCredentialsTest {
     fun exportHasNoCredentialInPlainText() {
         newStoragesSetting().putValue(storages)
         EncryptedStringSettingLiveData(
-            R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty
+            R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty,
+            secrets
         ).putValue(FTP_SERVER_PASSWORD)
 
         val exported = export()
@@ -343,7 +345,7 @@ class StorageCredentialsTest {
         // Something else changes in between; the storages themselves are the same.
         defaultSharedPreferences.edit().putBoolean("key_other_test", true).commit()
 
-        SettingsTransfer.importFrom(exported)
+        SettingsTransfer.importFrom(exported, secrets)
 
         assertEquals(describe(storages), describe(newStoragesSetting().valueCompat))
         assertNoSecrets(storedText())
@@ -352,7 +354,8 @@ class StorageCredentialsTest {
     @Test
     fun importOfAnOldExportRestoresItsStorageCredentialsButNotTheFtpServerPassword() {
         EncryptedStringSettingLiveData(
-            R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty
+            R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty,
+            secrets
         ).putValue(DEVICE_FTP_SERVER_PASSWORD)
         val preferences = JSONObject()
             .put(storagesKey, JSONObject().put("t", "string").put("v", legacyParcel(storages)))
@@ -364,7 +367,7 @@ class StorageCredentialsTest {
             .put("sftpHostKeys", JSONObject.NULL)
             .toString()
 
-        SettingsTransfer.importFrom(oldExport)
+        SettingsTransfer.importFrom(oldExport, secrets)
 
         assertEquals(describe(storages), describe(newStoragesSetting().valueCompat))
         assertNoSecrets(storedText())
@@ -372,7 +375,8 @@ class StorageCredentialsTest {
         assertEquals(
             DEVICE_FTP_SERVER_PASSWORD,
             EncryptedStringSettingLiveData(
-                R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty
+                R.string.pref_key_ftp_server_password, R.string.pref_default_value_empty,
+                secrets
             ).valueCompat
         )
     }
@@ -383,7 +387,7 @@ class StorageCredentialsTest {
         val exported = export()
         defaultSharedPreferences.edit().clear().commit()
 
-        SettingsTransfer.importFrom(exported)
+        SettingsTransfer.importFrom(exported, secrets)
 
         val loaded = newStoragesSetting().valueCompat
         assertEquals(storages.map { it.id }, loaded.map { it.id })
@@ -400,7 +404,7 @@ class StorageCredentialsTest {
             .put("sftpHostKeys", JSONObject.NULL)
             .toString()
 
-        SettingsTransfer.importFrom(export)
+        SettingsTransfer.importFrom(export, secrets)
 
         assertEquals(describe(storages), describe(newStoragesSetting().valueCompat))
     }

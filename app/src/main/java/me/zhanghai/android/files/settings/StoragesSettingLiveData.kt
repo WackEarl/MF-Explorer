@@ -31,7 +31,8 @@ import org.json.JSONObject
  */
 class StoragesSettingLiveData(
     @StringRes keyRes: Int,
-    private val defaultValue: List<Storage>
+    private val defaultValue: List<Storage>,
+    private val encryption: EncryptedSecrets = EncryptedSecrets.default
 ) : SettingLiveData<List<Storage>>(null, keyRes, null, 0) {
     init {
         init()
@@ -108,7 +109,7 @@ class StoragesSettingLiveData(
 
     private fun readSecrets(sharedPreferences: SharedPreferences, key: String): StorageSecrets {
         val stored = sharedPreferences.getString(secretsKey(key), null) ?: return emptyMap()
-        val plainText = EncryptedSecrets.decryptOrNull(stored) ?: return emptyMap()
+        val plainText = encryption.decryptOrNull(stored) ?: return emptyMap()
         return try {
             decodeSecrets(plainText)
         } catch (e: Exception) {
@@ -122,7 +123,7 @@ class StoragesSettingLiveData(
             null
         } else {
             try {
-                EncryptedSecrets.encrypt(encodeSecrets(secrets))
+                encryption.encrypt(encodeSecrets(secrets))
             } catch (e: Exception) {
                 e.logFailure(LOG_TAG, "Cannot encrypt secrets")
                 null
@@ -166,7 +167,8 @@ class StoragesSettingLiveData(
  */
 class EncryptedStringSettingLiveData(
     @StringRes keyRes: Int,
-    @StringRes defaultValueRes: Int
+    @StringRes defaultValueRes: Int,
+    private val encryption: EncryptedSecrets = EncryptedSecrets.default
 ) : SettingLiveData<String>(null, keyRes, null, defaultValueRes) {
     init {
         init()
@@ -182,12 +184,12 @@ class EncryptedStringSettingLiveData(
     ): String =
         synchronized(lock) {
             val stored = sharedPreferences.getString(key, null) ?: return defaultValue
-            if (EncryptedSecrets.isEncrypted(stored)) {
-                EncryptedSecrets.decryptOrNull(stored) ?: defaultValue
+            if (encryption.isEncrypted(stored)) {
+                encryption.decryptOrNull(stored) ?: defaultValue
             } else {
                 if (stored.isNotEmpty()) {
                     try {
-                        val encrypted = EncryptedSecrets.encrypt(stored)
+                        val encrypted = encryption.encrypt(stored)
                         sharedPreferences.edit { putString(key, encrypted) }
                     } catch (e: Exception) {
                         e.logFailure(LOG_TAG, "Cannot encrypt the stored value")
@@ -204,7 +206,7 @@ class EncryptedStringSettingLiveData(
                 return
             }
             val encrypted = try {
-                EncryptedSecrets.encrypt(value)
+                encryption.encrypt(value)
             } catch (e: Exception) {
                 e.logFailure(LOG_TAG, "Cannot encrypt the value")
                 // Never fall back to storing the value in plain text.

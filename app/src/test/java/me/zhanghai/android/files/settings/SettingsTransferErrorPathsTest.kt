@@ -107,6 +107,7 @@ class SettingsTransferErrorPathsTest {
     }
 
     private lateinit var cipher: TestCipher
+    private lateinit var secrets: EncryptedSecrets
     private lateinit var storagesKey: String
     private lateinit var backupUri: Uri
 
@@ -134,7 +135,7 @@ class SettingsTransferErrorPathsTest {
             .apply { isAccessible = true }
             .set(null, RuntimeEnvironment.getApplication())
         cipher = TestCipher()
-        SecretCiphers.default = cipher
+        secrets = EncryptedSecrets(cipher)
         storagesKey = application.getString(R.string.pref_key_storages)
         defaultSharedPreferences.edit().clear().commit()
         pathPreferences.edit().clear().commit()
@@ -150,7 +151,6 @@ class SettingsTransferErrorPathsTest {
 
     @After
     fun tearDown() {
-        SecretCiphers.default = KeystoreSecretCipher
         BackupProvider.file.delete()
     }
 
@@ -169,7 +169,7 @@ class SettingsTransferErrorPathsTest {
 
     private fun assertTransferException(kind: SettingsTransfer.TransferException.Kind, text: String) {
         try {
-            SettingsTransfer.importFrom(text)
+            SettingsTransfer.importFrom(text, secrets)
         } catch (e: SettingsTransfer.TransferException) {
             assertEquals(kind, e.kind)
             return
@@ -190,7 +190,7 @@ class SettingsTransferErrorPathsTest {
     fun exportOpensTheTargetForTruncatingWrite() {
         BackupProvider.file.writeBytes(ByteArray(1024 * 1024) { 'x'.code.toByte() })
 
-        SettingsTransfer.exportTo(backupUri)
+        SettingsTransfer.exportTo(backupUri, secrets)
 
         assertEquals(listOf("wt"), BackupProvider.modes)
         val written = BackupProvider.file.readText()
@@ -204,7 +204,7 @@ class SettingsTransferErrorPathsTest {
             12L, null, SftpAuthority("sftp.example.test", 22, "bob"),
             PasswordAuthentication("secret-password"), ""
         )
-        StoragesSettingLiveData(R.string.pref_key_storages, emptyList()).putValue(listOf(sftp))
+        StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets).putValue(listOf(sftp))
         defaultSharedPreferences.edit().putBoolean("key_other_setting_test", true).commit()
         pathPreferences.edit().putString(viewKey("one"), "one").putString(viewKey("two"), "two").commit()
         HostKeys.replaceText("sftp.example.test\\:22=fingerprint\n")
@@ -220,13 +220,13 @@ class SettingsTransferErrorPathsTest {
         assertTrue(before.defaultPreferences.keys.any { it.startsWith(storagesKey) && it != storagesKey })
         cipher.failEncryption = true
 
-        assertThrows(IOException::class.java) { SettingsTransfer.importFrom(exported) }
+        assertThrows(IOException::class.java) { SettingsTransfer.importFrom(exported, secrets) }
 
         assertEquals(before, snapshot())
         cipher.failEncryption = false
         assertEquals(
             PasswordAuthentication("secret-password"),
-            (StoragesSettingLiveData(R.string.pref_key_storages, emptyList()).valueCompat.single() as SftpServer)
+            (StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets).valueCompat.single() as SftpServer)
                 .authentication
         )
     }
@@ -286,13 +286,13 @@ class SettingsTransferErrorPathsTest {
         pathPreferences.edit().putString(viewKey("one"), "one").putString(viewKey("two"), "two").commit()
         HostKeys.replaceText(hostKeys)
         val pathBefore = pathPreferences.all
-        SettingsTransfer.exportTo(backupUri)
+        SettingsTransfer.exportTo(backupUri, secrets)
         // The export still has the host keys, an import does not take them.
         assertEquals(hostKeys, JSONObject(BackupProvider.file.readText()).getString("sftpHostKeys"))
         pathPreferences.edit().clear().commit()
         HostKeys.replaceText(deviceHostKeys)
 
-        SettingsTransfer.importFrom(SettingsTransfer.read(backupUri))
+        SettingsTransfer.importFrom(SettingsTransfer.read(backupUri), secrets)
 
         assertEquals(pathBefore, pathPreferences.all)
         assertEquals(deviceHostKeys, HostKeys.exportText())

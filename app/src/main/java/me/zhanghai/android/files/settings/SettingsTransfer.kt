@@ -33,10 +33,10 @@ object SettingsTransfer {
     private const val FORMAT = 1
     private const val MAX_BYTES = 8 * 1024 * 1024
 
-    fun exportTo(uri: Uri) {
+    fun exportTo(uri: Uri, secrets: EncryptedSecrets = EncryptedSecrets.default) {
         val json = JSONObject()
             .put("format", FORMAT)
-            .put("preferences", encodePreferences(exportablePreferences()))
+            .put("preferences", encodePreferences(exportablePreferences(secrets)))
             .put("pathPreferences", encodePreferences(pathPreferences().all))
             .put("sftpHostKeys", HostKeys.exportText() ?: JSONObject.NULL)
         // Written straight to the chosen file, without a temporary copy in the cache. Mode "wt":
@@ -65,9 +65,9 @@ object SettingsTransfer {
      * @throws TransferException if [text] is not a settings file of this app
      * @throws IOException if the credentials cannot be encrypted or a setting cannot be stored
      */
-    fun importFrom(text: String) {
+    fun importFrom(text: String, secrets: EncryptedSecrets = EncryptedSecrets.default) {
         val json = validate(text)
-        val prepared = prepareImport(json)
+        val prepared = prepareImport(json, secrets)
         putAll(defaultPreferences(), prepared.preferences)
         putAll(pathPreferences(), prepared.pathPreferences)
         // A file exported from 2.1.7 still has plaintext path suffixes.
@@ -206,20 +206,20 @@ object SettingsTransfer {
         val pathPreferences: Map<String, Any>
     )
 
-    private fun prepareImport(json: JSONObject): PreparedImport {
+    private fun prepareImport(json: JSONObject, secrets: EncryptedSecrets): PreparedImport {
         val preferences = defaultPreferences()
         val storagesKey = application.getString(R.string.pref_key_storages)
         val ftpServerPasswordKey = application.getString(R.string.pref_key_ftp_server_password)
         // Exports do not contain credentials, so remember the current ones for storages that the
         // imported file also has.
-        val previousStorages = readStorages(preferences.all, storagesKey)
+        val previousStorages = readStorages(preferences.all, storagesKey, secrets)
         val values = mergeKept(
             preferences, checkPreferences(decodePreferences(json.getJSONObject("preferences"))),
             keepIfMissing = keysKeptIfMissing() + storagesKey +
                 StoragesSettingLiveData.secretsKey(storagesKey) + ftpServerPasswordKey
         )
-        prepareCredentials(values, storagesKey, previousStorages)
-        prepareFtpServerPassword(values, ftpServerPasswordKey)
+        prepareCredentials(values, storagesKey, previousStorages, secrets)
+        prepareFtpServerPassword(values, ftpServerPasswordKey, secrets)
         return PreparedImport(
             values, checkPathPreferences(decodePreferences(json.getJSONObject("pathPreferences")))
         )
@@ -420,7 +420,7 @@ object SettingsTransfer {
      * password of the built-in FTP server. A storage list still in the old format is exported
      * as JSON without credentials too.
      */
-    private fun exportablePreferences(): Map<String, *> {
+    private fun exportablePreferences(secrets: EncryptedSecrets): Map<String, *> {
         val preferences = defaultPreferences()
         val storagesKey = application.getString(R.string.pref_key_storages)
         val ftpServerPasswordKey = application.getString(R.string.pref_key_ftp_server_password)
@@ -430,20 +430,26 @@ object SettingsTransfer {
         val stored = preferences.getString(storagesKey, null)
         if (stored != null) {
             values[storagesKey] =
-                StorageListJson.encode(readStorages(preferences.all, storagesKey).withoutSecrets())
+                StorageListJson.encode(
+                    readStorages(preferences.all, storagesKey, secrets).withoutSecrets()
+                )
         }
         return values
     }
 
-    private fun readStorages(preferences: Map<String, *>, key: String): List<Storage> {
+    private fun readStorages(
+        preferences: Map<String, *>,
+        key: String,
+        secrets: EncryptedSecrets
+    ): List<Storage> {
         val stored = preferences[key] as? String ?: return emptyList()
         return try {
             if (StorageListJson.isJson(stored)) {
-                val secrets = (preferences[StoragesSettingLiveData.secretsKey(key)] as? String)
-                    ?.let { EncryptedSecrets.decryptOrNull(it) }
+                val storageSecrets = (preferences[StoragesSettingLiveData.secretsKey(key)] as? String)
+                    ?.let { secrets.decryptOrNull(it) }
                     ?.let { StoragesSettingLiveData.decodeSecrets(it) }
                     .orEmpty()
-                StorageListJson.decode(stored).withSecrets(secrets)
+                StorageListJson.decode(stored).withSecrets(storageSecrets)
             } else {
                 StorageListJson.decodeLegacyParcel(stored)
             }
@@ -464,20 +470,21 @@ object SettingsTransfer {
     private fun prepareCredentials(
         values: MutableMap<String, Any>,
         key: String,
-        previousStorages: List<Storage>
+        previousStorages: List<Storage>,
+        secrets: EncryptedSecrets
     ) {
-        val imported = readStorages(values, key)
+        val imported = readStorages(values, key, secrets)
         val previousSecrets = previousStorages.collectSecrets()
         val storages = imported.map { storage ->
             if (storage.isSecretMissing) storage.withSecret(previousSecrets[storage.id]) else storage
         }
-        val secrets = storages.collectSecrets()
+        val storageSecrets = storages.collectSecrets()
         val secretsKey = StoragesSettingLiveData.secretsKey(key)
-        if (secrets.isEmpty()) {
+        if (storageSecrets.isEmpty()) {
             values.remove(secretsKey)
         } else {
             values[secretsKey] = try {
-                EncryptedSecrets.encrypt(StoragesSettingLiveData.encodeSecrets(secrets))
+                secrets.encrypt(StoragesSettingLiveData.encodeSecrets(storageSecrets))
             } catch (e: Exception) {
                 throw IOException("Could not encrypt the storage credentials", e)
             }
@@ -494,13 +501,17 @@ object SettingsTransfer {
      *
      * @throws IOException if the password cannot be encrypted
      */
-    private fun prepareFtpServerPassword(values: MutableMap<String, Any>, key: String) {
+    private fun prepareFtpServerPassword(
+        values: MutableMap<String, Any>,
+        key: String,
+        secrets: EncryptedSecrets
+    ) {
         val stored = values[key] as? String ?: return
-        if (stored.isEmpty() || EncryptedSecrets.isEncrypted(stored)) {
+        if (stored.isEmpty() || secrets.isEncrypted(stored)) {
             return
         }
         values[key] = try {
-            EncryptedSecrets.encrypt(stored)
+            secrets.encrypt(stored)
         } catch (e: Exception) {
             throw IOException("Could not encrypt the FTP server password", e)
         }
