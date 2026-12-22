@@ -41,6 +41,8 @@ internal object OpenCache {
      * Cleans the folders of [directories] (the app's own) in the background, so that the start of the app does
      * not wait for it.
      */
+    // A cleaning in the background must never end the app, whatever goes wrong.
+    @Suppress("TooGenericExceptionCaught")
     fun cleanInBackground() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
