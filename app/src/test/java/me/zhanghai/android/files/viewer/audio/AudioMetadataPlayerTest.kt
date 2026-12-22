@@ -1,0 +1,178 @@
+/*
+ * Copyright (c) 2026 WackEarl
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.viewer.audio
+
+import android.app.Application
+import android.net.Uri
+import android.os.Looper
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.MediaSession
+import com.google.common.collect.ImmutableList
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+
+/**
+ * What the controllers of the session see of the metadata: the player here is a stand-in that
+ * reports what ExoPlayer would report (the tags, with the metadata of the item over them) and
+ * tells its listeners when that changes.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class AudioMetadataPlayerTest {
+    private val context = RuntimeEnvironment.getApplication()
+    private val folderCover = Uri.parse("content://x/cover.png")
+    private val coverBytes = byteArrayOf(9, 8, 7)
+    private val item = AudioMediaItems.create(
+        Uri.parse("content://x/short-4min.mp3"), "short-4min.mp3", folderCover, false
+    )
+    private lateinit var tagPlayer: TagPlayer
+    private lateinit var wrapper: AudioMetadataPlayer
+    private lateinit var session: MediaSession
+    private var controller: MediaController? = null
+
+    private class TagPlayer(private val item: MediaItem) : SimpleBasePlayer(Looper.getMainLooper()) {
+        private var reported: MediaMetadata = item.mediaMetadata
+
+        override fun getState(): State =
+            State.Builder()
+                .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
+                .setPlaylist(
+                    ImmutableList.of(
+                        MediaItemData.Builder("uid")
+                            .setMediaItem(item)
+                            .setMediaMetadata(reported)
+                            .build()
+                    )
+                )
+                .build()
+
+        /** The tags are read: the player reports them with the metadata of the item over them. */
+        fun reportTags(tags: MediaMetadata) {
+            reported = tags.buildUpon().populate(item.mediaMetadata).build()
+            invalidateState()
+        }
+    }
+
+    @Before
+    fun setUp() {
+        tagPlayer = TagPlayer(item)
+        wrapper = AudioMetadataPlayer(tagPlayer)
+        session = MediaSession.Builder(context, wrapper).build()
+    }
+
+    @After
+    fun tearDown() {
+        controller?.release()
+        session.release()
+        tagPlayer.release()
+    }
+
+    private fun idleUntil(condition: () -> Boolean) {
+        val looper = shadowOf(Looper.getMainLooper())
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+        looper.idle()
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "Condition not met on the main looper" }
+            Thread.sleep(2)
+            looper.idleFor(Duration.ofMillis(10))
+        }
+    }
+
+    private fun connect(): MediaController {
+        val future = MediaController.Builder(context, session.token).buildAsync()
+        idleUntil { future.isDone }
+        return future.get().also { controller = it }
+    }
+
+    @Test
+    fun aControllerConnectingBeforeTheTagsSeesTheFallbackThenTheTags() {
+        val controller = connect()
+        assertEquals("short-4min", controller.mediaMetadata.title.toString())
+        assertEquals(folderCover, controller.mediaMetadata.artworkUri)
+
+        tagPlayer.reportTags(
+            MediaMetadata.Builder()
+                .setTitle("Tag Title")
+                .setArtworkData(coverBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                .build()
+        )
+        idleUntil { controller.mediaMetadata.title.toString() == "Tag Title" }
+
+        assertArrayEquals(coverBytes, controller.mediaMetadata.artworkData)
+        assertNull(controller.mediaMetadata.artworkUri)
+    }
+
+    @Test
+    fun tagsWithoutTitleAndCoverKeepTheFallbackInWhatTheControllerHears() {
+        val controller = connect()
+
+        tagPlayer.reportTags(MediaMetadata.Builder().setArtist("Tag Artist").build())
+        idleUntil { controller.mediaMetadata.artist?.toString() == "Tag Artist" }
+
+        assertEquals("short-4min", controller.mediaMetadata.title.toString())
+        assertEquals(folderCover, controller.mediaMetadata.artworkUri)
+        assertNull(controller.mediaMetadata.artworkData)
+    }
+
+    @Test
+    fun aListenerHearsTheMergedMetadataAndTheWrapperAsThePlayerOfOnEvents() {
+        val metadata = mutableListOf<MediaMetadata>()
+        val players = mutableListOf<Player>()
+        val listener = object : Player.Listener {
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                metadata += mediaMetadata
+            }
+
+            override fun onEvents(player: Player, events: Player.Events) {
+                players += player
+            }
+        }
+        wrapper.addListener(listener)
+
+        tagPlayer.reportTags(MediaMetadata.Builder().setArtist("A").build())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("short-4min", metadata.last().title.toString())
+        assertSame(wrapper, players.last())
+    }
+
+    @Test
+    fun aListenerAddedTwiceHearsOnceAndNothingAfterItIsRemoved() {
+        var calls = 0
+        val listener = object : Player.Listener {
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                calls++
+            }
+        }
+        wrapper.addListener(listener)
+        wrapper.addListener(listener)
+
+        tagPlayer.reportTags(MediaMetadata.Builder().setArtist("A").build())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, calls)
+
+        wrapper.removeListener(listener)
+        tagPlayer.reportTags(MediaMetadata.Builder().setArtist("B").build())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, calls)
+    }
+}

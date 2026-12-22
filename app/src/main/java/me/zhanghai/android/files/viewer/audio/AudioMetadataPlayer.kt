@@ -8,7 +8,6 @@ package me.zhanghai.android.files.viewer.audio
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 
 /**
  * The player that the session shows to its controllers: [player] with the metadata that
@@ -20,7 +19,7 @@ import androidx.media3.exoplayer.ExoPlayer
  * metadata of the event. Other events, and the player of `onEvents`, which is this player, go
  * through as they are.
  */
-class AudioMetadataPlayer(player: ExoPlayer) : ForwardingPlayer(player) {
+class AudioMetadataPlayer(player: Player) : ForwardingPlayer(player) {
     private val listeners = mutableMapOf<Player.Listener, Player.Listener>()
 
     override fun getMediaMetadata(): MediaMetadata =

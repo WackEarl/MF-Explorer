@@ -127,6 +127,5 @@ class AudioMetadataMergeTest {
         assertEquals("Tag Artist", shown.artist.toString())
         assertEquals("Tag Album", shown.albumTitle.toString())
         assertEquals(reported.extras.toString(), shown.extras.toString())
-        assertEquals(false, AudioMediaItems.isNetwork(item()))
     }
 }

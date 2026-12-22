@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.settings.Settings
 import org.junit.After
@@ -75,6 +76,12 @@ class AudioPlaybackServiceTest {
         }
     }
 
+    private fun connect(context: android.content.Context, session: androidx.media3.session.MediaSession): MediaController {
+        val future = MediaController.Builder(context, session.token).buildAsync()
+        idleUntil { future.isDone }
+        return future.get()
+    }
+
     private fun item(name: String) =
         AudioMediaItems.create(Uri.parse("content://com.example/$name"), "$name.mp3", null, false)
 
@@ -83,9 +90,47 @@ class AudioPlaybackServiceTest {
         val controller = createService()
         val service = controller.get()
 
-        val player = service.currentSession!!.player as ExoPlayer
+        val player = service.currentPlayer!!
         assertEquals(C.USAGE_MEDIA, player.audioAttributes.usage)
         assertEquals(C.AUDIO_CONTENT_TYPE_MUSIC, player.audioAttributes.contentType)
+    }
+
+    @Test
+    fun theSessionShowsItsControllersTheMetadataWrapperNotThePlayer() {
+        val service = createService().get()
+
+        assertTrue(service.currentSession!!.player is AudioMetadataPlayer)
+        assertFalse(service.currentSession!!.player is ExoPlayer)
+        assertTrue(service.currentPlayer is ExoPlayer)
+    }
+
+    @Test
+    fun aControllerSeesTheFileNameAndFolderCoverWhereTheTagsHaveNone() {
+        val service = createService().get()
+        val controller = connect(context, service.currentSession!!)
+        try {
+            // The controller is connected first: what it sees afterwards is what the session
+            // took from the change event, not what it asked the player on connecting.
+            service.currentPlayer!!.setMediaItems(
+                listOf(
+                    AudioMediaItems.create(
+                        Uri.parse("content://com.example/short-4min.mp3"),
+                        "short-4min.mp3",
+                        Uri.parse("content://com.example/cover.png"),
+                        false
+                    )
+                )
+            )
+
+            idleUntil { controller.mediaMetadata.title != null }
+
+            assertEquals("short-4min", controller.mediaMetadata.title.toString())
+            assertEquals(
+                Uri.parse("content://com.example/cover.png"), controller.mediaMetadata.artworkUri
+            )
+        } finally {
+            controller.release()
+        }
     }
 
     @Test
@@ -113,7 +158,7 @@ class AudioPlaybackServiceTest {
     @Test
     fun shuffledQueueStartsWithTheCurrentFile() {
         val controller = createService()
-        val player = controller.get().currentSession!!.player as ExoPlayer
+        val player = controller.get().currentPlayer!!
         player.setMediaItems((0 until 12).map { item("f$it") }, 5, C.TIME_UNSET)
         shadowOf(Looper.getMainLooper()).idle()
 
