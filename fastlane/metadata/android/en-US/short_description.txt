@@ -1,1 +1,1 @@
-Open source file manager, a modified fork of Material Files
+File manager for local files and network storage: SFTP, SMB, FTP, WebDAV, NFS
