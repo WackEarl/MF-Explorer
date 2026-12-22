@@ -15,6 +15,8 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -65,6 +67,8 @@ class AudioMetadataPlayerTest {
                 )
                 .build()
 
+        override fun handleRelease(): ListenableFuture<*> = Futures.immediateVoidFuture()
+
         /** The tags are read: the player reports them with the metadata of the item over them. */
         fun reportTags(tags: MediaMetadata) {
             reported = tags.buildUpon().populate(item.mediaMetadata).build()
@@ -75,6 +79,9 @@ class AudioMetadataPlayerTest {
     @Before
     fun setUp() {
         tagPlayer = TagPlayer(item)
+        // A stand-in player takes its first state when it is first asked, and tells nothing of
+        // what changed before that.
+        tagPlayer.playbackState
         wrapper = AudioMetadataPlayer(tagPlayer)
         session = MediaSession.Builder(context, wrapper).build()
     }
