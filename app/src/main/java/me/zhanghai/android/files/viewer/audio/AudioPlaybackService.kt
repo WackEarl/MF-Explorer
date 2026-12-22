@@ -26,12 +26,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.extractor.DefaultExtractorsFactory
-import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.isFileProviderUri
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.logFailure
@@ -106,11 +104,7 @@ class AudioPlaybackService : MediaSessionService() {
         player.addListener(PlayerListener())
         Settings.AUDIO_PAUSE_ON_HEADPHONES_UNPLUG.observeForever(headphonesObserver)
 
-        setMediaNotificationProvider(
-            DefaultMediaNotificationProvider.Builder(this)
-                .setChannelName(R.string.audio_player_notification_channel)
-                .build()
-        )
+        setMediaNotificationProvider(AudioNotificationProvider(this))
         session = MediaSession.Builder(this, AudioMetadataPlayer(player))
             .setCallback(SessionCallback())
             .setSessionActivity(createSessionActivity())

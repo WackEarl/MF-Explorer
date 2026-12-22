@@ -55,8 +55,8 @@ class AudioPlayRequestTest {
         assertEquals(3, request.items.size)
         assertEquals(1, request.startIndex)
         assertEquals(paths[1].fileProviderUri.toString(), request.items[1].mediaId)
-        assertEquals("b", request.items[1].mediaMetadata.title.toString())
-        assertEquals(cover.fileProviderUri, request.items[0].mediaMetadata.artworkUri)
+        assertEquals("b", AudioMediaItems.fileTitleOf(request.items[1].mediaMetadata))
+        assertEquals(cover.fileProviderUri, AudioMediaItems.folderCoverOf(request.items[0].mediaMetadata))
     }
 
     @Test
@@ -78,7 +78,7 @@ class AudioPlayRequestTest {
 
         assertEquals(1, request.items.size)
         assertEquals(path("x.mp3").fileProviderUri.toString(), request.items[0].mediaId)
-        assertEquals("x", request.items[0].mediaMetadata.title.toString())
+        assertEquals("x", AudioMediaItems.fileTitleOf(request.items[0].mediaMetadata))
     }
 
     @Test
@@ -139,7 +139,7 @@ class AudioPlayRequestTest {
             "me.zhanghai.android.files.viewer.audio.extra.COVER_URI", "content://evil/cover"
         )
         val request = AudioPlayRequest.fromIntent(intent, true) as AudioPlayRequest.Play
-        assertNull(request.items[0].mediaMetadata.artworkUri)
+        assertNull(AudioMediaItems.folderCoverOf(request.items[0].mediaMetadata))
         assertFalse(request.items.isEmpty())
     }
 }
