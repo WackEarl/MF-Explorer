@@ -46,39 +46,60 @@ class AudioMetadataPlayerTest {
     private val item = AudioMediaItems.create(
         Uri.parse("content://x/short-4min.mp3"), "short-4min.mp3", folderCover, false
     )
+    private val secondCover = Uri.parse("content://x/other/cover.png")
+    private val secondItem = AudioMediaItems.create(
+        Uri.parse("content://x/second.mp3"), "second.mp3", secondCover, false
+    )
     private lateinit var tagPlayer: TagPlayer
     private lateinit var wrapper: AudioMetadataPlayer
     private lateinit var session: MediaSession
     private var controller: MediaController? = null
 
-    private class TagPlayer(private val item: MediaItem) : SimpleBasePlayer(Looper.getMainLooper()) {
-        private var reported: MediaMetadata = item.mediaMetadata
+    private class TagPlayer(private val items: List<MediaItem>) :
+        SimpleBasePlayer(Looper.getMainLooper()) {
+        private val reported = items.map { it.mediaMetadata }.toMutableList()
+        private var index = 0
 
         override fun getState(): State =
             State.Builder()
                 .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
                 .setPlaylist(
-                    ImmutableList.of(
-                        MediaItemData.Builder("uid")
-                            .setMediaItem(item)
-                            .setMediaMetadata(reported)
-                            .build()
+                    ImmutableList.copyOf(
+                        items.mapIndexed { i, item ->
+                            MediaItemData.Builder("uid$i")
+                                .setMediaItem(item)
+                                .setMediaMetadata(reported[i])
+                                .build()
+                        }
                     )
                 )
+                .setCurrentMediaItemIndex(index)
                 .build()
+
+        override fun handleSeek(
+            mediaItemIndex: Int,
+            positionMs: Long,
+            seekCommand: Int
+        ): ListenableFuture<*> {
+            index = mediaItemIndex
+            return Futures.immediateVoidFuture()
+        }
 
         override fun handleRelease(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
-        /** The tags are read: the player reports them with the metadata of the item over them. */
+        /**
+         * The tags of the current item are read: the player reports them with the metadata of the
+         * item over them.
+         */
         fun reportTags(tags: MediaMetadata) {
-            reported = tags.buildUpon().populate(item.mediaMetadata).build()
+            reported[index] = tags.buildUpon().populate(items[index].mediaMetadata).build()
             invalidateState()
         }
     }
 
     @Before
     fun setUp() {
-        tagPlayer = TagPlayer(item)
+        tagPlayer = TagPlayer(listOf(item, secondItem))
         // A stand-in player takes its first state when it is first asked, and tells nothing of
         // what changed before that.
         tagPlayer.playbackState
@@ -181,5 +202,36 @@ class AudioMetadataPlayerTest {
         tagPlayer.reportTags(MediaMetadata.Builder().setArtist("B").build())
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, calls)
+    }
+
+    @Test
+    fun aControllerSeesTheFileNameAndFolderCoverOfTheNextItemWhereBothHaveNoTags() {
+        val controller = connect()
+        assertEquals("short-4min", controller.mediaMetadata.title.toString())
+
+        // The tags of both items are the same (none): the player reports no change of metadata,
+        // since MediaMetadata.equals ignores the extras where the fallback is.
+        tagPlayer.seekTo(1, 0)
+        idleUntil { controller.currentMediaItemIndex == 1 }
+        idleUntil { controller.mediaMetadata.title.toString() == "second" }
+
+        assertEquals(secondCover, controller.mediaMetadata.artworkUri)
+    }
+
+    @Test
+    fun aListenerHearsTheMetadataOfTheNextItemWhereBothHaveNoTags() {
+        val titles = mutableListOf<String>()
+        wrapper.addListener(
+            object : Player.Listener {
+                override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                    titles += mediaMetadata.title.toString()
+                }
+            }
+        )
+
+        tagPlayer.seekTo(1, 0)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("second", titles.last())
     }
 }

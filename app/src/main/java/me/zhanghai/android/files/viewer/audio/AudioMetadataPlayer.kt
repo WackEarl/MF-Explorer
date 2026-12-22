@@ -24,6 +24,15 @@ import java.lang.reflect.Proxy
  * on as it is. So the listeners that the session adds are wrapped, and the wrapper merges the
  * metadata of the event. Other events go through as they are, and the player of `onEvents` is
  * this player, which the [ForwardingPlayer] already takes care of.
+ *
+ * A change from one item to the next is also told as a change of the metadata, even where the
+ * player says nothing of it: the tags of two files without tags are the same to
+ * [MediaMetadata.equals], which leaves the extras (the fallback) out, so the player does not see
+ * a change and the controllers would keep the file name and the cover of the item before.
+ *
+ * The wrapper finds `onMediaMetadataChanged` and `onMediaItemTransition` by their names, which
+ * R8 must not change: see the keep rule in `proguard-rules.pro` and
+ * `.github/scripts/check-r8-listener-names.sh`, which the release smoke test runs.
  */
 @OptIn(UnstableApi::class)
 class AudioMetadataPlayer(player: Player) : ForwardingPlayer(player) {
@@ -36,7 +45,7 @@ class AudioMetadataPlayer(player: Player) : ForwardingPlayer(player) {
         if (listeners.containsKey(listener)) {
             return
         }
-        val wrapper = MergingListener(listener).asListener()
+        val wrapper = MergingListener(listener) { super.getMediaMetadata() }.asListener()
         listeners[listener] = wrapper
         super.addListener(wrapper)
     }
@@ -50,7 +59,10 @@ class AudioMetadataPlayer(player: Player) : ForwardingPlayer(player) {
      * `Player.Listener` has a default method for each event and Kotlin's delegation does not pass
      * those on: a wrapper made with it would swallow all events but the ones it overrides.
      */
-    private class MergingListener(private val delegate: Player.Listener) : InvocationHandler {
+    private class MergingListener(
+        private val delegate: Player.Listener,
+        private val currentMetadata: () -> MediaMetadata
+    ) : InvocationHandler {
         fun asListener(): Player.Listener =
             Proxy.newProxyInstance(
                 Player.Listener::class.java.classLoader,
@@ -65,8 +77,14 @@ class AudioMetadataPlayer(player: Player) : ForwardingPlayer(player) {
                 method.name == "equals" && arguments.size == 1 -> proxy === arguments[0]
                 method.name == "hashCode" && arguments.isEmpty() -> System.identityHashCode(proxy)
                 method.name == "toString" && arguments.isEmpty() -> "Merging($delegate)"
-                method.name == "onMediaMetadataChanged" && arguments.size == 1 ->
-                    call(method, arrayOf(AudioMetadataMerge.forDisplay(arguments[0] as MediaMetadata)))
+                method.name == "onMediaMetadataChanged" && arguments.size == 1 -> {
+                    delegate.onMediaMetadataChanged(AudioMetadataMerge.forDisplay(arguments[0] as MediaMetadata))
+                    null
+                }
+                method.name == "onMediaItemTransition" && arguments.size == 2 ->
+                    call(method, arguments).also {
+                        delegate.onMediaMetadataChanged(AudioMetadataMerge.forDisplay(currentMetadata()))
+                    }
                 else -> call(method, arguments)
             }
         }
