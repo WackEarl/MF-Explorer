@@ -70,7 +70,7 @@ class SettingsTransferAllowlistTest {
 
     @Before
     fun setUp() {
-        SecretCiphers.default = TestCipher()
+        EncryptedSecrets.replaceDefaultForTesting(TestCipher())
         Class.forName("me.zhanghai.android.files.app.AppProviderKt")
             .getDeclaredField("application")
             .apply { isAccessible = true }
@@ -85,7 +85,7 @@ class SettingsTransferAllowlistTest {
 
     @After
     fun tearDown() {
-        SecretCiphers.default = KeystoreSecretCipher
+        EncryptedSecrets.resetDefaultForTesting()
         // Removing a key (unlike clear) tells the live settings of the app, which outlive the test,
         // so that the values these tests import do not leak into other tests.
         val editor = defaultSharedPreferences.edit()
