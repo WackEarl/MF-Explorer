@@ -97,9 +97,6 @@ class LayerRulesTest {
         )
 
         val ALLOWED_PROVIDER_VIOLATIONS = mapOf(
-            // Removed by #476 step 2; this entry is dropped in step 3.
-            "provider/common/LocalWatchService.kt -> filelist.FolderPreviewLoader" to
-                "#476: the preview cache listens to path changes instead",
             "provider/common/WalkFileTreeSearchable.kt -> trash.TrashLocations" to "#477",
             "provider/common/RemoteConnectionInvalidator.kt -> settings.Settings" to "#477",
             "provider/common/RemoteConnectionInvalidator.kt -> storage.Storage" to "#477",

@@ -10,10 +10,13 @@ import me.zhanghai.android.files.filelist.FolderPreviewCacheKey
 import me.zhanghai.android.files.filelist.FolderPreviewLoader
 import me.zhanghai.android.files.filelist.FolderPreviewSummary
 import me.zhanghai.android.files.provider.common.LocalWatchService
+import me.zhanghai.android.files.provider.common.PathChangeListener
+import me.zhanghai.android.files.provider.common.PathChangeNotifier
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,5 +96,36 @@ class PreviewCacheInvalidationTest {
 
         assertNull(FolderPreviewLoader.sharedCache.get(key))
         assertEquals(before + 1, FolderPreviewLoader.sharedCache.invalidations.value)
+    }
+
+    @Test
+    fun aThrowingListenerDoesNotSkipTheJobCleanup() {
+        val fs = harness.newFileSystem()
+        val throwing = PathChangeListener { throw IllegalStateException("listener failed") }
+        PathChangeNotifier.addListener(throwing)
+        try {
+            val job = CleanupJob(listOf(fs.path("/a/f.txt")))
+
+            harness.run(job)
+
+            assertTrue(job.finished)
+            assertTrue(FileJobProgress.current().none { it.id == job.id })
+        } finally {
+            PathChangeNotifier.removeListener(throwing)
+        }
+    }
+
+    private class CleanupJob(private val paths: List<Path>) : FileJob() {
+        var finished = false
+
+        override fun run() {
+            FileJobProgress.upsert(id, "test", null, 1, 0, false, false)
+        }
+
+        override fun previewCachePathsToInvalidate(): Collection<Path> = paths
+
+        override fun onFinished() {
+            finished = true
+        }
     }
 }
