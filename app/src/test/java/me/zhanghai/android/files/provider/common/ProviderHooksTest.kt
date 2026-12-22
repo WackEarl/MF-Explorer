@@ -7,6 +7,7 @@ package me.zhanghai.android.files.provider.common
 
 import java8.nio.file.Path
 import me.zhanghai.android.files.app.installProviderHooks
+import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.provider.archive.archiver.ArchiveReader
 import me.zhanghai.android.files.provider.root.RootStrategy
 import me.zhanghai.android.files.provider.root.RootablePath
@@ -35,6 +36,9 @@ class ProviderHooksTest {
             .getDeclaredField("application")
             .apply { isAccessible = true }
             .set(null, RuntimeEnvironment.getApplication())
+        if (!FileSystemProviders.isInstalled) {
+            FileSystemProviders.install()
+        }
         installProviderHooks()
     }
 
