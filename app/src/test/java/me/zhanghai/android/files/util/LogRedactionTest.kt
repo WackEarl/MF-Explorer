@@ -24,6 +24,25 @@ class LogRedactionTest {
     }
 
     @Test
+    fun aPasswordInAUrlIsNotLogged() {
+        val withPassword = LogRedaction.text(
+            "Cannot connect to ftp://alice:Secr3t@nas.example.org/data"
+        )
+        for (private in listOf("alice", "Secr3t", "nas.example.org")) {
+            assertFalse("$private in $withPassword", private in withPassword)
+        }
+
+        val withoutPassword = LogRedaction.text("Cannot connect to sftp://bob@host:2222/p")
+        for (private in listOf("bob", "host")) {
+            assertFalse("$private in $withoutPassword", private in withoutPassword)
+        }
+
+        // An address without user info is still replaced as before.
+        val nfs = LogRedaction.text("Cannot connect to nfs://10.0.0.5:/export")
+        assertFalse(nfs, "10.0.0.5" in nfs)
+    }
+
+    @Test
     fun aShareUriAndAddressAreReplaced() {
         val text = LogRedaction.text(
             "open failed: nfs://192.168.0.233/private-share/Holiday on NAS.jpg"
