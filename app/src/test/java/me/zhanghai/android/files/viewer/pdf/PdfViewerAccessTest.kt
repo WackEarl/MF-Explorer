@@ -109,7 +109,7 @@ class PdfViewerAccessTest {
         val activity = Robolectric.buildActivity(PdfViewerActivity::class.java, intent).create().get()
         assertNull(activity.supportActionBar!!.subtitle)
         activity.onDocumentLoaded(isSearchAvailable = true, pageCount = 12)
-        activity.onFirstVisiblePageChanged(2)
+        activity.onCurrentPageChanged(2)
         assertEquals("Page 3 of 12", activity.supportActionBar!!.subtitle.toString())
 
         val state = android.os.Bundle()

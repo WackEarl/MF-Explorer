@@ -73,7 +73,9 @@ class PdfDocumentFragment : PdfViewerFragment() {
                     zoomLevel: Float
                 ) {
                     if (pdfView.pdfDocument != null) {
-                        (activity as? PdfViewerActivity)?.onFirstVisiblePageChanged(firstVisiblePage)
+                        (activity as? PdfViewerActivity)?.onCurrentPageChanged(
+                            currentPage(pdfView, firstVisiblePage, pageLocations)
+                        )
                     }
                 }
             }
@@ -159,6 +161,19 @@ class PdfDocumentFragment : PdfViewerFragment() {
 }
 
 private const val FAILURE_LOG_TAG = "PdfDocumentFragment"
+
+/**
+ * The page the reader is on: the one at the centre of the view, which is also the one the saved
+ * reading position and a jump to a page put there. The library's first visible page counts a strip
+ * of the page above, so it is only the fallback while no page location is known.
+ */
+private fun currentPage(view: PdfView, firstVisiblePage: Int, pageLocations: SparseArray<RectF>): Int {
+    val size = pageLocations.size()
+    val pages = IntArray(size) { pageLocations.keyAt(it) }
+    val tops = FloatArray(size) { pageLocations.valueAt(it).top }
+    val bottoms = FloatArray(size) { pageLocations.valueAt(it).bottom }
+    return pageAtViewCenter(pages, tops, bottoms, view.height.toFloat()) ?: firstVisiblePage
+}
 
 /**
  * Scrolls [view] to the position saved for [key] and sets the zoom relative to [initialZoomPerWidth]. A

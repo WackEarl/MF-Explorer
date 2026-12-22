@@ -17,6 +17,32 @@ import me.zhanghai.android.files.R
 internal fun parsePageNumber(input: CharSequence?, pageCount: Int): Int? =
     input?.toString()?.trim()?.toIntOrNull()?.takeIf { it in 1..pageCount }
 
+/**
+ * The 0-based page that is at the vertical centre of a view [viewHeight] tall, or `null` without
+ * pages. [pages], [tops] and [bottoms] are parallel: a visible page and where it lies in the view.
+ * The page that covers the centre wins; if none does, the one nearest to it, the lower page on a
+ * tie. The first visible page is no good for this: after a jump to a page the view can leave a
+ * strip of the page before at its top, which would make the indicator name that page instead.
+ */
+internal fun pageAtViewCenter(
+    pages: IntArray,
+    tops: FloatArray,
+    bottoms: FloatArray,
+    viewHeight: Float
+): Int? {
+    val center = viewHeight / 2f
+    var best: Int? = null
+    var bestDistance = Float.MAX_VALUE
+    for (i in pages.indices) {
+        val distance = maxOf(tops[i] - center, center - bottoms[i], 0f)
+        if (distance < bestDistance || (distance == bestDistance && pages[i] < (best ?: Int.MAX_VALUE))) {
+            best = pages[i]
+            bestDistance = distance
+        }
+    }
+    return best
+}
+
 /** The toolbar subtitle for the 0-based [page], which is kept within the document. */
 internal fun Context.pdfPageIndicator(page: Int, pageCount: Int): String =
     getString(

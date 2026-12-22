@@ -42,7 +42,8 @@ class PdfViewerActivity : AppActivity() {
     // Zero until the document has loaded; the page indicator and the go-to-page entry depend on it.
     private var pageCount = 0
 
-    private var firstVisiblePage = 0
+    // The 0-based page at the centre of the view: the one the indicator names and the dialog offers.
+    private var currentPage = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,7 +63,7 @@ class PdfViewerActivity : AppActivity() {
         documentUri = uri
         isSearchAvailable = savedInstanceState?.getBoolean(STATE_SEARCH_AVAILABLE) ?: false
         pageCount = savedInstanceState?.getInt(STATE_PAGE_COUNT) ?: 0
-        firstVisiblePage = savedInstanceState?.getInt(STATE_FIRST_VISIBLE_PAGE) ?: 0
+        currentPage = savedInstanceState?.getInt(STATE_CURRENT_PAGE) ?: 0
 
         val binding = PdfViewerActivityBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -70,7 +71,7 @@ class PdfViewerActivity : AppActivity() {
         supportActionBar!!.setDisplayHomeAsUpEnabled(true)
         title = intent.extraPath?.fileName?.toString() ?: queryDisplayName(uri)
             ?: getString(R.string.pdf_viewer_title)
-        supportActionBar?.setPdfPageIndicator(this, firstVisiblePage, pageCount)
+        supportActionBar?.setPdfPageIndicator(this, currentPage, pageCount)
 
         // After a configuration change the restored fragment keeps its document, so only load it
         // for a new activity.
@@ -103,13 +104,13 @@ class PdfViewerActivity : AppActivity() {
             this.pageCount = pageCount
             invalidateOptionsMenu()
         }
-        supportActionBar?.setPdfPageIndicator(this, firstVisiblePage, pageCount)
+        supportActionBar?.setPdfPageIndicator(this, currentPage, pageCount)
     }
 
-    /** Called by the fragment whenever the viewport changes, with the 0-based first page in it. */
-    internal fun onFirstVisiblePageChanged(page: Int) {
-        firstVisiblePage = page
-        supportActionBar?.setPdfPageIndicator(this, firstVisiblePage, pageCount)
+    /** Called by the fragment whenever the viewport changes, with the 0-based page at its centre. */
+    internal fun onCurrentPageChanged(page: Int) {
+        currentPage = page
+        supportActionBar?.setPdfPageIndicator(this, currentPage, pageCount)
     }
 
     internal val documentFragment: PdfDocumentFragment?
@@ -126,7 +127,7 @@ class PdfViewerActivity : AppActivity() {
 
         outState.putBoolean(STATE_SEARCH_AVAILABLE, isSearchAvailable)
         outState.putInt(STATE_PAGE_COUNT, pageCount)
-        outState.putInt(STATE_FIRST_VISIBLE_PAGE, firstVisiblePage)
+        outState.putInt(STATE_CURRENT_PAGE, currentPage)
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -147,7 +148,7 @@ class PdfViewerActivity : AppActivity() {
                 true
             }
             R.id.action_go_to_page -> {
-                GoToPageDialogFragment.newInstance(pageCount, firstVisiblePage)
+                GoToPageDialogFragment.newInstance(pageCount, currentPage)
                     .show(supportFragmentManager, GO_TO_PAGE_TAG)
                 true
             }
@@ -182,7 +183,7 @@ class PdfViewerActivity : AppActivity() {
         private const val GO_TO_PAGE_TAG = "pdf_go_to_page_dialog"
         private const val STATE_SEARCH_AVAILABLE = "search_available"
         private const val STATE_PAGE_COUNT = "page_count"
-        private const val STATE_FIRST_VISIBLE_PAGE = "first_visible_page"
+        private const val STATE_CURRENT_PAGE = "current_page"
     }
 }
 
