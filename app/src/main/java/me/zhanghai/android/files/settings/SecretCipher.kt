@@ -71,9 +71,3 @@ object KeystoreSecretCipher : SecretCipher {
         return generator.generateKey()
     }
 }
-
-/** The cipher used for stored secrets. Tests replace it because the Keystore is not on the JVM. */
-object SecretCiphers {
-    @Volatile
-    var default: SecretCipher = KeystoreSecretCipher
-}
