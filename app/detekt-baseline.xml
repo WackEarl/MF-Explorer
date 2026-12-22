@@ -69,7 +69,7 @@
     <ID>CyclomaticComplexMethod:EditSftpServerFragment.kt$EditSftpServerFragment$private fun getServerOrSetError(): SftpServer?</ID>
     <ID>CyclomaticComplexMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
     <ID>CyclomaticComplexMethod:EditSmbServerFragment.kt$EditSmbServerFragment$private fun getServerOrSetError(): SmbServer?</ID>
-    <ID>CyclomaticComplexMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$private fun getServerOrSetError(): WebDavServer?</ID>
+    <ID>CyclomaticComplexMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$override fun getServerOrSetError(): WebDavServer?</ID>
     <ID>CyclomaticComplexMethod:ExifThumbnail.kt$ExifThumbnail$fun decodeDetailed(source: BufferedSource, width: Int, height: Int, scale: Scale): Decoded</ID>
     <ID>CyclomaticComplexMethod:ExifThumbnail.kt$ExifThumbnail$private fun Bitmap.cropBars(content: Rect): Bitmap?</ID>
     <ID>CyclomaticComplexMethod:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment$override fun onCreateDialog(savedInstanceState: Bundle?): Dialog</ID>
@@ -269,7 +269,7 @@
     <ID>LongMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
     <ID>LongMethod:EditSmbServerFragment.kt$EditSmbServerFragment$private fun getServerOrSetError(): SmbServer?</ID>
     <ID>LongMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
-    <ID>LongMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$private fun getServerOrSetError(): WebDavServer?</ID>
+    <ID>LongMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$override fun getServerOrSetError(): WebDavServer?</ID>
     <ID>LongMethod:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment$override fun onCreateDialog(savedInstanceState: Bundle?): Dialog</ID>
     <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
     <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.delete( path: Path, transferInfo: TransferInfo?, actionAllInfo: ActionAllInfo, isDirectory: Boolean? = null )</ID>
@@ -1018,7 +1018,6 @@
     <ID>TooManyFunctions:EditFtpServerFragment.kt$EditFtpServerFragment : Fragment</ID>
     <ID>TooManyFunctions:EditNfsServerFragment.kt$EditNfsServerFragment : Fragment</ID>
     <ID>TooManyFunctions:EditSftpServerFragment.kt$EditSftpServerFragment : Fragment</ID>
-    <ID>TooManyFunctions:EditWebDavServerFragment.kt$EditWebDavServerFragment : Fragment</ID>
     <ID>TooManyFunctions:FileByteChannel.kt$FileByteChannel : AbstractFileByteChannel</ID>
     <ID>TooManyFunctions:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment : AppCompatDialogFragment</ID>
     <ID>TooManyFunctions:FileJobService.kt$FileJobService$Companion</ID>
