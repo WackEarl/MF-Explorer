@@ -54,6 +54,7 @@ class TrashReviewFixesTest {
         me.zhanghai.android.files.settings.Settings.ROOT_STRATEGY.putValue(
             me.zhanghai.android.files.provider.root.RootStrategy.NEVER
         )
+        me.zhanghai.android.files.app.installProviderHooks()
         base = folder.newFolder("storage")
         fileSystem = JvmTestFileSystem(base)
         root = fileSystem.path("/")
