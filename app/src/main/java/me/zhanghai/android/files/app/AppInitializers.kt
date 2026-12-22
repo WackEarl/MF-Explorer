@@ -78,7 +78,8 @@ private fun initializeFileSystemProviders() {
     SmbClient.authenticator = SmbServerAuthenticator
     WebDavClient.authenticator = WebDavServerAuthenticator
     NfsNetworkMonitor.register(application)
-    RemoteConnectionInvalidator.register(application)
+    RemoteConnectionInvalidator.register(application, Settings.STORAGES)
+    installProviderHooks()
 }
 
 private fun initializeLiveDataObjects() {
