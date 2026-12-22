@@ -106,8 +106,6 @@ class SettingsTransferErrorPathsTest {
         }
     }
 
-    private lateinit var cipher: TestCipher
-    private lateinit var secrets: EncryptedSecrets
     private lateinit var storagesKey: String
     private lateinit var backupUri: Uri
 
@@ -134,8 +132,7 @@ class SettingsTransferErrorPathsTest {
             .getDeclaredField("application")
             .apply { isAccessible = true }
             .set(null, RuntimeEnvironment.getApplication())
-        cipher = TestCipher()
-        secrets = EncryptedSecrets(cipher)
+        cipher.failEncryption = false
         storagesKey = application.getString(R.string.pref_key_storages)
         defaultSharedPreferences.edit().clear().commit()
         pathPreferences.edit().clear().commit()
@@ -226,8 +223,10 @@ class SettingsTransferErrorPathsTest {
         cipher.failEncryption = false
         assertEquals(
             PasswordAuthentication("secret-password"),
-            (StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets).valueCompat.single() as SftpServer)
-                .authentication
+            (
+                StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets)
+                    .valueCompat.single() as SftpServer
+            ).authentication
         )
     }
 
@@ -320,6 +319,11 @@ class SettingsTransferErrorPathsTest {
     }
 
     private companion object {
+        // One cipher for all tests, see StorageCredentialsTest: a setting that an earlier test
+        // left listening for changes keeps the EncryptedSecrets it was built with.
+        val cipher = TestCipher()
+        val secrets = EncryptedSecrets(cipher)
+
         const val AUTHORITY = "test.settings"
     }
 }
