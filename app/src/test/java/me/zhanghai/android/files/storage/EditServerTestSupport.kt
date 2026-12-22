@@ -3,7 +3,7 @@
  * All Rights Reserved.
  */
 
-@file:Suppress("MatchingDeclaration") // helpers plus one class; the file is named after the helpers
+@file:Suppress("MatchingDeclarationName") // helpers plus one class; the file is named after the helpers
 
 package me.zhanghai.android.files.storage
 
