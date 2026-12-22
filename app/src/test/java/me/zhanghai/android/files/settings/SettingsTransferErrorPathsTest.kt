@@ -133,6 +133,7 @@ class SettingsTransferErrorPathsTest {
             .apply { isAccessible = true }
             .set(null, RuntimeEnvironment.getApplication())
         cipher.failEncryption = false
+        EncryptedSecrets.replaceDefaultForTesting(cipher)
         storagesKey = application.getString(R.string.pref_key_storages)
         defaultSharedPreferences.edit().clear().commit()
         pathPreferences.edit().clear().commit()
@@ -148,6 +149,7 @@ class SettingsTransferErrorPathsTest {
 
     @After
     fun tearDown() {
+        EncryptedSecrets.resetDefaultForTesting()
         BackupProvider.file.delete()
     }
 
@@ -319,10 +321,11 @@ class SettingsTransferErrorPathsTest {
     }
 
     private companion object {
-        // One cipher for all tests, see StorageCredentialsTest: a setting that an earlier test
-        // left listening for changes keeps the EncryptedSecrets it was built with.
+        // One cipher for all tests. A setting that an earlier test left listening for changes keeps
+        // the EncryptedSecrets it was built with, so the tests use the default one, whose cipher
+        // setUp replaces (see StorageCredentialsTest), not an instance of their own.
         val cipher = TestCipher()
-        val secrets = EncryptedSecrets(cipher)
+        val secrets = EncryptedSecrets.default
 
         const val AUTHORITY = "test.settings"
     }

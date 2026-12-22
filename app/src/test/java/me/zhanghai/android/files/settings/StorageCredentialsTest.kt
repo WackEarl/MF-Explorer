@@ -34,6 +34,7 @@ import me.zhanghai.android.files.util.toBase64
 import me.zhanghai.android.files.util.use
 import me.zhanghai.android.files.util.valueCompat
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -124,6 +125,9 @@ class StorageCredentialsTest {
             .set(null, RuntimeEnvironment.getApplication())
         cipher.failEncryption = false
         cipher.failDecryption = false
+        // Settings.STORAGES (production setting, may still listen from earlier test classes) keeps
+        // EncryptedSecrets.default; point it at this class's cipher for every test.
+        EncryptedSecrets.replaceDefaultForTesting(cipher)
         storagesKey = application.getString(R.string.pref_key_storages)
         secretsKey = StoragesSettingLiveData.secretsKey(storagesKey)
         ftpServerPasswordKey = application.getString(R.string.pref_key_ftp_server_password)
@@ -131,6 +135,11 @@ class StorageCredentialsTest {
         if (!FileSystemProviders.isInstalled) {
             FileSystemProviders.install()
         }
+    }
+
+    @After
+    fun tearDown() {
+        EncryptedSecrets.resetDefaultForTesting()
     }
 
     /** Everything stored in the default preferences, as one text. */
@@ -225,8 +234,6 @@ class StorageCredentialsTest {
      */
     @Test
     fun savingStoragesWorksWhileTheNavigationDrawerObservesThemWithoutAPrimaryVolume() {
-        // Settings.STORAGES is the production setting, which keeps EncryptedSecrets.default.
-        EncryptedSecrets.replaceDefaultForTesting(cipher)
         Settings.STORAGES.putValue(listOf(FileSystemRoot(null, true)))
         val fileList = Robolectric.buildActivity(
             FileListActivity::class.java,
@@ -256,7 +263,6 @@ class StorageCredentialsTest {
             )
         } finally {
             fileList.pause().stop().destroy()
-            EncryptedSecrets.resetDefaultForTesting()
         }
     }
 
