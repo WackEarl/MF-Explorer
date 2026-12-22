@@ -16,9 +16,8 @@ import com.google.android.material.textfield.TextInputEditText
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.app.defaultSharedPreferences
 import me.zhanghai.android.files.provider.FileSystemProviders
-import me.zhanghai.android.files.settings.KeystoreSecretCipher
+import me.zhanghai.android.files.settings.EncryptedSecrets
 import me.zhanghai.android.files.settings.SecretCipher
-import me.zhanghai.android.files.settings.SecretCiphers
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.putArgs
@@ -58,7 +57,7 @@ fun setUpEditServerTest() {
         .getDeclaredField("application")
         .apply { isAccessible = true }
         .set(null, RuntimeEnvironment.getApplication())
-    SecretCiphers.default = FakeSecretCipher()
+    EncryptedSecrets.replaceDefaultForTesting(FakeSecretCipher())
     defaultSharedPreferences.edit().clear().commit()
     // Settings initializes Paths, which needs the file system provider installed first.
     if (!FileSystemProviders.isInstalled) {
@@ -70,7 +69,7 @@ fun setUpEditServerTest() {
 }
 
 fun tearDownEditServerTest() {
-    SecretCiphers.default = KeystoreSecretCipher
+    EncryptedSecrets.resetDefaultForTesting()
 }
 
 inline fun <reified A : Activity, reified Args : ParcelableArgs> launchEditServer(
