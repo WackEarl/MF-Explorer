@@ -110,7 +110,7 @@ class FolderPreviewCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
     private val clockMillis: () -> Long = SystemClock::elapsedRealtime,
-    @Suppress("UNUSED_PARAMETER") failureTtlMillis: Long = DEFAULT_FAILURE_TTL_MILLIS
+    private val failureTtlMillis: Long = DEFAULT_FAILURE_TTL_MILLIS
 ) {
     private data class CachedEntry(
         val summary: FolderPreviewSummary,
@@ -124,6 +124,20 @@ class FolderPreviewCache(
     ) {
         override fun removeEldestEntry(
             eldest: MutableMap.MutableEntry<FolderPreviewCacheKey, CachedEntry>?
+        ): Boolean = size > maxEntries
+    }
+
+    /**
+     * Folders whose last scan failed (error or timeout), with the time of the failure. They are
+     * remembered for [failureTtlMillis] so a hanging share is not scanned again on every rebind.
+     */
+    private val failures = object : LinkedHashMap<FolderPreviewCacheKey, Long>(
+        INITIAL_CAPACITY,
+        LOAD_FACTOR,
+        true
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<FolderPreviewCacheKey, Long>?
         ): Boolean = size > maxEntries
     }
 
@@ -154,11 +168,27 @@ class FolderPreviewCache(
     @Synchronized
     fun put(key: FolderPreviewCacheKey, value: FolderPreviewSummary) {
         entries[key] = CachedEntry(value, clockMillis())
+        failures.remove(key)
+    }
+
+    @Synchronized
+    fun putFailure(key: FolderPreviewCacheKey) {
+        failures[key] = clockMillis()
+    }
+
+    @Synchronized
+    fun hasRecentFailure(key: FolderPreviewCacheKey): Boolean {
+        val failedAtMillis = failures[key] ?: return false
+        val recent = clockMillis() - failedAtMillis < failureTtlMillis
+        if (!recent) {
+            failures.remove(key)
+        }
+        return recent
     }
 
     @Synchronized
     fun invalidate(path: Path) {
-        if (entries.isEmpty()) {
+        if (entries.isEmpty() && failures.isEmpty()) {
             return
         }
         if (removeIf(path, includeChildren = false)) {
@@ -168,7 +198,7 @@ class FolderPreviewCache(
 
     @Synchronized
     fun invalidateDirectoryAndChildren(path: Path) {
-        if (entries.isEmpty()) {
+        if (entries.isEmpty() && failures.isEmpty()) {
             return
         }
         if (removeIf(path, includeChildren = true)) {
@@ -186,19 +216,31 @@ class FolderPreviewCache(
         var removed = false
         val iterator = entries.keys.iterator()
         while (iterator.hasNext()) {
-            val (keyUri, keyQuery) = splitQuery(iterator.next().pathUri)
-            val matches = keyUri == uri || (includeChildren && keyUri.startsWith(prefix))
-            if (matches && keyQuery == query) {
+            if (matches(iterator.next(), uri, query, prefix, includeChildren)) {
                 iterator.remove()
                 removed = true
             }
         }
+        // Remembered failures go too, but do not count: nothing visible shows them.
+        failures.keys.removeAll { matches(it, uri, query, prefix, includeChildren) }
         return removed
+    }
+
+    private fun matches(
+        key: FolderPreviewCacheKey,
+        uri: String,
+        query: String,
+        prefix: String,
+        includeChildren: Boolean
+    ): Boolean {
+        val (keyUri, keyQuery) = splitQuery(key.pathUri)
+        return (keyUri == uri || (includeChildren && keyUri.startsWith(prefix))) &&
+            keyQuery == query
     }
 
     @Synchronized
     fun invalidateAffected(paths: Iterable<Path>) {
-        if (entries.isEmpty()) {
+        if (entries.isEmpty() && failures.isEmpty()) {
             return
         }
         var removed = false
@@ -214,6 +256,7 @@ class FolderPreviewCache(
     @Synchronized
     fun clear() {
         entries.clear()
+        failures.clear()
     }
 
     @Synchronized
