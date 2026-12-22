@@ -64,7 +64,7 @@
     <ID>CyclomaticComplexMethod:Client.kt$Client$@Throws(ClientException::class) fun getPathInformation(path: Path, openReparsePoint: Boolean): PathInformation</ID>
     <ID>CyclomaticComplexMethod:ClientException.kt$ClientException$fun toFileSystemException(file: String?, other: String? = null): FileSystemException</ID>
     <ID>CyclomaticComplexMethod:CollatorFileNameExtensions.kt$fun Collator.getCollationKeyForFileName(source: String): CollationKey</ID>
-    <ID>CyclomaticComplexMethod:EditFtpServerFragment.kt$EditFtpServerFragment$private fun getServerOrSetError(): FtpServer?</ID>
+    <ID>CyclomaticComplexMethod:EditFtpServerFragment.kt$EditFtpServerFragment$override fun getServerOrSetError(): FtpServer?</ID>
     <ID>CyclomaticComplexMethod:EditNfsServerFragment.kt$EditNfsServerFragment$private fun getServerOrSetError(): NfsServer?</ID>
     <ID>CyclomaticComplexMethod:EditSftpServerFragment.kt$EditSftpServerFragment$private fun getServerOrSetError(): SftpServer?</ID>
     <ID>CyclomaticComplexMethod:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
@@ -1015,7 +1015,6 @@
     <ID>TooManyFunctions:DocumentFileSystem.kt$DocumentFileSystem : FileSystemByteStringListPathCreatorParcelable</ID>
     <ID>TooManyFunctions:DocumentFileSystemProvider.kt$DocumentFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
     <ID>TooManyFunctions:DocumentResolver.kt$DocumentResolver</ID>
-    <ID>TooManyFunctions:EditFtpServerFragment.kt$EditFtpServerFragment : Fragment</ID>
     <ID>TooManyFunctions:EditNfsServerFragment.kt$EditNfsServerFragment : Fragment</ID>
     <ID>TooManyFunctions:EditSftpServerFragment.kt$EditSftpServerFragment : Fragment</ID>
     <ID>TooManyFunctions:FileByteChannel.kt$FileByteChannel : AbstractFileByteChannel</ID>
