@@ -6,7 +6,6 @@
 package me.zhanghai.android.files.storage
 
 import android.os.Bundle
-import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -29,6 +28,8 @@ import me.zhanghai.android.files.provider.sftp.client.HostKeys
 import me.zhanghai.android.files.provider.sftp.client.PasswordAuthentication
 import me.zhanghai.android.files.provider.sftp.client.PublicKeyAuthentication
 import me.zhanghai.android.files.ui.UnfilteredArrayAdapter
+import me.zhanghai.android.files.ui.selectIndex
+import me.zhanghai.android.files.ui.selectedIndex
 import me.zhanghai.android.files.util.ActionState
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.args
@@ -183,16 +184,10 @@ class EditSftpServerFragment : Fragment() {
 
     private var authenticationType: AuthenticationType
         get() {
-            val adapter = binding.authenticationTypeEdit.adapter
-            val items = List(adapter.count) { adapter.getItem(it) as CharSequence }
-            val selectedItem = binding.authenticationTypeEdit.text
-            val selectedIndex = items.indexOfFirst { TextUtils.equals(it, selectedItem) }
-            return AuthenticationType.entries[selectedIndex]
+            return AuthenticationType.entries[binding.authenticationTypeEdit.selectedIndex]
         }
         set(value) {
-            val adapter = binding.authenticationTypeEdit.adapter
-            val item = adapter.getItem(value.ordinal) as CharSequence
-            binding.authenticationTypeEdit.setText(item, false)
+            binding.authenticationTypeEdit.selectIndex(value.ordinal)
             onAuthenticationTypeChanged(value)
         }
 
