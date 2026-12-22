@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.viewer.pdf
 
 import android.app.Dialog
+import android.content.res.Resources
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -48,8 +49,15 @@ class GoToPageDialogFragment : AppCompatDialogFragment() {
             binding.pageEdit.setText(String.format(Locale.ROOT, "%d", args.currentPage + 1))
             binding.pageEdit.selectAll()
         }
+        val title = getString(R.string.pdf_viewer_go_to_page)
         return MaterialAlertDialogBuilder(context, theme)
-            .setTitle(R.string.pdf_viewer_go_to_page)
+            .apply {
+                // A short window (a phone in landscape with the keyboard open) has no room for the
+                // title above the field: the title and the buttons took all of it and the field
+                // was left with 7 px. The hint names the field; the window title is what
+                // accessibility services announce.
+                if (hasRoomForTitle(resources)) setTitle(title)
+            }
             .setView(binding.root)
             .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(android.R.string.cancel, null)
@@ -60,6 +68,7 @@ class GoToPageDialogFragment : AppCompatDialogFragment() {
                     getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { onOk() }
                     binding.pageEdit.requestFocus()
                 }
+                window!!.setTitle(title)
                 window!!.setSoftInputMode(
                     WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
                         WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
@@ -82,6 +91,12 @@ class GoToPageDialogFragment : AppCompatDialogFragment() {
     class Args(val pageCount: Int, val currentPage: Int) : ParcelableArgs
 
     companion object {
+        /** Below this height of the window the title is dropped to leave room for the field. */
+        private const val MIN_HEIGHT_DP_WITH_TITLE = 480
+
+        internal fun hasRoomForTitle(resources: Resources): Boolean =
+            resources.configuration.screenHeightDp >= MIN_HEIGHT_DP_WITH_TITLE
+
         fun newInstance(pageCount: Int, currentPage: Int) =
             GoToPageDialogFragment().putArgs(Args(pageCount, currentPage))
     }
