@@ -57,7 +57,7 @@ val appInitializers = listOf(
     ::updatePinnedShortcuts,
     ::autoEmptyTrash,
     ::preloadPlaybackPositions,
-    ::cleanOpenCache
+    { OpenCache.cleanInBackground() }
 )
 
 private fun disableHiddenApiChecks() {
@@ -143,22 +143,6 @@ private fun autoEmptyTrash() {
             } catch (e: Exception) {
                 e.logFailure("Trash", "Cannot auto-empty the trash")
             }
-        }
-    }
-}
-
-/**
- * Deletes the copies that "Open with" left in the cache more than a day ago. It runs in the
- * background and does not touch what a running "Open with" has just put there.
- */
-private fun cleanOpenCache() {
-    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-        try {
-            for (directory in OpenCache.directories(application)) {
-                OpenCache.clean(directory)
-            }
-        } catch (e: Exception) {
-            e.logFailure("OpenCache", "Cannot clean the cache of open with")
         }
     }
 }

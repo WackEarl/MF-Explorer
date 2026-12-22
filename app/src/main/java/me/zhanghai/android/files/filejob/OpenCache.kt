@@ -7,6 +7,11 @@ package me.zhanghai.android.files.filejob
 
 import android.content.Context
 import android.os.Environment
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.util.logFailure
 import java.io.File
 import java.io.IOException
@@ -31,6 +36,22 @@ internal object OpenCache {
                 ?.takeIf { Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED },
             context.cacheDir
         ).map { File(it, DIRECTORY_NAME) }
+
+    /**
+     * Cleans the folders of [directories] (the app's own) in the background, so that the start of the app does
+     * not wait for it.
+     */
+    fun cleanInBackground() {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                for (directory in directories(application)) {
+                    clean(directory)
+                }
+            } catch (e: Exception) {
+                e.logFailure(LOG_TAG, "Cannot clean the cache of open with")
+            }
+        }
+    }
 
     /**
      * Deletes the files below [directory] that were last modified more than [maxAgeMillis]
