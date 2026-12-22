@@ -109,7 +109,8 @@ data class FolderPreviewSummary(
 class FolderPreviewCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
-    private val clockMillis: () -> Long = SystemClock::elapsedRealtime
+    private val clockMillis: () -> Long = SystemClock::elapsedRealtime,
+    @Suppress("UNUSED_PARAMETER") failureTtlMillis: Long = DEFAULT_FAILURE_TTL_MILLIS
 ) {
     private data class CachedEntry(
         val summary: FolderPreviewSummary,
@@ -226,6 +227,7 @@ class FolderPreviewCache(
     companion object {
         const val DEFAULT_MAX_ENTRIES = 512
         const val DEFAULT_TTL_MILLIS = 10L * 60L * 1000L
+        const val DEFAULT_FAILURE_TTL_MILLIS = 45_000L
         private const val INITIAL_CAPACITY = 64
         private const val LOAD_FACTOR = 0.75f
     }
