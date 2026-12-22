@@ -67,6 +67,9 @@ object LogRedaction {
         // Messages that quote a path or name.
         Regex(""""[^"]*""""),
         Regex("""'[^']*'"""),
+        // The user info of a URL, scheme://user:password@host/..., must go first: the pattern
+        // below stops at the ":" and would leave the password behind. The "@" goes with it.
+        Regex("""(?<=://)[^\s/@]+@"""),
         // nfs://host/export/x, smb://host/share/x, file://..., content://...
         // Spaces in a file name are kept in the match; a ": " reason after the URI is not.
         Regex("""[A-Za-z][A-Za-z0-9+.-]*://[^\s:]+(?:[^\S\r\n]+[^\s:]+)*"""),
