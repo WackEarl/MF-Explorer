@@ -58,12 +58,13 @@ fun setUpEditServerTest() {
         .set(null, RuntimeEnvironment.getApplication())
     SecretCiphers.default = FakeSecretCipher()
     defaultSharedPreferences.edit().clear().commit()
-    // Settings.STORAGES is a static SettingLiveData that keeps its value across tests, and clear()
-    // above does not notify it: reset it, or a test sees the servers of the test before it.
-    Settings.STORAGES.putValue(emptyList())
+    // Settings initializes Paths, which needs the file system provider installed first.
     if (!FileSystemProviders.isInstalled) {
         FileSystemProviders.install()
     }
+    // Settings.STORAGES is a static SettingLiveData that keeps its value across tests, and clear()
+    // above does not notify it: reset it, or a test sees the servers of the test before it.
+    Settings.STORAGES.putValue(emptyList())
 }
 
 fun tearDownEditServerTest() {
