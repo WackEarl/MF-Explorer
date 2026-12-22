@@ -88,8 +88,6 @@ class StorageCredentialsTest {
         }
     }
 
-    private lateinit var cipher: TestCipher
-    private lateinit var secrets: EncryptedSecrets
     private lateinit var storagesKey: String
     private lateinit var secretsKey: String
     private lateinit var ftpServerPasswordKey: String
@@ -124,8 +122,8 @@ class StorageCredentialsTest {
             .getDeclaredField("application")
             .apply { isAccessible = true }
             .set(null, RuntimeEnvironment.getApplication())
-        cipher = TestCipher()
-        secrets = EncryptedSecrets(cipher)
+        cipher.failEncryption = false
+        cipher.failDecryption = false
         storagesKey = application.getString(R.string.pref_key_storages)
         secretsKey = StoragesSettingLiveData.secretsKey(storagesKey)
         ftpServerPasswordKey = application.getString(R.string.pref_key_ftp_server_password)
@@ -410,6 +408,11 @@ class StorageCredentialsTest {
     }
 
     companion object {
+        // One cipher for all tests: a setting that an earlier test left listening for changes
+        // keeps the EncryptedSecrets it was built with, and must see the failure that a test sets.
+        private val cipher = TestCipher()
+        private val secrets = EncryptedSecrets(cipher)
+
         private const val SMB_PASSWORD = "smb-secret-1"
         private const val PRIVATE_KEY = "PRIVATE-KEY-SECRET-2"
         private const val KEY_PASSPHRASE = "key-passphrase-3"
