@@ -7,7 +7,6 @@ package me.zhanghai.android.files.storage
 
 import android.app.Activity
 import android.os.Bundle
-import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -25,6 +24,8 @@ import me.zhanghai.android.files.provider.ftp.client.Authority
 import me.zhanghai.android.files.provider.ftp.client.Mode
 import me.zhanghai.android.files.provider.ftp.client.Protocol
 import me.zhanghai.android.files.ui.UnfilteredArrayAdapter
+import me.zhanghai.android.files.ui.selectIndex
+import me.zhanghai.android.files.ui.selectedIndex
 import me.zhanghai.android.files.util.ActionState
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.args
@@ -204,30 +205,18 @@ class EditFtpServerFragment : Fragment() {
 
     private var protocol: Protocol
         get() {
-            val adapter = binding.protocolEdit.adapter
-            val items = List(adapter.count) { adapter.getItem(it) as CharSequence }
-            val selectedItem = binding.protocolEdit.text
-            val selectedIndex = items.indexOfFirst { TextUtils.equals(it, selectedItem) }
-            return Protocol.entries[selectedIndex]
+            return Protocol.entries[binding.protocolEdit.selectedIndex]
         }
         set(value) {
-            val adapter = binding.protocolEdit.adapter
-            val item = adapter.getItem(value.ordinal) as CharSequence
-            binding.protocolEdit.setText(item, false)
+            binding.protocolEdit.selectIndex(value.ordinal)
         }
 
     private var authenticationType: AuthenticationType
         get() {
-            val adapter = binding.authenticationTypeEdit.adapter
-            val items = List(adapter.count) { adapter.getItem(it) as CharSequence }
-            val selectedItem = binding.authenticationTypeEdit.text
-            val selectedIndex = items.indexOfFirst { TextUtils.equals(it, selectedItem) }
-            return AuthenticationType.entries[selectedIndex]
+            return AuthenticationType.entries[binding.authenticationTypeEdit.selectedIndex]
         }
         set(value) {
-            val adapter = binding.authenticationTypeEdit.adapter
-            val item = adapter.getItem(value.ordinal) as CharSequence
-            binding.authenticationTypeEdit.setText(item, false)
+            binding.authenticationTypeEdit.selectIndex(value.ordinal)
             onAuthenticationTypeChanged(value)
         }
 
@@ -238,31 +227,20 @@ class EditFtpServerFragment : Fragment() {
 
     private var mode: Mode
         get() {
-            val adapter = binding.modeEdit.adapter
-            val items = List(adapter.count) { adapter.getItem(it) as CharSequence }
-            val selectedItem = binding.modeEdit.text
-            val selectedIndex = items.indexOfFirst { TextUtils.equals(it, selectedItem) }
-            return Mode.entries[selectedIndex]
+            return Mode.entries[binding.modeEdit.selectedIndex]
         }
         set(value) {
-            val adapter = binding.modeEdit.adapter
-            val item = adapter.getItem(value.ordinal) as CharSequence
-            binding.modeEdit.setText(item, false)
+            binding.modeEdit.selectIndex(value.ordinal)
         }
 
     private var encoding: String
         get() {
-            val adapter = binding.encodingEdit.adapter
-            val items = List(adapter.count) { adapter.getItem(it) as CharSequence }
-            val selectedItem = binding.encodingEdit.text
-            val selectedIndex = items.indexOfFirst { TextUtils.equals(it, selectedItem) }
-            return viewModel.charsets[selectedIndex].name()
+            return viewModel.charsets[binding.encodingEdit.selectedIndex].name()
         }
         set(value) {
-            val adapter = binding.encodingEdit.adapter
-            val item = adapter.getItem(viewModel.charsets.indexOfFirst { it.name() == value })
-                as CharSequence
-            binding.encodingEdit.setText(item, false)
+            binding.encodingEdit.selectIndex(
+                viewModel.charsets.indexOfFirst { it.name() == value }
+            )
         }
 
     private fun saveOrAdd() {
