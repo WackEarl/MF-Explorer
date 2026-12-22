@@ -5,9 +5,11 @@
 
 package me.zhanghai.android.files.viewer.audio
 
+import androidx.annotation.OptIn
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -23,6 +25,7 @@ import java.lang.reflect.Proxy
  * metadata of the event. Other events go through as they are, and the player of `onEvents` is
  * this player, which the [ForwardingPlayer] already takes care of.
  */
+@OptIn(UnstableApi::class)
 class AudioMetadataPlayer(player: Player) : ForwardingPlayer(player) {
     private val listeners = mutableMapOf<Player.Listener, Player.Listener>()
 
@@ -68,6 +71,8 @@ class AudioMetadataPlayer(player: Player) : ForwardingPlayer(player) {
             }
         }
 
+        // The spread is a copy of an array of a few elements, once per event.
+        @Suppress("SpreadOperator")
         private fun call(method: Method, vararg arguments: Any?): Any? =
             try {
                 method.invoke(delegate, *arguments)

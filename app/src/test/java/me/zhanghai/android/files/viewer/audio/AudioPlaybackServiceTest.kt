@@ -5,12 +5,14 @@
 
 package me.zhanghai.android.files.viewer.audio
 
+import android.content.Context
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
+import androidx.media3.session.MediaSession
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.settings.Settings
 import org.junit.After
@@ -76,7 +78,7 @@ class AudioPlaybackServiceTest {
         }
     }
 
-    private fun connect(context: android.content.Context, session: androidx.media3.session.MediaSession): MediaController {
+    private fun connect(context: Context, session: MediaSession): MediaController {
         val future = MediaController.Builder(context, session.token).buildAsync()
         idleUntil { future.isDone }
         return future.get()
