@@ -8,6 +8,7 @@ package me.zhanghai.android.files.provider.common
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Looper
+import androidx.lifecycle.LiveData
 import me.zhanghai.android.files.app.appInitializers
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.provider.webdav.client.Authority as WebDavAuthority
@@ -61,7 +62,8 @@ class NetworkInvalidationRegressionTest {
                     "me.zhanghai.android.files.provider.common.RemoteConnectionInvalidator"
                 )
                 val instance = clazz.getField("INSTANCE").get(null)
-                clazz.getMethod("register", Context::class.java).invoke(instance, app)
+                clazz.getMethod("register", Context::class.java, LiveData::class.java)
+                    .invoke(instance, app, Settings.STORAGES)
             }
             registeredNetworkCallbacks = shadowOf(cm).networkCallbacks.toList()
         }

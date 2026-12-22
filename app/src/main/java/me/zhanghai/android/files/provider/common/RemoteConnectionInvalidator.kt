@@ -8,9 +8,7 @@ package me.zhanghai.android.files.provider.common
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
-import me.zhanghai.android.files.settings.Settings
-import me.zhanghai.android.files.storage.Storage
-import me.zhanghai.android.files.util.valueCompat
+import androidx.lifecycle.LiveData
 import java.util.concurrent.Executors
 import me.zhanghai.android.files.provider.ftp.client.Client as FtpClient
 import me.zhanghai.android.files.provider.sftp.client.Client as SftpClient
@@ -31,9 +29,9 @@ object RemoteConnectionInvalidator {
     @Volatile
     private var defaultNetwork: Network? = null
 
-    private var lastStorages: List<Storage>? = null
+    private var lastStorages: List<Any>? = null
 
-    fun register(context: Context) {
+    fun register(context: Context, storages: LiveData<out List<Any>>) {
         val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
         connectivityManager.registerDefaultNetworkCallback(
             object : ConnectivityManager.NetworkCallback() {
@@ -54,11 +52,11 @@ object RemoteConnectionInvalidator {
                 }
             }
         )
-        Settings.STORAGES.observeForever { storages -> onStoragesChanged(storages) }
+        storages.observeForever { onStoragesChanged(it) }
     }
 
     @Synchronized
-    internal fun onStoragesChanged(storages: List<Storage>) {
+    internal fun onStoragesChanged(storages: List<Any>) {
         val previous = lastStorages
         lastStorages = storages
         // Storages do not implement equals, so compare them by identity: a storage that was
