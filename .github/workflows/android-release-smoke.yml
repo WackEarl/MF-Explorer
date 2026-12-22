@@ -65,6 +65,9 @@ jobs:
       run: |
         test -s app/build/outputs/apk/release/app-release.apk
         test -s app/build/outputs/mapping/release/mapping.txt
+    # The audio player finds two events of Player.Listener by name; R8 must not rename them.
+    - name: Check that R8 kept the listener names of the audio player
+      run: .github/scripts/check-r8-listener-names.sh app/build/outputs/mapping/release/mapping.txt
     # The emulator needs KVM; GitHub-hosted Linux runners provide it but with restricted rights.
     - name: Enable KVM
       run: |
