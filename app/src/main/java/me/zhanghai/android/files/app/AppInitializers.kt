@@ -79,6 +79,7 @@ private fun initializeFileSystemProviders() {
     WebDavClient.authenticator = WebDavServerAuthenticator
     NfsNetworkMonitor.register(application)
     RemoteConnectionInvalidator.register(application)
+    installProviderHooks()
 }
 
 private fun initializeLiveDataObjects() {
