@@ -10,49 +10,56 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.appcompat.app.AppCompatActivity
+import android.widget.Button
+import androidx.appcompat.widget.Toolbar
 import androidx.core.widget.doAfterTextChanged
-import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputEditText
-import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.EditNfsServerFragmentBinding
 import me.zhanghai.android.files.provider.nfs.client.Authority
 import me.zhanghai.android.files.provider.nfs.client.NfsErrorKind
 import me.zhanghai.android.files.provider.nfs.client.nfsErrorKindOf
-import me.zhanghai.android.files.util.ActionState
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.args
-import me.zhanghai.android.files.util.fadeToVisibilityUnsafe
-import me.zhanghai.android.files.util.finish
 import me.zhanghai.android.files.util.hideTextInputLayoutErrorOnTextChange
-import me.zhanghai.android.files.util.isReady
 import me.zhanghai.android.files.util.takeIfNotEmpty
 import me.zhanghai.android.files.util.toUserMessage
 import me.zhanghai.android.files.util.viewModels
 import java.net.URI
 import me.zhanghai.android.files.util.LogRedaction
 
-class EditNfsServerFragment : Fragment() {
+class EditNfsServerFragment : BaseEditServerFragment<NfsServer>() {
     companion object {
         private const val TAG = "EditNfsServerFragment"
     }
 
     private val args by args<Args>()
 
-    private val viewModel by viewModels { { EditNfsServerViewModel() } }
+    override val viewModel by viewModels { { EditNfsServerViewModel() } }
 
     private lateinit var binding: EditNfsServerFragmentBinding
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        lifecycleScope.launchWhenStarted {
-            launch { viewModel.connectState.collect { onConnectStateChanged(it) } }
-        }
-    }
+    override val existingServer: NfsServer?
+        get() = args.server
+    override val toolbar: Toolbar
+        get() = binding.toolbar
+    override val progress: View
+        get() = binding.progress
+    override val scrollView: View
+        get() = binding.scrollView
+    override val saveOrConnectAndAddButton: Button
+        get() = binding.saveOrConnectAndAddButton
+    override val removeOrAddButton: Button
+        get() = binding.removeOrAddButton
+    override val cancelButton: Button
+        get() = binding.cancelButton
+    override val titleEditRes: Int = R.string.storage_edit_nfs_server_title_edit
+    override val titleAddRes: Int = R.string.storage_edit_nfs_server_title_add
+    override val connectAndAddRes: Int = R.string.storage_edit_nfs_server_connect_and_add
+    override val addRes: Int = R.string.storage_edit_nfs_server_add
+    override val failureLogTag: String = TAG
+    override val reportsResult: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -66,19 +73,6 @@ class EditNfsServerFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val activity = requireActivity() as AppCompatActivity
-        activity.lifecycleScope.launchWhenCreated {
-            activity.setSupportActionBar(binding.toolbar)
-            activity.supportActionBar!!.setDisplayHomeAsUpEnabled(true)
-            activity.setTitle(
-                if (args.server != null) {
-                    R.string.storage_edit_nfs_server_title_edit
-                } else {
-                    R.string.storage_edit_nfs_server_title_add
-                }
-            )
-        }
-
         binding.hostEdit.hideTextInputLayoutErrorOnTextChange(binding.hostLayout)
         binding.hostEdit.doAfterTextChanged { updateNamePlaceholder() }
         binding.portEdit.hideTextInputLayoutErrorOnTextChange(binding.portLayout)
@@ -88,31 +82,6 @@ class EditNfsServerFragment : Fragment() {
         binding.pathEdit.doAfterTextChanged { updateNamePlaceholder() }
         binding.uidEdit.hideTextInputLayoutErrorOnTextChange(binding.uidLayout)
         binding.gidEdit.hideTextInputLayoutErrorOnTextChange(binding.gidLayout)
-        binding.saveOrConnectAndAddButton.setText(
-            if (args.server != null) {
-                R.string.save
-            } else {
-                R.string.storage_edit_nfs_server_connect_and_add
-            }
-        )
-        binding.saveOrConnectAndAddButton.setOnClickListener {
-            if (args.server != null) {
-                saveOrAdd()
-            } else {
-                connectAndAdd()
-            }
-        }
-        binding.cancelButton.setOnClickListener { finish() }
-        binding.removeOrAddButton.setText(
-            if (args.server != null) R.string.remove else R.string.storage_edit_nfs_server_add
-        )
-        binding.removeOrAddButton.setOnClickListener {
-            if (args.server != null) {
-                remove()
-            } else {
-                saveOrAdd()
-            }
-        }
 
         if (savedInstanceState == null) {
             val server = args.server
@@ -149,40 +118,9 @@ class EditNfsServerFragment : Fragment() {
         }
     }
 
-    private fun saveOrAdd() {
-        val server = getServerOrSetError() ?: return
-        Storages.addOrReplace(server)
-        finish()
-    }
-
-    private fun connectAndAdd() {
-        if (!viewModel.connectState.value.isReady) {
-            return
-        }
-        val server = getServerOrSetError() ?: return
-        viewModel.connect(server)
-    }
-
-    private fun onConnectStateChanged(state: ActionState<NfsServer, Unit>) {
-        when (state) {
-            is ActionState.Ready, is ActionState.Running -> {
-                val isConnecting = state is ActionState.Running
-                binding.progress.fadeToVisibilityUnsafe(isConnecting)
-                binding.scrollView.fadeToVisibilityUnsafe(!isConnecting)
-                binding.saveOrConnectAndAddButton.isEnabled = !isConnecting
-                binding.removeOrAddButton.isEnabled = !isConnecting
-            }
-            is ActionState.Success -> {
-                Storages.addOrReplace(state.argument)
-                finish()
-            }
-            is ActionState.Error -> {
-                val throwable = state.throwable
-                Log.w(TAG, "Connecting to the NFS server failed", LogRedaction.copyForLog(throwable))
-                showConnectError(throwable)
-                viewModel.finishConnecting()
-            }
-        }
+    override fun onConnectError(throwable: Throwable) {
+        Log.w(TAG, "Connecting to the NFS server failed", LogRedaction.copyForLog(throwable))
+        showConnectError(throwable)
     }
 
     /**
@@ -200,12 +138,7 @@ class EditNfsServerFragment : Fragment() {
         edit.requestFocus()
     }
 
-    private fun remove() {
-        Storages.remove(args.server!!)
-        finish()
-    }
-
-    private fun getServerOrSetError(): NfsServer? {
+    override fun getServerOrSetError(): NfsServer? {
         var errorEdit: TextInputEditText? = null
         val host = binding.hostEdit.text.toString().takeIfNotEmpty()
             ?.let { URI::class.canonicalizeHost(it) }
