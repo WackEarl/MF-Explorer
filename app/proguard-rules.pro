@@ -38,6 +38,16 @@
 -keepnames class me.zhanghai.android.files.** implements android.os.Parcelable
 -keep class me.zhanghai.android.files.provider.nfs.client.NfsNative { *; }
 
+# Media3
+# AudioMetadataPlayer finds these two events of Player.Listener by their names. R8 renames them
+# otherwise (the release had onMediaMetadataChanged as "C"), and the player would pass the events
+# on unmerged: no file name and no folder cover. .github/scripts/check-r8-listener-names.sh checks
+# the mapping of the release smoke test for it.
+-keepclassmembernames interface androidx.media3.common.Player$Listener {
+    void onMediaMetadataChanged(androidx.media3.common.MediaMetadata);
+    void onMediaItemTransition(androidx.media3.common.MediaItem, int);
+}
+
 # Apache FtpServer
 -keepclassmembers class * implements org.apache.mina.core.service.IoProcessor {
     public <init>(java.util.concurrent.ExecutorService);

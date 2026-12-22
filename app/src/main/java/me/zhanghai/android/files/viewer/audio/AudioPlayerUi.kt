@@ -243,9 +243,7 @@ internal class AudioPlayerControls(
         binding.shuffleButton.alpha = if (shuffle) 1f else DIMMED_ALPHA
         ViewCompat.setStateDescription(
             binding.shuffleButton,
-            context.getString(
-                if (shuffle) R.string.audio_player_state_on else R.string.audio_player_state_off
-            )
+            context.getString(AudioModeStates.shuffle(shuffle))
         )
         val repeatMode = controller?.repeatMode ?: Player.REPEAT_MODE_OFF
         binding.repeatButton.setImageResource(
@@ -255,13 +253,7 @@ internal class AudioPlayerControls(
         binding.repeatButton.alpha = if (repeatMode == Player.REPEAT_MODE_OFF) DIMMED_ALPHA else 1f
         ViewCompat.setStateDescription(
             binding.repeatButton,
-            context.getString(
-                when (repeatMode) {
-                    Player.REPEAT_MODE_ALL -> R.string.audio_player_repeat_all
-                    Player.REPEAT_MODE_ONE -> R.string.audio_player_repeat_one
-                    else -> R.string.audio_player_repeat_off
-                }
-            )
+            context.getString(AudioModeStates.repeat(repeatMode))
         )
     }
 
