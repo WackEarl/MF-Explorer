@@ -24,7 +24,7 @@
             android:id="@+id/pageEdit"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:imeOptions="actionGo"
+            android:imeOptions="actionGo|flagNoExtractUi"
             android:inputType="number"
             android:maxLength="9"
             android:singleLine="true" />
