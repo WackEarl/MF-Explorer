@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import me.zhanghai.android.files.filejob.OpenCache
 import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.trash.TrashRoots
 import me.zhanghai.android.files.trash.TrashStore
@@ -55,7 +56,8 @@ val appInitializers = listOf(
     ::createNotificationChannels,
     ::updatePinnedShortcuts,
     ::autoEmptyTrash,
-    ::preloadPlaybackPositions
+    ::preloadPlaybackPositions,
+    ::cleanOpenCache
 )
 
 private fun disableHiddenApiChecks() {
@@ -141,6 +143,22 @@ private fun autoEmptyTrash() {
             } catch (e: Exception) {
                 e.logFailure("Trash", "Cannot auto-empty the trash")
             }
+        }
+    }
+}
+
+/**
+ * Deletes the copies that "Open with" left in the cache more than a day ago. It runs in the
+ * background and does not touch what a running "Open with" has just put there.
+ */
+private fun cleanOpenCache() {
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        try {
+            for (directory in OpenCache.directories(application)) {
+                OpenCache.clean(directory)
+            }
+        } catch (e: Exception) {
+            e.logFailure("OpenCache", "Cannot clean the cache of open with")
         }
     }
 }
