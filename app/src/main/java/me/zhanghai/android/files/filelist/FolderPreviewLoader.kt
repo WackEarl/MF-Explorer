@@ -10,6 +10,7 @@ import java8.nio.file.DirectoryIteratorException
 import java8.nio.file.LinkOption
 import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -28,6 +29,7 @@ import me.zhanghai.android.files.provider.common.readAttributes
 import me.zhanghai.android.files.provider.ftp.isFtpPath
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.trash.TrashLocations
+import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.valueCompat
 import java.io.IOException
 import java.util.Locale
@@ -555,7 +557,8 @@ class FolderPreviewLoader(
         val key = FolderPreviewCacheKey.of(
             path, lastModifiedMillis, Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat
         )
-        return cache.get(key) ?: loadUncached(path, key, isFtpPath)
+        return cache.get(key)
+            ?: if (cache.hasRecentFailure(key)) null else loadUncached(path, key, isFtpPath)
     }
 
     private suspend fun loadUncached(
@@ -566,14 +569,22 @@ class FolderPreviewLoader(
         if (isFtpPath) {
             ftpSemaphore.withPermit {
                 semaphore.withPermit {
-                    cache.get(key) ?: runScan(path, key, isFtpPath = true)
+                    scanUnlessKnown(path, key, isFtpPath = true)
                 }
             }
         } else {
             semaphore.withPermit {
-                cache.get(key) ?: runScan(path, key, isFtpPath = false)
+                scanUnlessKnown(path, key, isFtpPath = false)
             }
         }
+
+    /** Checked again once a permit is held: a scan ahead in the queue may just have failed. */
+    private suspend fun scanUnlessKnown(
+        path: Path,
+        key: FolderPreviewCacheKey,
+        isFtpPath: Boolean
+    ): FolderPreviewSummary? =
+        cache.get(key) ?: if (cache.hasRecentFailure(key)) null else runScan(path, key, isFtpPath)
 
     private suspend fun runScan(
         path: Path,
@@ -596,12 +607,21 @@ class FolderPreviewLoader(
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: IOException) {
             null
         } catch (_: SecurityException) {
             null
         } catch (_: DirectoryIteratorException) {
             null
+        } catch (e: RuntimeException) {
+            // A preview is decoration only: never let a provider's surprise crash the list.
+            e.logFailure(TAG, "Cannot scan the folder for its preview")
+            null
+        }
+        if (summary == null) {
+            cache.putFailure(key)
         }
         currentCoroutineContext().ensureActive()
         return summary
@@ -612,6 +632,7 @@ class FolderPreviewLoader(
         const val DEFAULT_FTP_MAX_CONCURRENCY = 1
         const val DEFAULT_SCAN_TIMEOUT_MILLIS = 8_000L
         val sharedCache = FolderPreviewCache()
+        private const val TAG = "FolderPreview"
     }
 }
 
