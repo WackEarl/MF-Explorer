@@ -3,7 +3,9 @@ name: Android Release Smoke
 # Builds the minified release (R8, shrinkResources) with a throwaway signing key
 # and starts it on an API 34 emulator. An R8 error (missing classes, a broken
 # keep rule) or a crash at startup shows up here, not first in the tag workflow.
-# No secrets: the key is created in the job and thrown away with the runner.
+# It also runs the signing script of release.yml with throwaway keys and updates an APK with the
+# legacy signature (v1/v2 original key, v3 new key plus lineage) to the v3-only one.
+# No secrets: the keys are created in the job and thrown away with the runner.
 # Not a required check.
 on:
   pull_request:
@@ -65,6 +67,73 @@ jobs:
       run: |
         test -s app/build/outputs/apk/release/app-release.apk
         test -s app/build/outputs/mapping/release/mapping.txt
+    # Same signing script as release.yml, with throwaway keys. All files live in RUNNER_TEMP.
+    - name: Create throwaway old and new keys
+      run: |
+        for name in old new; do
+          keytool -genkeypair -keystore "$RUNNER_TEMP/$name.jks" -alias ci \
+            -keyalg RSA -keysize 2048 -validity 1 \
+            -storepass ci-throwaway -keypass ci-throwaway -dname "CN=MF Explorer CI $name"
+        done
+        BUILD_TOOLS=$(sed -n "s/^ *buildToolsVersion *= *'\([^']*\)'.*/\1/p" app/build.gradle)
+        APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner"
+        "$APKSIGNER" rotate --out "$RUNNER_TEMP/signing.lineage" \
+          --old-signer --ks "$RUNNER_TEMP/old.jks" --ks-key-alias ci \
+            --ks-pass pass:ci-throwaway --key-pass pass:ci-throwaway \
+          --new-signer --ks "$RUNNER_TEMP/new.jks" --ks-key-alias ci \
+            --ks-pass pass:ci-throwaway --key-pass pass:ci-throwaway
+        {
+          echo "APKSIGNER=$APKSIGNER"
+          for name in old new; do
+            # keytool prints upper case with colons, apksigner lower case without.
+            digest=$(keytool -list -v -keystore "$RUNNER_TEMP/$name.jks" -storepass ci-throwaway \
+              | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
+            test -n "$digest"
+            echo "EXPECT_${name^^}_SHA256=$digest"
+          done
+        } >> "$GITHUB_ENV"
+    - name: Sign like the release
+      env:
+        SIGNING_KEYSTORE: ${{ runner.temp }}/new.jks
+        SIGNING_LINEAGE: ${{ runner.temp }}/signing.lineage
+        STORE_PASSWORD: ci-throwaway
+        KEY_ALIAS: ci
+      run: .github/scripts/sign-release.sh app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app-new-signed.apk"
+    - name: Signing checks reject a wrong key
+      env:
+        SIGNING_KEYSTORE: ${{ runner.temp }}/new.jks
+        SIGNING_LINEAGE: ${{ runner.temp }}/signing.lineage
+        STORE_PASSWORD: ci-throwaway
+        KEY_ALIAS: ci
+      run: |
+        # The expected new digest is swapped for the original one: the script must fail on that.
+        if OUTPUT=$(EXPECT_NEW_SHA256="$EXPECT_OLD_SHA256" .github/scripts/sign-release.sh \
+            app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app-rejected.apk" 2>&1); then
+          echo "$OUTPUT"
+          echo "sign-release.sh accepted a wrong key"
+          exit 1
+        fi
+        echo "$OUTPUT"
+        grep -q 'v3 signature is not the new key' <<< "$OUTPUT"
+    # Fixture for the update test: signed like the old release workflow (v1/v2 with the original
+    # key, v3 with the new key plus lineage).
+    - name: Sign a legacy fixture for the update test
+      run: |
+        "$APKSIGNER" sign --in app/build/outputs/apk/release/app-release.apk \
+          --out "$RUNNER_TEMP/app-legacy-signed.apk" \
+          --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+          --lineage "$RUNNER_TEMP/signing.lineage" --rotation-min-sdk-version 28 \
+          --ks "$RUNNER_TEMP/old.jks" --ks-key-alias ci \
+            --ks-pass pass:ci-throwaway --key-pass pass:ci-throwaway \
+          --next-signer --ks "$RUNNER_TEMP/new.jks" --ks-key-alias ci \
+            --ks-pass pass:ci-throwaway --key-pass pass:ci-throwaway
+        # API 24-27 check v2 with the original key, API 28 and later check v3 with the new key.
+        LAST_V2_SDK=27
+        LEGACY=$("$APKSIGNER" verify -v --print-certs --min-sdk-version 24 --max-sdk-version "$LAST_V2_SDK" \
+          "$RUNNER_TEMP/app-legacy-signed.apk")
+        grep -q "V2 Signer: certificate SHA-256 digest: $EXPECT_OLD_SHA256" <<< "$LEGACY"
+        CURRENT=$("$APKSIGNER" verify -v --print-certs --min-sdk-version 28 "$RUNNER_TEMP/app-legacy-signed.apk")
+        grep -q "V3.0 Signer: certificate SHA-256 digest: $EXPECT_NEW_SHA256" <<< "$CURRENT"
     # The audio player finds two events of Player.Listener by name; R8 must not rename them.
     - name: Check that R8 kept the listener names of the audio player
       run: .github/scripts/check-r8-listener-names.sh app/build/outputs/mapping/release/mapping.txt
@@ -93,7 +162,7 @@ jobs:
         force-avd-creation: false
         emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
         disable-animations: true
-        script: .github/scripts/stabilize-emulator.sh && .github/scripts/release-smoke.sh
+        script: .github/scripts/stabilize-emulator.sh && .github/scripts/release-smoke.sh && .github/scripts/test-signing-update.sh ${{ runner.temp }}/app-legacy-signed.apk ${{ runner.temp }}/app-new-signed.apk
     - name: Upload logcat
       if: always()
       uses: actions/upload-artifact@v7
