@@ -90,6 +90,7 @@ class SettingsTransferErrorPathsTest {
     /** AES-GCM with a fixed key, standing in for the Android Keystore, which is not on the JVM. */
     private class TestCipher : SecretCipher {
         var failEncryption = false
+        var failDecryption = false
         private val key = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
 
         override fun encrypt(plainText: ByteArray): ByteArray {
@@ -100,6 +101,7 @@ class SettingsTransferErrorPathsTest {
         }
 
         override fun decrypt(cipherText: ByteArray): ByteArray {
+            check(!failDecryption) { "decryption failed" }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, cipherText, 0, 12))
             return cipher.doFinal(cipherText, 12, cipherText.size - 12)
@@ -133,6 +135,7 @@ class SettingsTransferErrorPathsTest {
             .apply { isAccessible = true }
             .set(null, RuntimeEnvironment.getApplication())
         cipher.failEncryption = false
+        cipher.failDecryption = false
         EncryptedSecrets.replaceDefaultForTesting(cipher)
         storagesKey = application.getString(R.string.pref_key_storages)
         defaultSharedPreferences.edit().clear().commit()
@@ -223,6 +226,36 @@ class SettingsTransferErrorPathsTest {
 
         assertEquals(before, snapshot())
         cipher.failEncryption = false
+        assertEquals(
+            PasswordAuthentication("secret-password"),
+            (
+                StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets)
+                    .valueCompat.single() as SftpServer
+            ).authentication
+        )
+    }
+
+    /** #526: an import must not replace or remove stored credentials that cannot be read. */
+    @Test
+    fun importWithUnreadableStoredSecretsKeepsTheBlob() {
+        val sftp = SftpServer(
+            12L, null, SftpAuthority("sftp.example.test", 22, "bob"),
+            PasswordAuthentication("secret-password"), ""
+        )
+        StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets).putValue(listOf(sftp))
+        val secretsKey = StoragesSettingLiveData.secretsKey(storagesKey)
+        val blob = defaultSharedPreferences.getString(secretsKey, null)
+        val exported = settingsFile(
+            preferences = mapOf(
+                storagesKey to entry("string", StorageListJson.encode(listOf(sftp).withoutSecrets()))
+            )
+        ).toString()
+        cipher.failDecryption = true
+
+        SettingsTransfer.importFrom(exported, secrets)
+
+        assertEquals(blob, defaultSharedPreferences.getString(secretsKey, null))
+        cipher.failDecryption = false
         assertEquals(
             PasswordAuthentication("secret-password"),
             (
