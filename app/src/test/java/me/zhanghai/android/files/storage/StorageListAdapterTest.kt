@@ -120,6 +120,21 @@ class StorageListAdapterTest {
     }
 
     @Test
+    fun noOffsetIsLeftWhenTheNoticeGoesAway() {
+        adapter.isNoticeVisible = true
+        adapter.isNoticeVisible = false
+
+        adapter.onMoveItem(2, 0)
+
+        assertEquals(listOf(2 to 0), moves)
+        assertEquals(3, adapter.itemCount)
+        assertEquals(0, adapter.onGetItemDraggableRange(
+            adapter.onCreateViewHolder(parent, adapter.getItemViewType(0)), 0
+        ).start)
+        assertTrue(adapter.onCheckCanDrop(2, 0))
+    }
+
+    @Test
     fun movesAreUnchangedWithoutTheNotice() {
         adapter.onMoveItem(2, 0)
 
