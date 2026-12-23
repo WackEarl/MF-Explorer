@@ -19,6 +19,7 @@ import me.zhanghai.android.files.storage.isSecretMissing
 import me.zhanghai.android.files.storage.withSecrets
 import me.zhanghai.android.files.storage.withoutSecrets
 import me.zhanghai.android.files.util.logFailure
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -155,18 +156,25 @@ class StoragesSettingLiveData(
         fun secretsKey(key: String): String = key + SECRETS_KEY_SUFFIX
 
         /** Whether [storedSecrets], the stored credentials if there are any, cannot be read. */
-        fun isUnreadable(storedSecrets: String?, encryption: EncryptedSecrets): Boolean {
-            if (storedSecrets == null) {
-                return false
+        fun isUnreadable(storedSecrets: String?, encryption: EncryptedSecrets): Boolean =
+            storedSecrets != null && decodeSecretsOrNull(storedSecrets, encryption) == null
+
+        private fun decodeSecretsOrNull(
+            storedSecrets: String,
+            encryption: EncryptedSecrets
+        ): StorageSecrets? =
+            encryption.decryptOrNull(storedSecrets)?.let { plainText ->
+                try {
+                    decodeSecrets(plainText)
+                } catch (e: JSONException) {
+                    e.logFailure(LOG_TAG, "Cannot read stored secrets")
+                    null
+                } catch (e: IllegalArgumentException) {
+                    // A storage id that is not a number.
+                    e.logFailure(LOG_TAG, "Cannot read stored secrets")
+                    null
+                }
             }
-            val plainText = encryption.decryptOrNull(storedSecrets) ?: return true
-            return try {
-                decodeSecrets(plainText)
-                false
-            } catch (e: Exception) {
-                true
-            }
-        }
 
         fun encodeSecrets(secrets: StorageSecrets): String {
             val json = JSONObject()
