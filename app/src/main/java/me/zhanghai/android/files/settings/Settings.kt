@@ -27,7 +27,7 @@ import me.zhanghai.android.files.theme.night.NightMode
 import java.io.File
 
 object Settings {
-    val STORAGES: SettingLiveData<List<Storage>> =
+    val STORAGES: StoragesSettingLiveData =
         StoragesSettingLiveData(
             R.string.pref_key_storages,
             listOf(FileSystemRoot(null, true), PrimaryStorageVolume(null, true))
