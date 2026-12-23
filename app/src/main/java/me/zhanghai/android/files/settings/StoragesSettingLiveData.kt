@@ -105,6 +105,15 @@ class StoragesSettingLiveData(
         }
     }
 
+    /** The credentials are stored under their own key, and a change of only them must reload too. */
+    override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
+        if (key == secretsKey(this.key)) {
+            loadValue()
+        } else {
+            super.onSharedPreferenceChanged(sharedPreferences, key)
+        }
+    }
+
     private fun migrateLegacyParcel(
         sharedPreferences: SharedPreferences,
         key: String,

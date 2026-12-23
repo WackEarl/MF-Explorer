@@ -26,6 +26,7 @@ import me.zhanghai.android.files.storage.SftpServer
 import me.zhanghai.android.files.storage.SmbServer
 import me.zhanghai.android.files.storage.Storage
 import me.zhanghai.android.files.storage.StorageVolumeListLiveData
+import me.zhanghai.android.files.storage.Storages
 import me.zhanghai.android.files.storage.StorageListJson
 import me.zhanghai.android.files.storage.WebDavServer
 import me.zhanghai.android.files.storage.hasSecret
@@ -321,6 +322,48 @@ class StorageCredentialsTest {
         assertEquals(
             describe(expected.map { if (it.id == otherWebDav.id) listOf(it).withoutSecrets().single() else it }),
             describe(newStoragesSetting().valueCompat)
+        )
+    }
+
+    /** #538: a change of only the credentials leaves the list as it was, so only they are stored. */
+    @Test
+    fun aPasswordChangedAloneIsSeenByTheSameSettingAtOnce() {
+        val setting = newStoragesSetting()
+        setting.putValue(storages)
+        val changed = storages.map { if (it.id == smb.id) smbWithPassword("smb-secret-changed") else it }
+
+        setting.putValue(changed)
+
+        assertEquals(describe(changed), describe(setting.valueCompat))
+    }
+
+    @Test
+    fun aPasswordChangedAloneSurvivesTheNextSaveOfTheList() {
+        val setting = newStoragesSetting()
+        setting.putValue(storages)
+        val changed = storages.map { if (it.id == smb.id) smbWithPassword("smb-secret-changed") else it }
+        setting.putValue(changed)
+
+        // What Storages.addOrReplace does: build on the value in memory.
+        setting.putValue(setting.valueCompat + otherWebDav)
+
+        assertEquals(describe(changed + otherWebDav), describe(newStoragesSetting().valueCompat))
+    }
+
+    @Test
+    fun storagesAddOrReplaceKeepsAPasswordChangedAlone() {
+        Settings.STORAGES.putValue(emptyList())
+        Storages.addOrReplace(smb)
+        val changed = smbWithPassword("smb-secret-changed")
+
+        Storages.addOrReplace(changed)
+        Storages.addOrReplace(otherWebDav)
+
+        assertEquals(
+            describe(listOf(changed, otherWebDav)), describe(Settings.STORAGES.valueCompat)
+        )
+        assertEquals(
+            describe(listOf(changed, otherWebDav)), describe(newStoragesSetting().valueCompat)
         )
     }
 
