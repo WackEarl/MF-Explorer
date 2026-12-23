@@ -11,7 +11,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -66,13 +65,10 @@ class StorageListFragment : Fragment(), StorageListAdapter.Listener,
         binding.recyclerView.adapter = wrappedAdapter
         binding.recyclerView.itemAnimator = DraggableItemAnimator()
         dragDropManager.attachRecyclerView(binding.recyclerView)
-        binding.scrollView.setOnApplyWindowInsetsListener(
-            ScrollingViewOnApplyWindowInsetsListener(binding.scrollView)
+        binding.recyclerView.setOnApplyWindowInsetsListener(
+            ScrollingViewOnApplyWindowInsetsListener(binding.recyclerView)
         )
         binding.fab.setOnClickListener { onAddStorage() }
-        binding.resetSecretsButton.setOnClickListener {
-            ResetStorageSecretsDialogFragment.show(this)
-        }
 
         Settings.STORAGES.observe(viewLifecycleOwner) { onStorageListChanged(it) }
     }
@@ -93,11 +89,15 @@ class StorageListFragment : Fragment(), StorageListAdapter.Listener,
     private fun onStorageListChanged(storages: List<Storage>) {
         binding.emptyView.fadeToVisibilityUnsafe(storages.isEmpty())
         adapter.replace(storages)
-        binding.secretsUnreadableCard.isVisible = Settings.STORAGES.hasUnreadableSecrets()
+        adapter.isNoticeVisible = Settings.STORAGES.hasUnreadableSecrets()
     }
 
     private fun onAddStorage() {
         startActivitySafe(AddStorageDialogActivity::class.createIntent())
+    }
+
+    override fun onResetStorageSecretsClicked() {
+        ResetStorageSecretsDialogFragment.show(this)
     }
 
     override fun resetStorageSecrets() {

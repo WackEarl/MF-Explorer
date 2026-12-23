@@ -6,10 +6,8 @@
 package me.zhanghai.android.files.storage
 
 import android.content.DialogInterface
-import android.graphics.Rect
 import android.view.View
 import androidx.appcompat.app.AlertDialog
-import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.RecyclerView
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
@@ -87,8 +85,9 @@ class StorageListFragmentTest {
             .also { idleMainLooper() }
             .get()
 
-    private fun card(activity: StorageListActivity): View =
-        activity.findViewById(R.id.secretsUnreadableCard)
+    /** The notice is the first row of the list: it exists only while it is shown. */
+    private fun noticeShown(activity: StorageListActivity): Boolean =
+        activity.findViewById<View>(R.id.secretsUnreadableCard)?.isAttachedToWindow == true
 
     private fun clickReset(activity: StorageListActivity): AlertDialog {
         click(activity, R.id.resetSecretsButton)
@@ -106,14 +105,14 @@ class StorageListFragmentTest {
 
         val activity = launchList()
 
-        assertEquals(View.GONE, card(activity).visibility)
+        assertFalse(noticeShown(activity))
     }
 
     @Test
     fun theNoticeIsHiddenWithoutStoredCredentials() {
         val activity = launchList()
 
-        assertEquals(View.GONE, card(activity).visibility)
+        assertFalse(noticeShown(activity))
     }
 
     @Test
@@ -123,7 +122,7 @@ class StorageListFragmentTest {
 
         val activity = launchList()
 
-        assertEquals(View.VISIBLE, card(activity).visibility)
+        assertTrue(noticeShown(activity))
     }
 
     @Test
@@ -136,7 +135,7 @@ class StorageListFragmentTest {
 
         assertTrue(dialog.isShowing)
         assertEquals(unreadable, storedSecrets())
-        assertEquals(View.VISIBLE, card(activity).visibility)
+        assertTrue(noticeShown(activity))
     }
 
     @Test
@@ -150,7 +149,7 @@ class StorageListFragmentTest {
 
         assertFalse(dialog.isShowing)
         assertEquals(unreadable, storedSecrets())
-        assertEquals(View.VISIBLE, card(activity).visibility)
+        assertTrue(noticeShown(activity))
         assertNull(ShadowToast.getTextOfLatestToast())
     }
 
@@ -164,7 +163,7 @@ class StorageListFragmentTest {
         press(dialog, DialogInterface.BUTTON_POSITIVE)
 
         assertNull(storedSecrets())
-        assertEquals(View.GONE, card(activity).visibility)
+        assertFalse(noticeShown(activity))
         assertEquals(
             activity.getString(R.string.storage_list_reset_secrets_done),
             ShadowToast.getTextOfLatestToast()
@@ -183,7 +182,7 @@ class StorageListFragmentTest {
         EncryptedSecrets.replaceDefaultForTesting(FakeSecretCipher(seed = 1))
         Settings.STORAGES.reload()
         val activity = launchList()
-        assertEquals(View.VISIBLE, card(activity).visibility)
+        assertTrue(noticeShown(activity))
         assertTrue(storedStorages().filterIsInstance<SmbServer>().single().isSecretMissing)
         val dialog = clickReset(activity)
         blobBeforeReset = storedSecrets()
@@ -209,7 +208,7 @@ class StorageListFragmentTest {
     fun resetThatFindsTheCredentialsReadableAgainReloadsTheListAndHidesTheNotice() {
         val activity = confirmResetWhileTheKeyIsBackAgain()
 
-        assertEquals(View.GONE, card(activity).visibility)
+        assertFalse(noticeShown(activity))
         val server = storedStorages().filterIsInstance<SmbServer>().single()
         assertFalse(server.isSecretMissing)
         assertEquals(smb.password, server.password)
@@ -246,11 +245,12 @@ class StorageListFragmentTest {
         }
 
     /**
-     * The notice scrolls with the list: with a large font on a landscape phone it must not take
-     * the screen from the servers (#537). Measured in dp, like the review did.
+     * The notice is the first row of the list and scrolls with it: with a large font on a
+     * landscape phone it must not take the screen from the servers (#537). Measured in dp, like
+     * the review did.
      *
-     * @return the height of the notice and of the visible part of the screen in dp, and the
-     * number of servers fully in view when scrolled to the end.
+     * @return the height of the notice and of the visible part of the list in dp, and the number
+     * of servers fully in view when scrolled to the end.
      */
     private fun measureNotice(
         qualifiers: String,
@@ -265,35 +265,28 @@ class StorageListFragmentTest {
         val activity = launchList()
         assertEquals(fontScale, activity.resources.configuration.fontScale, 0f)
         val density = activity.resources.displayMetrics.density
-        val scrollView = activity.findViewById<NestedScrollView>(R.id.scrollView)
         val list = activity.findViewById<RecyclerView>(R.id.recyclerView)
-        val card = card(activity)
-        assertEquals(View.VISIBLE, card.visibility)
-        // The notice is part of what scrolls, not fixed above it.
-        var parent = card.parent
-        while (parent != null && parent !== scrollView) parent = parent.parent
-        assertTrue("the notice is inside the scrolling view", parent === scrollView)
-        // Every server is laid out in full, nothing is cut by a fixed height.
-        assertEquals(serverCount, list.childCount)
-        assertEquals(serverCount * list.getChildAt(0).height, list.height)
-        val content = scrollView.getChildAt(0)
-        val viewport = scrollView.height - scrollView.paddingBottom
-        assertTrue("the content scrolls", content.height > viewport)
+        val card = activity.findViewById<View>(R.id.secretsUnreadableCard)
+        assertTrue(noticeShown(activity))
+        // The notice is a row of the list, not fixed above it, and the list scrolls by itself.
+        assertEquals(0, list.getChildAdapterPosition(card))
+        assertEquals(serverCount + 1, list.adapter!!.itemCount)
+        assertTrue("the list scrolls", list.canScrollVertically(1))
+        val viewport = list.height - list.paddingBottom
         // Scrolled to the end, every server is reachable and the notice is out of the way.
-        scrollView.scrollTo(0, content.height)
+        list.scrollToPosition(serverCount)
+        idleMainLooper()
+        val lastRow = list.getChildAt(list.childCount - 1)
+        assertEquals(serverCount, list.getChildAdapterPosition(lastRow))
+        assertTrue("the last server is reachable", lastRow.bottom <= viewport)
+        assertFalse("the list is at its end", list.canScrollVertically(1))
         val rowsInView = (0 until list.childCount).count {
             val row = list.getChildAt(it)
-            val rect = Rect(0, 0, row.width, row.height)
-            scrollView.offsetDescendantRectToMyCoords(row, rect)
-            rect.top >= scrollView.scrollY && rect.bottom <= scrollView.scrollY + viewport
+            list.getChildAdapterPosition(row) > 0 && row.top >= 0 && row.bottom <= viewport
         }
-        val last = list.getChildAt(serverCount - 1)
-        val lastRect = Rect(0, 0, last.width, last.height)
-        scrollView.offsetDescendantRectToMyCoords(last, lastRect)
-        assertTrue("the last server is reachable", lastRect.bottom <= scrollView.scrollY + viewport)
         println(
             "MEASURE $qualifiers font=$fontScale: card=${card.height / density}dp " +
-                "viewport=${viewport / density}dp rowHeight=${last.height / density}dp " +
+                "viewport=${viewport / density}dp rowHeight=${lastRow.height / density}dp " +
                 "rowsFullyInViewAtEnd=$rowsInView of $serverCount"
         )
         return Triple(card.height / density, viewport / density, rowsInView)
