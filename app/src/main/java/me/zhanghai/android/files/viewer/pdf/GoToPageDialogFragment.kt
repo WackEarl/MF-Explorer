@@ -67,6 +67,9 @@ class GoToPageDialogFragment : AppCompatDialogFragment() {
                 setOnShowListener {
                     getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { onOk() }
                     binding.pageEdit.requestFocus()
+                    // Focusing the field and the keyboard scroll a too short dialog to its end and
+                    // hide the label above the box: start at the top, where the label is.
+                    binding.root.post { binding.root.scrollTo(0, 0) }
                 }
                 window!!.setTitle(title)
                 window!!.setSoftInputMode(

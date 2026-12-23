@@ -10,7 +10,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingTop="@dimen/abc_dialog_title_divider_material">
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:paddingTop="@dimen/pdf_go_to_page_padding_top"
+    android:paddingBottom="@dimen/pdf_go_to_page_padding_bottom">
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/pageLayout"
@@ -18,13 +21,15 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="?dialogPreferredPadding"
         android:layout_marginEnd="?dialogPreferredPadding"
-        android:layout_marginTop="4dp"
-        app:errorEnabled="true">
+        app:errorEnabled="true"
+        app:errorIconDrawable="@null">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/pageEdit"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:paddingTop="@dimen/pdf_go_to_page_edit_padding_vertical"
+            android:paddingBottom="@dimen/pdf_go_to_page_edit_padding_vertical"
             android:imeOptions="actionGo|flagNoExtractUi"
             android:inputType="number"
             android:maxLength="9"
