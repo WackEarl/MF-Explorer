@@ -20,10 +20,13 @@ import org.robolectric.annotation.Config
 class SimpleAdapterReplaceTest {
     private data class Item(val id: Long, val text: String)
 
-    private class TestAdapter(private val stableIds: Boolean) :
+    private class TestAdapter(private val stableIds: Boolean, private val header: Int = 0) :
         SimpleAdapter<Item, RecyclerView.ViewHolder>() {
         override val hasStableIds: Boolean
             get() = stableIds
+
+        override val headerCount: Int
+            get() = header
 
         override fun getItemId(position: Int): Long =
             if (stableIds) getItem(position).id else RecyclerView.NO_ID
@@ -60,8 +63,13 @@ class SimpleAdapterReplaceTest {
         }
     }
 
-    private fun eventsOf(stableIds: Boolean, old: List<Item>, new: List<Item>): Pair<List<String>, List<Item>> {
-        val adapter = TestAdapter(stableIds).apply { replace(old) }
+    private fun eventsOf(
+        stableIds: Boolean,
+        old: List<Item>,
+        new: List<Item>,
+        header: Int = 0
+    ): Pair<List<String>, List<Item>> {
+        val adapter = TestAdapter(stableIds, header).apply { replace(old) }
         val observer = RecordingObserver()
         adapter.registerAdapterDataObserver(observer)
         adapter.replace(new)
@@ -117,5 +125,19 @@ class SimpleAdapterReplaceTest {
         val (events, _) = eventsOf(false, listOf(a, b), listOf(a, c, b))
 
         assertEquals(listOf("inserted 1 1"), events)
+    }
+
+    @Test
+    fun rowsBeforeTheListShiftEveryNotification() {
+        val changedB = b.copy(text = "b2")
+
+        assertEquals(listOf("inserted 3 1"), eventsOf(true, listOf(a, c), listOf(a, b, c), 2).first)
+        assertEquals(listOf("removed 3 1"), eventsOf(true, listOf(a, b, c), listOf(a, c), 2).first)
+        assertEquals(
+            listOf("changed 3 1"), eventsOf(true, listOf(a, b, c), listOf(a, changedB, c), 2).first
+        )
+        assertEquals(
+            listOf("moved 4 2"), eventsOf(true, listOf(a, b, c), listOf(c, a, b), 2).first
+        )
     }
 }

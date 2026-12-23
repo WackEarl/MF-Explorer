@@ -82,6 +82,22 @@ class StorageListAdapterTest {
     }
 
     @Test
+    fun theNoticeIdIsNoStorageId() {
+        adapter.replace(
+            listOf(0L, -1L, 1L).map {
+                SmbServer(
+                    it, "Server $it", Authority("smb.example.test", 445, "a", "W"), "secret", "share"
+                )
+            }
+        )
+        adapter.isNoticeVisible = true
+
+        val ids = (0 until adapter.itemCount).map { adapter.getItemId(it) }
+
+        assertEquals(4, ids.toSet().size)
+    }
+
+    @Test
     fun theNoticeCannotBeDragged() {
         adapter.isNoticeVisible = true
         val holder = adapter.onCreateViewHolder(parent, adapter.getItemViewType(0))
