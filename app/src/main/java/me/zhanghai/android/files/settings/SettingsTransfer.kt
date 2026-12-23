@@ -15,6 +15,7 @@ import me.zhanghai.android.files.compat.PreferenceManagerCompat
 import me.zhanghai.android.files.storage.Storage
 import me.zhanghai.android.files.storage.StorageListJson
 import me.zhanghai.android.files.storage.collectSecrets
+import me.zhanghai.android.files.storage.hasSecret
 import me.zhanghai.android.files.storage.isSecretMissing
 import me.zhanghai.android.files.storage.withSecret
 import me.zhanghai.android.files.storage.withSecrets
@@ -213,12 +214,13 @@ object SettingsTransfer {
         // Exports do not contain credentials, so remember the current ones for storages that the
         // imported file also has.
         val previousStorages = readStorages(preferences.all, storagesKey, secrets)
+        val storedSecrets = preferences.getString(StoragesSettingLiveData.secretsKey(storagesKey), null)
         val values = mergeKept(
             preferences, checkPreferences(decodePreferences(json.getJSONObject("preferences"))),
             keepIfMissing = keysKeptIfMissing() + storagesKey +
                 StoragesSettingLiveData.secretsKey(storagesKey) + ftpServerPasswordKey
         )
-        prepareCredentials(values, storagesKey, previousStorages, secrets)
+        prepareCredentials(values, storagesKey, previousStorages, storedSecrets, secrets)
         prepareFtpServerPassword(values, ftpServerPasswordKey, secrets)
         return PreparedImport(
             values, checkPathPreferences(decodePreferences(json.getJSONObject("pathPreferences")))
@@ -471,15 +473,27 @@ object SettingsTransfer {
         values: MutableMap<String, Any>,
         key: String,
         previousStorages: List<Storage>,
+        storedSecrets: String?,
         secrets: EncryptedSecrets
     ) {
+        val secretsKey = StoragesSettingLiveData.secretsKey(key)
+        if (StoragesSettingLiveData.isUnreadable(storedSecrets, secrets)) {
+            // Credentials stored on this device that cannot be read now stay as they are (#526),
+            // and so do the credentials of an old export, which cannot be merged with them.
+            storedSecrets?.let { values[secretsKey] = it }
+            if (values[key] is String) {
+                values[key] = StorageListJson.encode(readStorages(values, key, secrets).withoutSecrets())
+            }
+            return
+        }
         val imported = readStorages(values, key, secrets)
         val previousSecrets = previousStorages.collectSecrets()
         val storages = imported.map { storage ->
             if (storage.isSecretMissing) storage.withSecret(previousSecrets[storage.id]) else storage
         }
-        val storageSecrets = storages.collectSecrets()
-        val secretsKey = StoragesSettingLiveData.secretsKey(key)
+        // A storage whose credential is still missing is a placeholder, not a credential to store.
+        val storageSecrets =
+            storages.filter { it.hasSecret && !it.isSecretMissing }.collectSecrets()
         if (storageSecrets.isEmpty()) {
             values.remove(secretsKey)
         } else {

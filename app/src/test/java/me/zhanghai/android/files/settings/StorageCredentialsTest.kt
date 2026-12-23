@@ -28,6 +28,7 @@ import me.zhanghai.android.files.storage.Storage
 import me.zhanghai.android.files.storage.StorageVolumeListLiveData
 import me.zhanghai.android.files.storage.StorageListJson
 import me.zhanghai.android.files.storage.WebDavServer
+import me.zhanghai.android.files.storage.hasSecret
 import me.zhanghai.android.files.storage.isSecretMissing
 import me.zhanghai.android.files.storage.withoutSecrets
 import me.zhanghai.android.files.util.toBase64
@@ -37,6 +38,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -278,6 +280,91 @@ class StorageCredentialsTest {
         assertTrue(loaded.filter { it is SmbServer || it is SftpServer }.all { it.isSecretMissing })
     }
 
+
+    private fun smbWithPassword(password: String) = SmbServer(
+        11L, "Files", SmbAuthority("smb.example.test", 445, "alice", "WORK"), password, "share"
+    )
+
+    private val otherWebDav = WebDavServer(
+        16L, null, WebDavAuthority(WebDavProtocol.DAVS, "dav2.example.test", 443, "erin"),
+        WebDavPasswordAuthentication("webdav-secret-8"), ""
+    )
+
+    private fun storedSecretIds(): Set<Long> =
+        StoragesSettingLiveData.decodeSecrets(
+            secrets.decryptOrNull(defaultSharedPreferences.getString(secretsKey, null)!!)!!
+        ).keys
+
+    /** #526: a save while the stored credentials cannot be read must not destroy them. */
+    @Test
+    fun savingWhileCredentialsCannotBeDecryptedKeepsTheStoredCredentials() {
+        newStoragesSetting().putValue(storages)
+        val blob = defaultSharedPreferences.getString(secretsKey, null)
+        cipher.failDecryption = true
+
+        // Adding a server.
+        val adding = newStoragesSetting()
+        adding.putValue(adding.valueCompat + otherWebDav)
+        assertEquals(blob, defaultSharedPreferences.getString(secretsKey, null))
+        // Removing an entry.
+        val removing = newStoragesSetting()
+        removing.putValue(removing.valueCompat.filter { it.id != nfs.id })
+        assertEquals(blob, defaultSharedPreferences.getString(secretsKey, null))
+        // Changing the order.
+        val moving = newStoragesSetting()
+        moving.putValue(moving.valueCompat.reversed())
+        assertEquals(blob, defaultSharedPreferences.getString(secretsKey, null))
+
+        cipher.failDecryption = false
+        val expected: List<Storage> = (storages + otherWebDav).filter { it.id != nfs.id }.reversed()
+        // The new server was saved without its credential, the others keep theirs.
+        assertEquals(
+            describe(expected.map { if (it.id == otherWebDav.id) listOf(it).withoutSecrets().single() else it }),
+            describe(newStoragesSetting().valueCompat)
+        )
+    }
+
+    @Test
+    fun aSaveWithReadableSecretsStillWritesThem() {
+        newStoragesSetting().putValue(storages)
+        val changed = storages.map { if (it.id == smb.id) smbWithPassword("smb-secret-changed") else it }
+
+        newStoragesSetting().putValue(changed)
+
+        assertEquals(describe(changed), describe(newStoragesSetting().valueCompat))
+    }
+
+    @Test
+    fun clearingAPasswordStillRemovesIt() {
+        newStoragesSetting().putValue(storages)
+        val cleared = storages.map { if (it.id == smb.id) smbWithPassword("") else it }
+
+        newStoragesSetting().putValue(cleared)
+
+        assertEquals(setOf(sftp.id, ftp.id, webdav.id), storedSecretIds())
+        assertEquals(describe(cleared), describe(newStoragesSetting().valueCompat))
+    }
+
+    @Test
+    fun placeholdersAreNotEncrypted() {
+        newStoragesSetting().putValue(storages.withoutSecrets())
+
+        assertNull(defaultSharedPreferences.getString(secretsKey, null))
+    }
+
+    @Test
+    fun anUnreadableBlobIsNotRemovedWhenOnlyPlaceholdersRemain() {
+        newStoragesSetting().putValue(storages)
+        val blob = defaultSharedPreferences.getString(secretsKey, null)
+        cipher.failDecryption = true
+
+        val setting = newStoragesSetting()
+        setting.putValue(setting.valueCompat.filter { !it.hasSecret })
+
+        assertEquals(blob, defaultSharedPreferences.getString(secretsKey, null))
+        cipher.failDecryption = false
+        assertEquals(setOf(smb.id, sftp.id, ftp.id, webdav.id), storedSecretIds())
+    }
 
     @Test
     fun ftpServerPasswordIsStoredEncrypted() {
