@@ -10,13 +10,16 @@ import android.util.Log
 import android.view.View
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
+import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.provider.nfs.client.ClientException
 import me.zhanghai.android.files.provider.sftp.client.HostKeys
 import me.zhanghai.android.files.util.ActionState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -251,5 +254,43 @@ class BaseEditServerFragmentTest {
             launch<EditSftpServerActivity, _>(EditSftpServerFragment.Args()),
             EditSftpServerViewModel::class.java, sftpServer("sftp.example.test")
         )
+    }
+
+    private fun failNfsConnect(throwable: Throwable): Activity {
+        val activity = launch<EditNfsServerActivity, _>(EditNfsServerFragment.Args())
+        setConnectState(
+            activity, EditNfsServerViewModel::class.java,
+            ActionState.Error(nfsServer("nfs.example.test"), throwable)
+        )
+        return activity
+    }
+
+    private fun errorOf(activity: Activity, id: Int) =
+        activity.findViewById<TextInputLayout>(id).error?.toString()
+
+    @Test
+    fun anNfsExportErrorIsShownAtTheExportFieldAndLoggedWithoutAToast() {
+        val activity = failNfsConnect(ClientException(0, "MNT3ERR_NOENT"))
+
+        assertEquals(
+            activity.getString(R.string.nfs_error_export_not_found), errorOf(activity, R.id.exportLayout)
+        )
+        assertNull(errorOf(activity, R.id.hostLayout))
+        val logs = ShadowLog.getLogsForTag("EditNfsServerFragment")
+        assertEquals(logs.toString(), 1, logs.size)
+        assertEquals(Log.WARN, logs[0].type)
+        assertEquals("Connecting to the NFS server failed", logs[0].msg)
+        assertNull(ShadowToast.getLatestToast())
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun anNfsErrorWithoutAnExportProblemIsShownAtTheHostField() {
+        val activity = failNfsConnect(connectionRefused)
+
+        assertEquals(connectionRefused.toString(), errorOf(activity, R.id.hostLayout))
+        assertNull(errorOf(activity, R.id.exportLayout))
+        assertEquals(1, ShadowLog.getLogsForTag("EditNfsServerFragment").size)
+        assertNull(ShadowToast.getLatestToast())
     }
 }
