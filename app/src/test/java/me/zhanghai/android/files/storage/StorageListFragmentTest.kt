@@ -15,6 +15,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.app.defaultSharedPreferences
 import me.zhanghai.android.files.provider.smb.client.Authority
+import me.zhanghai.android.files.settings.EncryptedSecrets
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.settings.StoragesSettingLiveData
 import me.zhanghai.android.files.util.valueCompat
@@ -48,6 +49,7 @@ class StorageListFragmentTest {
     )
 
     private lateinit var secretsKey: String
+    private var blobBeforeReset: String? = null
 
     @Before
     fun setUp() {
@@ -172,26 +174,30 @@ class StorageListFragmentTest {
         assertTrue(server.isSecretMissing)
     }
 
-    /** The stored credentials can be read again when the dialog is confirmed. */
-    private fun confirmResetWhileTheCredentialsAreReadableAgain(
-        activity: StorageListActivity,
-        readable: String
-    ) {
+    /**
+     * The key of the stored credentials is gone when the list opens and back when the dialog is
+     * confirmed. The stored value does not change, so no preference change reloads the list.
+     */
+    private fun confirmResetWhileTheKeyIsBackAgain(): StorageListActivity {
+        storeServerWithPassword()
+        EncryptedSecrets.replaceDefaultForTesting(FakeSecretCipher(seed = 1))
+        Settings.STORAGES.reload()
+        val activity = launchList()
+        assertEquals(View.VISIBLE, card(activity).visibility)
+        assertTrue(storedStorages().filterIsInstance<SmbServer>().single().isSecretMissing)
         val dialog = clickReset(activity)
-        defaultSharedPreferences.edit().putString(secretsKey, readable).commit()
+        blobBeforeReset = storedSecrets()
+        EncryptedSecrets.replaceDefaultForTesting(FakeSecretCipher())
         press(dialog, DialogInterface.BUTTON_POSITIVE)
+        return activity
     }
 
     @Test
     fun resetKeepsTheCredentialsThatCanBeReadAgainAndSaysSo() {
-        storeServerWithPassword()
-        val readable = storedSecrets()!!
-        makeSecretsUnreadable()
-        val activity = launchList()
+        val activity = confirmResetWhileTheKeyIsBackAgain()
 
-        confirmResetWhileTheCredentialsAreReadableAgain(activity, readable)
-
-        assertEquals(readable, storedSecrets())
+        assertNotNull(blobBeforeReset)
+        assertEquals(blobBeforeReset, storedSecrets())
         assertEquals(
             activity.getString(R.string.storage_list_reset_secrets_readable),
             ShadowToast.getTextOfLatestToast()
@@ -201,14 +207,7 @@ class StorageListFragmentTest {
 
     @Test
     fun resetThatFindsTheCredentialsReadableAgainReloadsTheListAndHidesTheNotice() {
-        storeServerWithPassword()
-        val readable = storedSecrets()!!
-        makeSecretsUnreadable()
-        val activity = launchList()
-        assertEquals(View.VISIBLE, card(activity).visibility)
-        assertTrue(storedStorages().filterIsInstance<SmbServer>().single().isSecretMissing)
-
-        confirmResetWhileTheCredentialsAreReadableAgain(activity, readable)
+        val activity = confirmResetWhileTheKeyIsBackAgain()
 
         assertEquals(View.GONE, card(activity).visibility)
         val server = storedStorages().filterIsInstance<SmbServer>().single()

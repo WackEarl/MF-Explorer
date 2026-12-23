@@ -36,8 +36,9 @@ import javax.crypto.spec.SecretKeySpec
  */
 
 /** AES-GCM with a fixed key, standing in for the Android Keystore, which is not on the JVM. */
-class FakeSecretCipher : SecretCipher {
-    private val key = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+/** A different [seed] is a different key: what one encrypted, the other cannot read. */
+class FakeSecretCipher(seed: Int = 0) : SecretCipher {
+    private val key = SecretKeySpec(ByteArray(32) { (it + seed).toByte() }, "AES")
 
     override fun encrypt(plainText: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
