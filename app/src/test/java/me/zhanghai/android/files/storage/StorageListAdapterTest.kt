@@ -31,9 +31,13 @@ class StorageListAdapterTest {
     private val moves = mutableListOf<Pair<Int, Int>>()
 
     private val adapter = StorageListAdapter(object : StorageListAdapter.Listener {
-        override fun editStorage(storage: Storage) {}
+        override fun editStorage(storage: Storage) {
+            // Not under test.
+        }
 
-        override fun onResetStorageSecretsClicked() {}
+        override fun onResetStorageSecretsClicked() {
+            // Not under test.
+        }
 
         override fun moveStorage(fromPosition: Int, toPosition: Int) {
             moves += fromPosition to toPosition

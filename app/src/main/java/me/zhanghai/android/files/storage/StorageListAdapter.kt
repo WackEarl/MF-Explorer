@@ -24,6 +24,7 @@ import me.zhanghai.android.files.util.layoutInflater
  * so that it scrolls with it and the list keeps its own scrolling, which dragging relies on. It
  * can neither be dragged nor be dropped on: adapter positions count it, storage positions do not.
  */
+@Suppress("TooManyFunctions")
 class StorageListAdapter(
     private val listener: Listener
 ) : SimpleAdapter<Storage, StorageListAdapter.ViewHolder>(),
