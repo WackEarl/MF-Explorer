@@ -6,7 +6,7 @@
 package me.zhanghai.android.files.filejob
 
 import java8.nio.file.Path
-import me.zhanghai.android.files.filelist.FolderPreviewLoader
+import me.zhanghai.android.files.provider.common.PathChangeNotifier
 import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.toUserMessage
@@ -34,7 +34,7 @@ abstract class FileJob {
         } finally {
             val affectedPaths = previewCachePathsToInvalidate()
             if (affectedPaths.isNotEmpty()) {
-                FolderPreviewLoader.sharedCache.invalidateAffected(affectedPaths)
+                PathChangeNotifier.notifyPathsChanged(affectedPaths)
             }
             onFinished()
             try {

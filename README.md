@@ -9,12 +9,13 @@
 
 <p align="center">
   An open source Android file manager for local files and network shares over SFTP, SMB, FTP, FTPS, WebDAV and NFSv3,<br>
-  with built-in viewers for images, videos and PDFs.
+  with built-in viewers for images, videos and PDFs and a built-in audio player.
 </p>
 
 <p align="center">
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
+  <a href="#faq">FAQ</a> ·
   <a href="#build">Build</a> ·
   <a href="#contributing">Contributing</a> ·
   <a href="#license">License</a>
@@ -51,6 +52,7 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 
 **🎬 Viewers**
 - Video player (AndroidX Media3) for local and network files, with A-B repeat, repeat of the whole video, slow motion down to 0.25× and pinch zoom with pan
+- Audio player (AndroidX Media3) for local and network files, with a queue from the file list, shuffle, repeat of all or one, speed from 0.25× to 2×, the cover from the tags or from the folder, playback in the background with notification and lock screen controls, and a remembered position for files of five minutes or more
 - PDF viewer (AndroidX PDF) for local and network files; with SDK extension 13 also text search, text selection and password prompts, otherwise page rendering with "Open with" as a fallback
 - Image viewer tuned for network shares:
   - Huge photos and panoramas load in tiles and zoom to full resolution
@@ -84,6 +86,7 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 - Export and import of settings, servers, tabs and folder view
 - Opt-in debug log for image loading and video playback (first frame, buffering, decoders, errors, seeks), without paths, hosts or file names, shareable from the settings
 - Custom colors, and a night mode with optional true black
+- TalkBack labels for the add buttons, the selection state in the file list and the video controls
 
 </td>
 </tr>
@@ -112,6 +115,26 @@ You can install MF Explorer and receive updates through the [WackEarl F-Droid re
 ### Direct APK download
 
 Download the signed APK (`MF-Explorer-<version>.apk`) from the [releases page](https://github.com/WackEarl/MF-Explorer/releases) and install it.
+
+## FAQ
+
+**Where are my server passwords stored?**
+On the device only, encrypted with a key that stays in the Android Keystore. The settings export leaves them out, see [SECURITY.md](SECURITY.md).
+
+**Does the app send data anywhere?**
+No. It has no analytics or crash reporting and no telemetry, and it connects only to servers you add. See [PRIVACY.md](PRIVACY.md).
+
+**Why a separate app next to Material Files?**
+MF Explorer has its own application id, `com.wackearl.mfexplorer`, and its own signing key, so both apps can be installed side by side.
+
+**How do I report a security problem?**
+Privately, with GitHub's private vulnerability reporting on the Security tab, not in a public issue. See [SECURITY.md](SECURITY.md).
+
+**Does the built-in FTP server start by itself?**
+No. It runs only after you start it. Without a password it starts only with anonymous login turned on.
+
+**Which Android version do I need?**
+Android 12 (API 31) or newer.
 
 ## Build
 

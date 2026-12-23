@@ -10,6 +10,7 @@ import java8.nio.file.DirectoryIteratorException
 import java8.nio.file.LinkOption
 import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -23,11 +24,13 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.zhanghai.android.files.debuglog.DebugLog
+import me.zhanghai.android.files.provider.common.PathChangeNotifier
 import me.zhanghai.android.files.provider.common.newDirectoryStream
 import me.zhanghai.android.files.provider.common.readAttributes
 import me.zhanghai.android.files.provider.ftp.isFtpPath
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.trash.TrashLocations
+import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.valueCompat
 import java.io.IOException
 import java.util.Locale
@@ -109,7 +112,8 @@ data class FolderPreviewSummary(
 class FolderPreviewCache(
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
-    private val clockMillis: () -> Long = SystemClock::elapsedRealtime
+    private val clockMillis: () -> Long = SystemClock::elapsedRealtime,
+    private val failureTtlMillis: Long = DEFAULT_FAILURE_TTL_MILLIS
 ) {
     private data class CachedEntry(
         val summary: FolderPreviewSummary,
@@ -126,6 +130,20 @@ class FolderPreviewCache(
         ): Boolean = size > maxEntries
     }
 
+    /**
+     * Folders whose last scan failed (error or timeout), with the time of the failure. They are
+     * remembered for [failureTtlMillis] so a hanging share is not scanned again on every rebind.
+     */
+    private val failures = object : LinkedHashMap<FolderPreviewCacheKey, Long>(
+        INITIAL_CAPACITY,
+        LOAD_FACTOR,
+        true
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<FolderPreviewCacheKey, Long>?
+        ): Boolean = size > maxEntries
+    }
+
     private val _invalidations = MutableStateFlow(0L)
 
     /**
@@ -134,10 +152,6 @@ class FolderPreviewCache(
      * unchanged and DiffUtil would not rebind them.
      */
     val invalidations: StateFlow<Long> = _invalidations.asStateFlow()
-
-    private fun onEntriesRemoved() {
-        _invalidations.value += 1
-    }
 
     @Synchronized
     fun get(key: FolderPreviewCacheKey): FolderPreviewSummary? {
@@ -153,25 +167,41 @@ class FolderPreviewCache(
     @Synchronized
     fun put(key: FolderPreviewCacheKey, value: FolderPreviewSummary) {
         entries[key] = CachedEntry(value, clockMillis())
+        failures.remove(key)
+    }
+
+    @Synchronized
+    fun putFailure(key: FolderPreviewCacheKey) {
+        failures[key] = clockMillis()
+    }
+
+    @Synchronized
+    fun hasRecentFailure(key: FolderPreviewCacheKey): Boolean {
+        val failedAtMillis = failures[key] ?: return false
+        val recent = clockMillis() - failedAtMillis < failureTtlMillis
+        if (!recent) {
+            failures.remove(key)
+        }
+        return recent
     }
 
     @Synchronized
     fun invalidate(path: Path) {
-        if (entries.isEmpty()) {
+        if (entries.isEmpty() && failures.isEmpty()) {
             return
         }
         if (removeIf(path, includeChildren = false)) {
-            onEntriesRemoved()
+            _invalidations.value += 1
         }
     }
 
     @Synchronized
     fun invalidateDirectoryAndChildren(path: Path) {
-        if (entries.isEmpty()) {
+        if (entries.isEmpty() && failures.isEmpty()) {
             return
         }
         if (removeIf(path, includeChildren = true)) {
-            onEntriesRemoved()
+            _invalidations.value += 1
         }
     }
 
@@ -185,19 +215,19 @@ class FolderPreviewCache(
         var removed = false
         val iterator = entries.keys.iterator()
         while (iterator.hasNext()) {
-            val (keyUri, keyQuery) = splitQuery(iterator.next().pathUri)
-            val matches = keyUri == uri || (includeChildren && keyUri.startsWith(prefix))
-            if (matches && keyQuery == query) {
+            if (matches(iterator.next(), uri, query, prefix, includeChildren)) {
                 iterator.remove()
                 removed = true
             }
         }
+        // Remembered failures go too, but do not count: nothing visible shows them.
+        failures.keys.removeAll { matches(it, uri, query, prefix, includeChildren) }
         return removed
     }
 
     @Synchronized
     fun invalidateAffected(paths: Iterable<Path>) {
-        if (entries.isEmpty()) {
+        if (entries.isEmpty() && failures.isEmpty()) {
             return
         }
         var removed = false
@@ -206,29 +236,42 @@ class FolderPreviewCache(
             path.parent?.let { removed = removeIf(it, includeChildren = false) or removed }
         }
         if (removed) {
-            onEntriesRemoved()
+            _invalidations.value += 1
         }
     }
 
     @Synchronized
     fun clear() {
         entries.clear()
+        failures.clear()
     }
 
     @Synchronized
     fun size(): Int = entries.size
 
-    private fun splitQuery(uri: String): Pair<String, String> {
-        val index = uri.indexOf('?')
-        return if (index < 0) uri to "" else uri.substring(0, index) to uri.substring(index)
-    }
-
     companion object {
         const val DEFAULT_MAX_ENTRIES = 512
         const val DEFAULT_TTL_MILLIS = 10L * 60L * 1000L
+        const val DEFAULT_FAILURE_TTL_MILLIS = 45_000L
         private const val INITIAL_CAPACITY = 64
         private const val LOAD_FACTOR = 0.75f
     }
+}
+
+private fun splitQuery(uri: String): Pair<String, String> {
+    val index = uri.indexOf('?')
+    return if (index < 0) uri to "" else uri.substring(0, index) to uri.substring(index)
+}
+
+private fun matches(
+    key: FolderPreviewCacheKey,
+    uri: String,
+    query: String,
+    prefix: String,
+    includeChildren: Boolean
+): Boolean {
+    val (keyUri, keyQuery) = splitQuery(key.pathUri)
+    return (keyUri == uri || (includeChildren && keyUri.startsWith(prefix))) && keyQuery == query
 }
 
 fun interface FolderPreviewScanner {
@@ -510,7 +553,8 @@ class FolderPreviewLoader(
         val key = FolderPreviewCacheKey.of(
             path, lastModifiedMillis, Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat
         )
-        return cache.get(key) ?: loadUncached(path, key, isFtpPath)
+        return cache.get(key)
+            ?: if (cache.hasRecentFailure(key)) null else loadUncached(path, key, isFtpPath)
     }
 
     private suspend fun loadUncached(
@@ -521,14 +565,22 @@ class FolderPreviewLoader(
         if (isFtpPath) {
             ftpSemaphore.withPermit {
                 semaphore.withPermit {
-                    cache.get(key) ?: runScan(path, key, isFtpPath = true)
+                    scanUnlessKnown(path, key, isFtpPath = true)
                 }
             }
         } else {
             semaphore.withPermit {
-                cache.get(key) ?: runScan(path, key, isFtpPath = false)
+                scanUnlessKnown(path, key, isFtpPath = false)
             }
         }
+
+    /** Checked again once a permit is held: a scan ahead in the queue may just have failed. */
+    private suspend fun scanUnlessKnown(
+        path: Path,
+        key: FolderPreviewCacheKey,
+        isFtpPath: Boolean
+    ): FolderPreviewSummary? =
+        cache.get(key) ?: if (cache.hasRecentFailure(key)) null else runScan(path, key, isFtpPath)
 
     private suspend fun runScan(
         path: Path,
@@ -551,12 +603,21 @@ class FolderPreviewLoader(
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: IOException) {
             null
         } catch (_: SecurityException) {
             null
         } catch (_: DirectoryIteratorException) {
             null
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            // A preview is decoration only: never let a provider's surprise crash the list.
+            e.logFailure(TAG, "Cannot scan the folder for its preview")
+            null
+        }
+        if (summary == null) {
+            cache.putFailure(key)
         }
         currentCoroutineContext().ensureActive()
         return summary
@@ -566,7 +627,14 @@ class FolderPreviewLoader(
         const val DEFAULT_MAX_CONCURRENCY = 3
         const val DEFAULT_FTP_MAX_CONCURRENCY = 1
         const val DEFAULT_SCAN_TIMEOUT_MILLIS = 8_000L
-        val sharedCache = FolderPreviewCache()
+        /**
+         * The listener is added when the cache is first used, before its first entry: a path change
+         * reported earlier meets an empty cache and has nothing to drop.
+         */
+        val sharedCache = FolderPreviewCache().also { cache ->
+            PathChangeNotifier.addListener { paths -> cache.invalidateAffected(paths) }
+        }
+        private const val TAG = "FolderPreview"
     }
 }
 

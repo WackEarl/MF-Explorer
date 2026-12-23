@@ -881,6 +881,7 @@
 
     <string name="audio_player_title">Audioplayer</string>
     <string name="audio_player_notification_channel">Audiowiedergabe</string>
+    <string name="audio_player_unknown_artist">Unbekannter Interpret</string>
     <string name="audio_player_cover">Cover</string>
     <string name="audio_player_play">Wiedergabe</string>
     <string name="audio_player_pause">Pause</string>

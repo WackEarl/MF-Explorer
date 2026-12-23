@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.settings
 
 import android.content.SharedPreferences
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import me.zhanghai.android.files.storage.Storage
@@ -13,9 +14,12 @@ import me.zhanghai.android.files.storage.StorageListJson
 import me.zhanghai.android.files.storage.StorageSecret
 import me.zhanghai.android.files.storage.StorageSecrets
 import me.zhanghai.android.files.storage.collectSecrets
+import me.zhanghai.android.files.storage.hasSecret
+import me.zhanghai.android.files.storage.isSecretMissing
 import me.zhanghai.android.files.storage.withSecrets
 import me.zhanghai.android.files.storage.withoutSecrets
 import me.zhanghai.android.files.util.logFailure
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -31,7 +35,8 @@ import org.json.JSONObject
  */
 class StoragesSettingLiveData(
     @StringRes keyRes: Int,
-    private val defaultValue: List<Storage>
+    private val defaultValue: List<Storage>,
+    private val encryption: EncryptedSecrets = EncryptedSecrets.default
 ) : SettingLiveData<List<Storage>>(null, keyRes, null, 0) {
     init {
         init()
@@ -66,7 +71,20 @@ class StoragesSettingLiveData(
         value: List<Storage>
     ) {
         synchronized(lock) {
-            val secrets = value.collectSecrets()
+            if (isUnreadable(sharedPreferences.getString(secretsKey(key), null), encryption)) {
+                // Never replace or remove stored credentials that cannot be read now: the key may
+                // be back later. The list is saved without credentials, and credentials entered
+                // in this save are not stored, because they cannot be merged with the unreadable
+                // ones. That is a known limit: if the key is lost for good, no credentials can be
+                // stored until the stored ones are removed by other means.
+                Log.w(LOG_TAG, "The stored credentials cannot be read, so they are left as they are")
+                sharedPreferences.edit {
+                    putString(key, StorageListJson.encode(value.withoutSecrets()))
+                }
+                return
+            }
+            // A storage whose credential is missing is a placeholder, not a credential to store.
+            val secrets = value.filter { it.hasSecret && !it.isSecretMissing }.collectSecrets()
             val encryptedSecrets = encryptSecretsOrNull(secrets)
             if (encryptedSecrets == null && secrets.isNotEmpty()) {
                 val stored = sharedPreferences.getString(key, null)
@@ -84,6 +102,15 @@ class StoragesSettingLiveData(
                 }
                 // Otherwise keep the credentials stored before; they are matched by storage id.
             }
+        }
+    }
+
+    /** The credentials are stored under their own key, and a change of only them must reload too. */
+    override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
+        if (key == secretsKey(this.key)) {
+            loadValue()
+        } else {
+            super.onSharedPreferenceChanged(sharedPreferences, key)
         }
     }
 
@@ -108,7 +135,7 @@ class StoragesSettingLiveData(
 
     private fun readSecrets(sharedPreferences: SharedPreferences, key: String): StorageSecrets {
         val stored = sharedPreferences.getString(secretsKey(key), null) ?: return emptyMap()
-        val plainText = EncryptedSecrets.decryptOrNull(stored) ?: return emptyMap()
+        val plainText = encryption.decryptOrNull(stored) ?: return emptyMap()
         return try {
             decodeSecrets(plainText)
         } catch (e: Exception) {
@@ -122,7 +149,7 @@ class StoragesSettingLiveData(
             null
         } else {
             try {
-                EncryptedSecrets.encrypt(encodeSecrets(secrets))
+                encryption.encrypt(encodeSecrets(secrets))
             } catch (e: Exception) {
                 e.logFailure(LOG_TAG, "Cannot encrypt secrets")
                 null
@@ -136,6 +163,27 @@ class StoragesSettingLiveData(
         private val lock = Any()
 
         fun secretsKey(key: String): String = key + SECRETS_KEY_SUFFIX
+
+        /** Whether [storedSecrets], the stored credentials if there are any, cannot be read. */
+        fun isUnreadable(storedSecrets: String?, encryption: EncryptedSecrets): Boolean =
+            storedSecrets != null && decodeSecretsOrNull(storedSecrets, encryption) == null
+
+        private fun decodeSecretsOrNull(
+            storedSecrets: String,
+            encryption: EncryptedSecrets
+        ): StorageSecrets? =
+            encryption.decryptOrNull(storedSecrets)?.let { plainText ->
+                try {
+                    decodeSecrets(plainText)
+                } catch (e: JSONException) {
+                    e.logFailure(LOG_TAG, "Cannot read stored secrets")
+                    null
+                } catch (e: IllegalArgumentException) {
+                    // A storage id that is not a number.
+                    e.logFailure(LOG_TAG, "Cannot read stored secrets")
+                    null
+                }
+            }
 
         fun encodeSecrets(secrets: StorageSecrets): String {
             val json = JSONObject()
@@ -166,7 +214,8 @@ class StoragesSettingLiveData(
  */
 class EncryptedStringSettingLiveData(
     @StringRes keyRes: Int,
-    @StringRes defaultValueRes: Int
+    @StringRes defaultValueRes: Int,
+    private val encryption: EncryptedSecrets = EncryptedSecrets.default
 ) : SettingLiveData<String>(null, keyRes, null, defaultValueRes) {
     init {
         init()
@@ -182,12 +231,12 @@ class EncryptedStringSettingLiveData(
     ): String =
         synchronized(lock) {
             val stored = sharedPreferences.getString(key, null) ?: return defaultValue
-            if (EncryptedSecrets.isEncrypted(stored)) {
-                EncryptedSecrets.decryptOrNull(stored) ?: defaultValue
+            if (encryption.isEncrypted(stored)) {
+                encryption.decryptOrNull(stored) ?: defaultValue
             } else {
                 if (stored.isNotEmpty()) {
                     try {
-                        val encrypted = EncryptedSecrets.encrypt(stored)
+                        val encrypted = encryption.encrypt(stored)
                         sharedPreferences.edit { putString(key, encrypted) }
                     } catch (e: Exception) {
                         e.logFailure(LOG_TAG, "Cannot encrypt the stored value")
@@ -204,7 +253,7 @@ class EncryptedStringSettingLiveData(
                 return
             }
             val encrypted = try {
-                EncryptedSecrets.encrypt(value)
+                encryption.encrypt(value)
             } catch (e: Exception) {
                 e.logFailure(LOG_TAG, "Cannot encrypt the value")
                 // Never fall back to storing the value in plain text.

@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import me.zhanghai.android.files.filejob.OpenCache
 import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.trash.TrashRoots
 import me.zhanghai.android.files.trash.TrashStore
@@ -56,7 +57,8 @@ val appInitializers = listOf(
     ::createNotificationChannels,
     ::updatePinnedShortcuts,
     ::autoEmptyTrash,
-    ::preloadPlaybackPositions
+    ::preloadPlaybackPositions,
+    { OpenCache.cleanInBackground() }
 )
 
 private fun disableHiddenApiChecks() {
@@ -77,7 +79,8 @@ private fun initializeFileSystemProviders() {
     SmbClient.authenticator = SmbServerAuthenticator
     WebDavClient.authenticator = WebDavServerAuthenticator
     NfsNetworkMonitor.register(application)
-    RemoteConnectionInvalidator.register(application)
+    RemoteConnectionInvalidator.register(application, Settings.STORAGES)
+    installProviderHooks()
 }
 
 private fun initializeLiveDataObjects() {

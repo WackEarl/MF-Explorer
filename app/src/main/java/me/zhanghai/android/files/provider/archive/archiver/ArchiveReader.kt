@@ -15,13 +15,12 @@ import me.zhanghai.android.files.provider.common.DelegateInputStream
 import me.zhanghai.android.files.provider.common.DelegateNonForceableSeekableByteChannel
 import me.zhanghai.android.files.provider.common.ForceableChannel
 import me.zhanghai.android.files.provider.common.PosixFileMode
+import me.zhanghai.android.files.provider.common.ProviderHooks
 import me.zhanghai.android.files.provider.common.PosixFileType
 import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.root.isRunningAsRoot
 import me.zhanghai.android.files.provider.root.rootContext
-import me.zhanghai.android.files.settings.Settings
-import me.zhanghai.android.files.util.valueCompat
 import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
@@ -188,7 +187,7 @@ object ArchiveReader {
         override fun size(): Long = size
     }
 
-    private val archiveFileNameCharset: Charset
+    internal val archiveFileNameCharset: Charset
         get() =
             if (isRunningAsRoot) {
                 try {
@@ -204,7 +203,7 @@ object ArchiveReader {
                     StandardCharsets.UTF_8
                 }
             } else {
-                Charset.forName(Settings.ARCHIVE_FILE_NAME_ENCODING.valueCompat)
+                Charset.forName(ProviderHooks.archiveFileNameEncoding())
             }
 
     private class ArchiveCloseable(

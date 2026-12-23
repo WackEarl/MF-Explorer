@@ -99,7 +99,7 @@ class RemoteConnectionInvalidatorTest {
             context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         )
         val before = shadow.networkCallbacks.size
-        RemoteConnectionInvalidator.register(context)
+        RemoteConnectionInvalidator.register(context, Settings.STORAGES)
         assertEquals(before + 1, shadow.networkCallbacks.size)
         val callback = shadow.networkCallbacks.last()
 
@@ -147,7 +147,9 @@ class RemoteConnectionInvalidatorTest {
 
     @Test
     fun theStoragesSettingIsObserved() {
-        RemoteConnectionInvalidator.register(RuntimeEnvironment.getApplication())
+        RemoteConnectionInvalidator.register(
+            RuntimeEnvironment.getApplication(), Settings.STORAGES
+        )
         val start = settledCount()
         Settings.STORAGES.putValue(listOf(storage("a")))
         shadowOf(android.os.Looper.getMainLooper()).idle()

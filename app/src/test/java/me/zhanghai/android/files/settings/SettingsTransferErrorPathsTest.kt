@@ -90,6 +90,7 @@ class SettingsTransferErrorPathsTest {
     /** AES-GCM with a fixed key, standing in for the Android Keystore, which is not on the JVM. */
     private class TestCipher : SecretCipher {
         var failEncryption = false
+        var failDecryption = false
         private val key = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
 
         override fun encrypt(plainText: ByteArray): ByteArray {
@@ -100,13 +101,13 @@ class SettingsTransferErrorPathsTest {
         }
 
         override fun decrypt(cipherText: ByteArray): ByteArray {
+            check(!failDecryption) { "decryption failed" }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, cipherText, 0, 12))
             return cipher.doFinal(cipherText, 12, cipherText.size - 12)
         }
     }
 
-    private lateinit var cipher: TestCipher
     private lateinit var storagesKey: String
     private lateinit var backupUri: Uri
 
@@ -133,8 +134,9 @@ class SettingsTransferErrorPathsTest {
             .getDeclaredField("application")
             .apply { isAccessible = true }
             .set(null, RuntimeEnvironment.getApplication())
-        cipher = TestCipher()
-        SecretCiphers.default = cipher
+        cipher.failEncryption = false
+        cipher.failDecryption = false
+        EncryptedSecrets.replaceDefaultForTesting(cipher)
         storagesKey = application.getString(R.string.pref_key_storages)
         defaultSharedPreferences.edit().clear().commit()
         pathPreferences.edit().clear().commit()
@@ -150,7 +152,7 @@ class SettingsTransferErrorPathsTest {
 
     @After
     fun tearDown() {
-        SecretCiphers.default = KeystoreSecretCipher
+        EncryptedSecrets.resetDefaultForTesting()
         BackupProvider.file.delete()
     }
 
@@ -169,7 +171,7 @@ class SettingsTransferErrorPathsTest {
 
     private fun assertTransferException(kind: SettingsTransfer.TransferException.Kind, text: String) {
         try {
-            SettingsTransfer.importFrom(text)
+            SettingsTransfer.importFrom(text, secrets)
         } catch (e: SettingsTransfer.TransferException) {
             assertEquals(kind, e.kind)
             return
@@ -190,7 +192,7 @@ class SettingsTransferErrorPathsTest {
     fun exportOpensTheTargetForTruncatingWrite() {
         BackupProvider.file.writeBytes(ByteArray(1024 * 1024) { 'x'.code.toByte() })
 
-        SettingsTransfer.exportTo(backupUri)
+        SettingsTransfer.exportTo(backupUri, secrets)
 
         assertEquals(listOf("wt"), BackupProvider.modes)
         val written = BackupProvider.file.readText()
@@ -204,7 +206,7 @@ class SettingsTransferErrorPathsTest {
             12L, null, SftpAuthority("sftp.example.test", 22, "bob"),
             PasswordAuthentication("secret-password"), ""
         )
-        StoragesSettingLiveData(R.string.pref_key_storages, emptyList()).putValue(listOf(sftp))
+        StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets).putValue(listOf(sftp))
         defaultSharedPreferences.edit().putBoolean("key_other_setting_test", true).commit()
         pathPreferences.edit().putString(viewKey("one"), "one").putString(viewKey("two"), "two").commit()
         HostKeys.replaceText("sftp.example.test\\:22=fingerprint\n")
@@ -220,14 +222,46 @@ class SettingsTransferErrorPathsTest {
         assertTrue(before.defaultPreferences.keys.any { it.startsWith(storagesKey) && it != storagesKey })
         cipher.failEncryption = true
 
-        assertThrows(IOException::class.java) { SettingsTransfer.importFrom(exported) }
+        assertThrows(IOException::class.java) { SettingsTransfer.importFrom(exported, secrets) }
 
         assertEquals(before, snapshot())
         cipher.failEncryption = false
         assertEquals(
             PasswordAuthentication("secret-password"),
-            (StoragesSettingLiveData(R.string.pref_key_storages, emptyList()).valueCompat.single() as SftpServer)
-                .authentication
+            (
+                StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets)
+                    .valueCompat.single() as SftpServer
+            ).authentication
+        )
+    }
+
+    /** #526: an import must not replace or remove stored credentials that cannot be read. */
+    @Test
+    fun importWithUnreadableStoredSecretsKeepsTheBlob() {
+        val sftp = SftpServer(
+            12L, null, SftpAuthority("sftp.example.test", 22, "bob"),
+            PasswordAuthentication("secret-password"), ""
+        )
+        StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets).putValue(listOf(sftp))
+        val secretsKey = StoragesSettingLiveData.secretsKey(storagesKey)
+        val blob = defaultSharedPreferences.getString(secretsKey, null)
+        val exported = settingsFile(
+            preferences = mapOf(
+                storagesKey to entry("string", StorageListJson.encode(listOf(sftp).withoutSecrets()))
+            )
+        ).toString()
+        cipher.failDecryption = true
+
+        SettingsTransfer.importFrom(exported, secrets)
+
+        assertEquals(blob, defaultSharedPreferences.getString(secretsKey, null))
+        cipher.failDecryption = false
+        assertEquals(
+            PasswordAuthentication("secret-password"),
+            (
+                StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets)
+                    .valueCompat.single() as SftpServer
+            ).authentication
         )
     }
 
@@ -286,13 +320,13 @@ class SettingsTransferErrorPathsTest {
         pathPreferences.edit().putString(viewKey("one"), "one").putString(viewKey("two"), "two").commit()
         HostKeys.replaceText(hostKeys)
         val pathBefore = pathPreferences.all
-        SettingsTransfer.exportTo(backupUri)
+        SettingsTransfer.exportTo(backupUri, secrets)
         // The export still has the host keys, an import does not take them.
         assertEquals(hostKeys, JSONObject(BackupProvider.file.readText()).getString("sftpHostKeys"))
         pathPreferences.edit().clear().commit()
         HostKeys.replaceText(deviceHostKeys)
 
-        SettingsTransfer.importFrom(SettingsTransfer.read(backupUri))
+        SettingsTransfer.importFrom(SettingsTransfer.read(backupUri), secrets)
 
         assertEquals(pathBefore, pathPreferences.all)
         assertEquals(deviceHostKeys, HostKeys.exportText())
@@ -320,6 +354,12 @@ class SettingsTransferErrorPathsTest {
     }
 
     private companion object {
+        // One cipher for all tests. A setting that an earlier test left listening for changes keeps
+        // the EncryptedSecrets it was built with, so the tests use the default one, whose cipher
+        // setUp replaces (see StorageCredentialsTest), not an instance of their own.
+        val cipher = TestCipher()
+        val secrets = EncryptedSecrets.default
+
         const val AUTHORITY = "test.settings"
     }
 }

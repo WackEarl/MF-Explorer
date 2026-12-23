@@ -67,6 +67,7 @@ class TrashRestoreConflictFlowTest {
         me.zhanghai.android.files.settings.Settings.ROOT_STRATEGY.putValue(
             me.zhanghai.android.files.provider.root.RootStrategy.NEVER
         )
+        me.zhanghai.android.files.app.installProviderHooks()
         base = folder.newFolder("storage")
         root = JvmTestFileSystem(base).path("/")
         store = TrashStore(root)

@@ -28,10 +28,9 @@ import me.zhanghai.android.files.compat.opPackageNameCompat
 import me.zhanghai.android.files.compat.pathFileCompat
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.ByteStringListPath
+import me.zhanghai.android.files.provider.common.ProviderHooks
 import me.zhanghai.android.files.provider.root.RootablePath
-import me.zhanghai.android.files.storage.StorageVolumeListLiveData
 import me.zhanghai.android.files.util.readParcelable
-import me.zhanghai.android.files.util.valueCompat
 
 internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
     private val fileSystem: LinuxFileSystem
@@ -86,7 +85,7 @@ internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
 
     override fun isRootRequired(isAttributeAccess: Boolean): Boolean {
         val file = toFile()
-        return StorageVolumeListLiveData.valueCompat.none {
+        return ProviderHooks.storageVolumes().none {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && !it.isPrimaryCompat) {
                 return@none false
             }

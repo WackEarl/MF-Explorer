@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.view.View
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import java8.nio.file.Paths
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.fileProviderUri
@@ -97,6 +98,20 @@ class AudioPlayerActivityTest {
             val view = activity.findViewById<View>(id)
             assertTrue(id.toString(), !view.contentDescription.isNullOrEmpty())
         }
+    }
+
+    @Test
+    fun shuffleAndRepeatSayTheirStateWithoutChangingTheirName() {
+        val controller = start(intent(Paths.get("/storage/emulated/0/Music/a.mp3").fileProviderUri))
+        val activity = controller.get()
+        val shuffle = activity.findViewById<View>(R.id.shuffleButton)
+        val repeat = activity.findViewById<View>(R.id.repeatButton)
+
+        // The controller is not connected yet: both are off.
+        assertEquals("Off", ViewCompat.getStateDescription(shuffle)?.toString())
+        assertEquals("Repeat off", ViewCompat.getStateDescription(repeat)?.toString())
+        assertEquals("Shuffle", shuffle.contentDescription.toString())
+        assertEquals("Repeat", repeat.contentDescription.toString())
     }
 
     @Test

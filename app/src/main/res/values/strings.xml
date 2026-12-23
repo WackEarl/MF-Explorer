@@ -1019,6 +1019,7 @@
 
     <string name="audio_player_title">Audio player</string>
     <string name="audio_player_notification_channel">Audio playback</string>
+    <string name="audio_player_unknown_artist">Unknown artist</string>
     <string name="audio_player_cover">Cover</string>
     <string name="audio_player_play">Play</string>
     <string name="audio_player_pause">Pause</string>

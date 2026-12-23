@@ -53,7 +53,7 @@ abstract class SettingLiveData<T>(
 
     protected abstract fun getDefaultValue(@AnyRes defaultValueRes: Int): T
 
-    private fun loadValue() {
+    protected fun loadValue() {
         @Suppress("UNCHECKED_CAST")
         value = getValue(sharedPreferences, key, defaultValue as T)
     }

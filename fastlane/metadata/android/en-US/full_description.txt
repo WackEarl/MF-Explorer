@@ -1,12 +1,23 @@
 MF Explorer is a modified fork of Material Files by Hai Zhang.
 
-An open source Material Design file manager.
+An open source Material Design file manager for local files and network storage, with built-in viewers and an audio player.
 
 Added in this fork:
 - NFSv3, with pipelined reads
 - Folder tabs that survive a restart
 - Running file jobs in the toolbar
-- Export and import of settings, servers, tabs and folder view
+- Trash: deleted files can be restored, and the trash can be emptied automatically
+- Batch rename of selected files, with patterns or search and replace, and a preview
+- Built-in FTP server to share files from the device
+- Export and import of settings, servers, tabs and folder view, without credentials
+- Stored server credentials are encrypted with the Android Keystore
+
+Viewers and player:
+- Video player for local and network files, with A-B repeat, slow motion and pinch zoom
+- Audio player with a queue from the file list, shuffle, repeat, speed, covers and background playback
+- PDF viewer for local and network files
+- Image viewer tuned for network shares: huge photos load in tiles, and a slow share shows an error page with retry
+- Text editor
 
 Also included:
 - Open source: Lightweight, clean and secure.
@@ -14,9 +25,11 @@ Also included:
 - Breadcrumbs: Navigate in the filesystem with ease.
 - Root support: View and manage files with root access.
 - Archive support: View, extract and create common compressed files.
-- NAS support: View and manage files on FTP, SFTP, SMB and WebDAV servers.
+- NAS support: View and manage files on FTP, FTPS, SFTP, SMB, WebDAV and NFS servers.
 - Themes: Customizable UI colors, plus night mode with optional true black.
 - Linux-aware: Knows symbolic links, file permissions and SELinux context.
+
+MF Explorer needs Android 12 or newer. It has no analytics and does not send usage data.
 
 Based on Material Files by Hai Zhang:
 https://github.com/zhanghai/MaterialFiles

@@ -40,30 +40,7 @@ import java.util.concurrent.atomic.AtomicLong
 class FolderPreviewLoaderTest {
     @Before
     fun setUp() {
-        Class.forName("me.zhanghai.android.files.app.AppProviderKt")
-            .getDeclaredField("application")
-            .apply { isAccessible = true }
-            .set(null, RuntimeEnvironment.getApplication())
-        if (!FileSystemProviders.isInstalled) {
-            FileSystemProviders.install()
-        }
-    }
-
-    private fun fakePath(uriString: String, pathString: String = uriString): Path {
-        lateinit var proxy: Path
-        proxy = Proxy.newProxyInstance(
-            Path::class.java.classLoader,
-            arrayOf(Path::class.java)
-        ) { _, method, args ->
-            when (method.name) {
-                "toUri" -> URI.create(uriString)
-                "toString" -> pathString
-                "hashCode" -> uriString.hashCode()
-                "equals" -> args?.firstOrNull()?.toString() == pathString
-                else -> throw UnsupportedOperationException(method.name)
-            }
-        } as Path
-        return proxy
+        installTestEnvironment()
     }
 
     @Test
@@ -179,27 +156,6 @@ class FolderPreviewLoaderTest {
         val result = loader.load(path, 100L, isRemotePath = true, isFtpPath = false)
         assertNotNull(result)
         assertEquals(1, scans.get())
-    }
-
-    @Test
-    fun errorsFallBackSilentlyToNullWithoutCachingFailure() = runBlocking {
-        val scans = AtomicInteger(0)
-        val loader = FolderPreviewLoader(
-            cache = FolderPreviewCache(),
-            scanner = {
-                if (scans.incrementAndGet() == 1) {
-                    throw IOException("Access denied")
-                }
-                FolderPreviewSummary(null, null, 2, 0)
-            },
-            ioDispatcher = Dispatchers.Unconfined,
-            readRemoteFilesForThumbnail = { true }
-        )
-        val path = fakePath("file:///protected")
-
-        assertNull(loader.load(path, 500L, isRemotePath = false, isFtpPath = false))
-        assertNull(loader.peekCached(path, 500L))
-        assertEquals(2, loader.load(path, 500L, isRemotePath = false, isFtpPath = false)?.fileCount)
     }
 
     @Test(expected = CancellationException::class)
@@ -636,5 +592,187 @@ class FolderPreviewLoaderTest {
         assertNull(loader.load(slowPath, 1L, isRemotePath = false))
         assertNull(cache.get(FolderPreviewCacheKey.of(slowPath, 1L)))
         assertEquals(2, loader.load(fastPath, 1L, isRemotePath = false)?.fileCount)
+    }
+}
+
+private fun installTestEnvironment() {
+    Class.forName("me.zhanghai.android.files.app.AppProviderKt")
+        .getDeclaredField("application")
+        .apply { isAccessible = true }
+        .set(null, RuntimeEnvironment.getApplication())
+    if (!FileSystemProviders.isInstalled) {
+        FileSystemProviders.install()
+    }
+}
+
+private fun fakePath(uriString: String, pathString: String = uriString): Path {
+    lateinit var proxy: Path
+    proxy = Proxy.newProxyInstance(
+        Path::class.java.classLoader,
+        arrayOf(Path::class.java)
+    ) { _, method, args ->
+        when (method.name) {
+            "toUri" -> URI.create(uriString)
+            "toString" -> pathString
+            "getParent" -> null
+            "hashCode" -> uriString.hashCode()
+            "equals" -> args?.firstOrNull()?.toString() == pathString
+            else -> throw UnsupportedOperationException(method.name)
+        }
+    } as Path
+    return proxy
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class FolderPreviewFailureTest {
+    @Before
+    fun setUp() {
+        installTestEnvironment()
+    }
+
+    @Test
+    fun errorsFallBackSilentlyToNullAndAreRememberedBriefly() = runBlocking {
+        val scans = AtomicInteger(0)
+        val clock = AtomicLong(1_000L)
+        val loader = FolderPreviewLoader(
+            cache = FolderPreviewCache(clockMillis = clock::get, failureTtlMillis = 45_000L),
+            scanner = {
+                if (scans.incrementAndGet() == 1) {
+                    throw IOException("Access denied")
+                }
+                FolderPreviewSummary(null, null, 2, 0)
+            },
+            ioDispatcher = Dispatchers.Unconfined,
+            readRemoteFilesForThumbnail = { true }
+        )
+        val path = fakePath("file:///protected")
+
+        assertNull(loader.load(path, 500L, isRemotePath = false, isFtpPath = false))
+        assertNull(loader.peekCached(path, 500L))
+        assertNull(loader.load(path, 500L, isRemotePath = false, isFtpPath = false))
+        assertEquals(1, scans.get())
+
+        clock.addAndGet(45_000L)
+        assertEquals(2, loader.load(path, 500L, isRemotePath = false, isFtpPath = false)?.fileCount)
+        assertEquals(2, scans.get())
+    }
+
+    @Test
+    fun aRuntimeExceptionOfTheScannerIsContained() = runBlocking {
+        val scanner = FolderPreviewScanner { throw UnsupportedOperationException("boom") }
+        // A fresh loader, cache and path per branch: a remembered failure would make the second
+        // branch return null without scanning.
+        for ((isFtpPath, uri) in listOf(false to "file:///boom-plain", true to "ftp://host/boom-ftp")) {
+            val loader = FolderPreviewLoader(
+                cache = FolderPreviewCache(),
+                scanner = scanner,
+                ioDispatcher = Dispatchers.Unconfined,
+                readRemoteFilesForThumbnail = { true }
+            )
+            assertNull(loader.load(fakePath(uri), 1L, isRemotePath = false, isFtpPath = isFtpPath))
+        }
+    }
+
+    @Test
+    fun aTimeoutIsRememberedLikeAnError() = runBlocking {
+        val scans = AtomicInteger(0)
+        val loader = FolderPreviewLoader(
+            cache = FolderPreviewCache(),
+            scanner = {
+                scans.incrementAndGet()
+                delay(500)
+                FolderPreviewSummary(null, null, 2, 0)
+            },
+            ioDispatcher = Dispatchers.Default,
+            maxConcurrency = 1,
+            scanTimeoutMillis = 50L,
+            readRemoteFilesForThumbnail = { true }
+        )
+        val path = fakePath("file:///slow-share")
+
+        assertNull(loader.load(path, 1L, isRemotePath = false))
+        assertNull(loader.load(path, 1L, isRemotePath = false))
+        assertEquals(1, scans.get())
+    }
+
+    @Test
+    fun waitingCallsOfTheSameFolderSkipTheScanAfterItFailed() = runBlocking {
+        val scans = AtomicInteger(0)
+        val loader = FolderPreviewLoader(
+            cache = FolderPreviewCache(),
+            scanner = {
+                scans.incrementAndGet()
+                delay(100)
+                throw IOException("hangs")
+            },
+            ioDispatcher = Dispatchers.Default,
+            maxConcurrency = 1,
+            readRemoteFilesForThumbnail = { true }
+        )
+        val path = fakePath("file:///hanging-share")
+
+        val results = awaitAll(
+            async { loader.load(path, 1L, isRemotePath = false) },
+            async { loader.load(path, 1L, isRemotePath = false) }
+        )
+        assertEquals(listOf(null, null), results)
+        assertEquals(1, scans.get())
+    }
+
+    /** Runs one failing scan, checks that it is remembered, then [forget]s it and scans again. */
+    private fun assertForgotten(forget: (FolderPreviewCache, FolderPreviewLoader, Path) -> Unit) =
+        runBlocking {
+            val scans = AtomicInteger(0)
+            val cache = FolderPreviewCache()
+            val loader = FolderPreviewLoader(
+                cache = cache,
+                scanner = {
+                    if (scans.incrementAndGet() == 1) {
+                        throw IOException("down")
+                    }
+                    FolderPreviewSummary(null, null, 2, 0)
+                },
+                ioDispatcher = Dispatchers.Unconfined,
+                readRemoteFilesForThumbnail = { true }
+            )
+            val path = fakePath("file:///forgotten")
+
+            assertNull(loader.load(path, 1L, isRemotePath = false, isFtpPath = false))
+            assertEquals(0, cache.size())
+            assertNull(loader.load(path, 1L, isRemotePath = false, isFtpPath = false))
+            assertEquals(1, scans.get())
+
+            forget(cache, loader, path)
+            assertEquals(
+                2, loader.load(path, 1L, isRemotePath = false, isFtpPath = false)?.fileCount
+            )
+            assertEquals(2, scans.get())
+        }
+
+    @Test
+    fun invalidationAndClearForgetRememberedFailures() {
+        assertForgotten { _, loader, path -> loader.invalidateDirectoryAndChildren(path) }
+        assertForgotten { cache, _, path -> cache.invalidate(path) }
+        assertForgotten { cache, _, path -> cache.invalidateAffected(listOf(path)) }
+        assertForgotten { cache, _, _ -> cache.clear() }
+    }
+
+    @Test
+    fun aRememberedFailureDoesNotBumpTheInvalidationCounter() = runBlocking {
+        val cache = FolderPreviewCache()
+        val loader = FolderPreviewLoader(
+            cache = cache,
+            scanner = { throw IOException("down") },
+            ioDispatcher = Dispatchers.Unconfined,
+            readRemoteFilesForThumbnail = { true }
+        )
+        val path = fakePath("file:///quiet")
+        assertNull(loader.load(path, 1L, isRemotePath = false, isFtpPath = false))
+        val before = cache.invalidations.value
+
+        loader.invalidateDirectoryAndChildren(path)
+
+        assertEquals(before, cache.invalidations.value)
     }
 }
