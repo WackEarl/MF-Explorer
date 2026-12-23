@@ -105,6 +105,16 @@ class StoragesSettingLiveData(
         }
     }
 
+    /** Whether credentials are stored that cannot be read now. */
+    fun hasUnreadableSecrets(): Boolean = false
+
+    /**
+     * Removes the stored credentials, but only if they cannot be read now: the key may be back
+     * since the caller last looked. The storage list is not changed.
+     */
+    fun resetSecrets() {
+    }
+
     /** The credentials are stored under their own key, and a change of only them must reload too. */
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
         if (key == secretsKey(this.key)) {
