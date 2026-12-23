@@ -111,6 +111,141 @@ class DeleteWithPromptsTest {
         // Both entries are still there: the first was not deleted, the second was not touched.
         for (container in containers) {
             harness.assertExists(fs, container.toString())
+            harness.assertExists(fs, "$container/.trashinfo.json")
         }
+    }
+
+    /**
+     * A trash entry whose metadata comes first in the folder, as a file system may list it: the
+     * delete of the whole container then reaches the metadata before the item (ticket 495).
+     */
+    private fun entryWithMetadataFirst(
+        fs: me.zhanghai.android.files.testing.TestFileSystem,
+        id: String,
+        oldLayout: Boolean = false
+    ): String {
+        val container = "/.mfexplorer-trash/$id"
+        if (!fs.exists("/.mfexplorer-trash")) {
+            fs.directory("/.mfexplorer-trash")
+        }
+        fs.directory(container)
+        val layout = if (oldLayout) "" else "\"layout\":2,"
+        fs.file(
+            "$container/.trashinfo.json",
+            "{\"version\":1,${layout}\"name\":\"x.txt\",\"originalPath\":\"docs/x.txt\"," +
+                "\"deletedAt\":5}"
+        )
+        if (oldLayout) {
+            fs.file("$container/x.txt", "x")
+        } else {
+            fs.directory("$container/item")
+            fs.file("$container/item/x.txt", "x")
+        }
+        return container
+    }
+
+    /** Fails like a real file system: the file cannot be deleted and a folder with content neither. */
+    private fun failOnTheItemFile(fs: me.zhanghai.android.files.testing.TestFileSystem) {
+        fs.onDelete = { path ->
+            if (path.endsWith("/x.txt") || fs.files().any { it.startsWith("$path/") }) {
+                throw IOException("boom")
+            }
+        }
+    }
+
+    private fun assertEntryKept(
+        fs: me.zhanghai.android.files.testing.TestFileSystem,
+        root: Path,
+        container: String,
+        itemFile: String
+    ) {
+        harness.assertExists(fs, "$container/.trashinfo.json")
+        harness.assertExists(fs, itemFile)
+        val entry = TrashStore(root).list().single()
+        assertEquals("docs/x.txt", entry.originalRelativePath)
+    }
+
+    @Test
+    fun aSkippedItemKeepsTheMetadata() {
+        val fs = harness.newFileSystem()
+        val container = entryWithMetadataFirst(fs, "one")
+        failOnTheItemFile(fs)
+
+        harness.run(DeleteFromTrashJob(fs.path("/"), null))
+
+        assertEquals("dialogs asked for", 1, dialogRequests)
+        assertEntryKept(fs, fs.path("/"), container, "$container/item/x.txt")
+    }
+
+    @Test
+    fun aSkippedItemAnsweredWithSkipKeepsTheEntry() {
+        val fs = harness.newFileSystem()
+        val container = entryWithMetadataFirst(fs, "one")
+        failOnTheItemFile(fs)
+        ShadowBackgroundActivityStarter.answer = FileJobErrorAction.NEGATIVE
+
+        harness.run(DeleteFromTrashJob(fs.path("/"), null))
+
+        // One dialog for the one file, not one more for each folder around it.
+        assertEquals("dialogs asked for", 1, dialogRequests)
+        assertEntryKept(fs, fs.path("/"), container, "$container/item/x.txt")
+    }
+
+    @Test
+    fun aSkippedEntryDoesNotStopTheOthers() {
+        val fs = harness.newFileSystem()
+        val kept = entryWithMetadataFirst(fs, "one")
+        val gone = entryWithMetadataFirst(fs, "two")
+        fs.onDelete = { path ->
+            if (path == "$kept/item/x.txt") {
+                throw IOException("boom")
+            }
+        }
+        ShadowBackgroundActivityStarter.answer = FileJobErrorAction.NEGATIVE
+
+        harness.run(DeleteFromTrashJob(fs.path("/"), null))
+
+        harness.assertExists(fs, "$kept/.trashinfo.json")
+        harness.assertExists(fs, "$kept/item/x.txt")
+        harness.assertMissing(fs, gone)
+    }
+
+    @Test
+    fun aCompletedDeleteRemovesTheWholeContainer() {
+        val fs = harness.newFileSystem()
+        val (root, containers) = trashWithTwoEntries(fs)
+
+        harness.run(DeleteFromTrashJob(root, null))
+
+        for (container in containers) {
+            harness.assertMissing(fs, container.toString())
+            harness.assertMissing(fs, "$container/.trashinfo.json")
+            harness.assertMissing(fs, "$container/item")
+        }
+        assertEquals(0, dialogRequests)
+    }
+
+    @Test
+    fun anOldLayoutEntryIsDeletedToo() {
+        val fs = harness.newFileSystem()
+        val container = entryWithMetadataFirst(fs, "old", oldLayout = true)
+
+        harness.run(DeleteFromTrashJob(fs.path("/"), null))
+
+        harness.assertMissing(fs, container)
+        harness.assertMissing(fs, "$container/.trashinfo.json")
+        harness.assertMissing(fs, "$container/x.txt")
+    }
+
+    @Test
+    fun anOldLayoutEntryKeepsItsMetadataWhenTheDeleteFails() {
+        val fs = harness.newFileSystem()
+        val container = entryWithMetadataFirst(fs, "old", oldLayout = true)
+        failOnTheItemFile(fs)
+        ShadowBackgroundActivityStarter.answer = FileJobErrorAction.NEGATIVE
+
+        harness.run(DeleteFromTrashJob(fs.path("/"), null))
+
+        assertEntryKept(fs, fs.path("/"), container, "$container/x.txt")
     }
 }

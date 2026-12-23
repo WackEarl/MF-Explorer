@@ -8,6 +8,7 @@ package me.zhanghai.android.files.filejob
 import android.content.Context
 import android.content.Intent
 import me.zhanghai.android.files.app.BackgroundActivityStarter
+import me.zhanghai.android.files.util.getArgs
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 
@@ -20,6 +21,12 @@ class ShadowBackgroundActivityStarter {
     @Implementation
     fun startActivity(intent: Intent, title: CharSequence, text: CharSequence?, context: Context) {
         beforeFailure?.invoke()
+        val reply = answer
+        if (reply != null) {
+            // Answers an error dialog like a tap on one of its buttons would.
+            intent.extras!!.getArgs<FileJobErrorDialogFragment.Args>().listener(reply, false)
+            return
+        }
         throw IllegalStateException(FAILURE_MESSAGE)
     }
 
@@ -29,8 +36,12 @@ class ShadowBackgroundActivityStarter {
         /** Runs before the request fails, e.g. to make the folder read-only. */
         var beforeFailure: (() -> Unit)? = null
 
+        /** When set, an error dialog is answered with this button instead of failing. */
+        var answer: FileJobErrorAction? = null
+
         fun reset() {
             beforeFailure = null
+            answer = null
         }
     }
 }
