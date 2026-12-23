@@ -235,8 +235,14 @@ class DeleteFromTrashJob(
         val entries = store.list().filter { containers == null || it.container in containers }
         for (entry in entries) {
             try {
-                // The same delete as elsewhere: it can be cancelled and asks on errors.
-                deleteRecursivelyWithPrompts(entry.container)
+                // The same delete as elsewhere: it can be cancelled and asks on errors. Only the
+                // item is deleted this way, so that a skipped file leaves the metadata in place
+                // and the entry stays listed with its original location.
+                deleteRecursivelyWithPrompts(entry.item)
+                if (!entry.item.exists(LinkOption.NOFOLLOW_LINKS)) {
+                    // Nothing of the item is left: the metadata and the folders go without asking.
+                    store.removeRestoredContainer(entry)
+                }
             } catch (e: InterruptedIOException) {
                 throw e
             } catch (e: IOException) {

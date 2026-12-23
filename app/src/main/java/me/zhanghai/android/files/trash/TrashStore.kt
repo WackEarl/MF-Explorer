@@ -338,7 +338,7 @@ class TrashStore(
         return RestoreTarget.Ready(parent.resolve(segments.last()))
     }
 
-    /** Removes the metadata and the folder of an entry whose item has been restored. */
+    /** Removes the metadata and the folder of an entry whose item is gone: restored or deleted. */
     fun removeRestoredContainer(entry: TrashEntry) {
         try {
             entry.container.resolve(METADATA_FILE_NAME).deleteIfExistsQuietly()
