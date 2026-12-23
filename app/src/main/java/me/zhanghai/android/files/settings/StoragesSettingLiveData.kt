@@ -115,16 +115,20 @@ class StoragesSettingLiveData(
     /**
      * Removes the stored credentials, but only if they cannot be read now: the key may be back
      * since the caller last looked. The storage list is not changed.
+     *
+     * @return whether the credentials were removed.
      */
-    fun resetSecrets() {
+    fun resetSecrets(): Boolean =
         synchronized(lock) {
             val secretsKey = secretsKey(key)
             if (isUnreadable(defaultSharedPreferences.getString(secretsKey, null), encryption)) {
                 Log.w(LOG_TAG, "Removing the stored credentials that cannot be read")
                 defaultSharedPreferences.edit { remove(secretsKey) }
+                true
+            } else {
+                false
             }
         }
-    }
 
     /** The credentials are stored under their own key, and a change of only them must reload too. */
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {

@@ -438,7 +438,7 @@ class StorageCredentialsTest {
         cipher.failDecryption = true
 
         val setting = newStoragesSetting()
-        setting.resetSecrets()
+        assertTrue(setting.resetSecrets())
 
         assertFalse(defaultSharedPreferences.contains(secretsKey))
         assertEquals(list, defaultSharedPreferences.getString(storagesKey, null))
@@ -458,7 +458,7 @@ class StorageCredentialsTest {
         val blob = defaultSharedPreferences.getString(secretsKey, null)
         val list = defaultSharedPreferences.getString(storagesKey, null)
 
-        newStoragesSetting().resetSecrets()
+        assertFalse(newStoragesSetting().resetSecrets())
 
         assertEquals(blob, defaultSharedPreferences.getString(secretsKey, null))
         assertEquals(list, defaultSharedPreferences.getString(storagesKey, null))
@@ -474,7 +474,7 @@ class StorageCredentialsTest {
         assertTrue(setting.hasUnreadableSecrets())
 
         cipher.failDecryption = false
-        setting.resetSecrets()
+        assertFalse(setting.resetSecrets())
 
         assertEquals(blob, defaultSharedPreferences.getString(secretsKey, null))
         assertEquals(describe(storages), describe(newStoragesSetting().valueCompat))
@@ -485,7 +485,7 @@ class StorageCredentialsTest {
         newStoragesSetting().putValue(storages.withoutSecrets())
         val before = storedText()
 
-        newStoragesSetting().resetSecrets()
+        assertFalse(newStoragesSetting().resetSecrets())
 
         assertEquals(before, storedText())
     }

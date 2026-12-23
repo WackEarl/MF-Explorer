@@ -11,21 +11,25 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.h6ah4i.android.widget.advrecyclerview.animator.DraggableItemAnimator
 import com.h6ah4i.android.widget.advrecyclerview.draggable.RecyclerViewDragDropManager
 import com.h6ah4i.android.widget.advrecyclerview.utils.WrapperAdapterUtils
+import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.StorageListFragmentBinding
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.ui.ScrollingViewOnApplyWindowInsetsListener
 import me.zhanghai.android.files.util.createIntent
 import me.zhanghai.android.files.util.fadeToVisibilityUnsafe
 import me.zhanghai.android.files.util.getDrawable
+import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 
-class StorageListFragment : Fragment(), StorageListAdapter.Listener {
+class StorageListFragment : Fragment(), StorageListAdapter.Listener,
+    ResetStorageSecretsDialogFragment.Listener {
     private lateinit var binding: StorageListFragmentBinding
 
     private lateinit var adapter: StorageListAdapter
@@ -66,6 +70,9 @@ class StorageListFragment : Fragment(), StorageListAdapter.Listener {
             ScrollingViewOnApplyWindowInsetsListener(binding.recyclerView)
         )
         binding.fab.setOnClickListener { onAddStorage() }
+        binding.resetSecretsButton.setOnClickListener {
+            ResetStorageSecretsDialogFragment.show(this)
+        }
 
         Settings.STORAGES.observe(viewLifecycleOwner) { onStorageListChanged(it) }
     }
@@ -86,10 +93,21 @@ class StorageListFragment : Fragment(), StorageListAdapter.Listener {
     private fun onStorageListChanged(storages: List<Storage>) {
         binding.emptyView.fadeToVisibilityUnsafe(storages.isEmpty())
         adapter.replace(storages)
+        binding.secretsUnreadableCard.isVisible = Settings.STORAGES.hasUnreadableSecrets()
     }
 
     private fun onAddStorage() {
         startActivitySafe(AddStorageDialogActivity::class.createIntent())
+    }
+
+    override fun resetStorageSecrets() {
+        if (Settings.STORAGES.resetSecrets()) {
+            // The list reloads and the card goes by itself.
+            showToast(R.string.storage_list_reset_secrets_done)
+        } else {
+            // The credentials can be read again: nothing was removed.
+            binding.secretsUnreadableCard.isVisible = Settings.STORAGES.hasUnreadableSecrets()
+        }
     }
 
     override fun editStorage(storage: Storage) {
