@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.storage
 
 import android.app.Activity
+import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import me.zhanghai.android.files.R
 import org.junit.After
@@ -90,6 +91,23 @@ class EditFtpServerFragmentTest {
         assertEquals("new.example.test", servers[0].authority.host)
         assertEquals(Activity.RESULT_OK, shadowOf(activity).resultCode)
         assertTrue(activity.isFinishing)
+    }
+
+    @Test
+    fun aChangedPasswordAloneIsStoredAndShownWhenTheServerIsOpenedAgain() {
+        Storages.addOrReplace(ftpServer("ftp.example.test"))
+        val first = launchEditServer<EditFtpServerActivity, _>(
+            EditFtpServerFragment.Args(storedFtpServers().single())
+        ).get()
+        setText(first, R.id.passwordEdit, "changed")
+        click(first, R.id.saveOrConnectAndAddButton)
+
+        val second = launchEditServer<EditFtpServerActivity, _>(
+            EditFtpServerFragment.Args(storedFtpServers().single())
+        ).get()
+
+        assertEquals("changed", second.findViewById<TextInputEditText>(R.id.passwordEdit).text.toString())
+        assertEquals("changed", storedFtpServers().single().password)
     }
 
     @Test
