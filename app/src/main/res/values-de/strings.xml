@@ -465,6 +465,7 @@
     <string name="storage_list_reset_secrets_title">Zugangsdaten zurücksetzen?</string>
     <string name="storage_list_reset_secrets_message">Alle gespeicherten Passwörter und privaten Schlüssel der Server werden gelöscht und müssen neu eingegeben werden. Die Server bleiben in der Liste. Das kann nicht rückgängig gemacht werden.</string>
     <string name="storage_list_reset_secrets_done">Gespeicherte Zugangsdaten zurückgesetzt</string>
+    <string name="storage_list_reset_secrets_readable">Die gespeicherten Zugangsdaten sind wieder lesbar, nichts wurde entfernt</string>
     <string name="storage_add_storage_title">Speicher hinzufügen</string>
     <string name="storage_add_storage_document_tree">Externer Speicher</string>
     <string name="storage_add_storage_ftp_server">FTP-Server</string>

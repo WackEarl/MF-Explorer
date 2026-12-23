@@ -6,14 +6,18 @@
 package me.zhanghai.android.files.storage
 
 import android.content.DialogInterface
+import android.graphics.Rect
 import android.view.View
 import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.NestedScrollView
+import androidx.recyclerview.widget.RecyclerView
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.app.defaultSharedPreferences
 import me.zhanghai.android.files.provider.smb.client.Authority
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.settings.StoragesSettingLiveData
+import me.zhanghai.android.files.util.valueCompat
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,7 +29,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 
@@ -35,6 +41,7 @@ import org.robolectric.shadows.ShadowToast
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StorageListFragmentTest {
     private val smb = SmbServer(
         11L, "Files", Authority("smb.example.test", 445, "alice", "WORK"), "smb-secret", "share"
@@ -163,6 +170,155 @@ class StorageListFragmentTest {
         val server = storedStorages().filterIsInstance<SmbServer>().single()
         assertEquals(smb.id, server.id)
         assertTrue(server.isSecretMissing)
+    }
+
+    /** The stored credentials can be read again when the dialog is confirmed. */
+    private fun confirmResetWhileTheCredentialsAreReadableAgain(
+        activity: StorageListActivity,
+        readable: String
+    ) {
+        val dialog = clickReset(activity)
+        defaultSharedPreferences.edit().putString(secretsKey, readable).commit()
+        press(dialog, DialogInterface.BUTTON_POSITIVE)
+    }
+
+    @Test
+    fun resetKeepsTheCredentialsThatCanBeReadAgainAndSaysSo() {
+        storeServerWithPassword()
+        val readable = storedSecrets()!!
+        makeSecretsUnreadable()
+        val activity = launchList()
+
+        confirmResetWhileTheCredentialsAreReadableAgain(activity, readable)
+
+        assertEquals(readable, storedSecrets())
+        assertEquals(
+            activity.getString(R.string.storage_list_reset_secrets_readable),
+            ShadowToast.getTextOfLatestToast()
+        )
+        assertEquals(1, ShadowToast.shownToastCount())
+    }
+
+    @Test
+    fun resetThatFindsTheCredentialsReadableAgainReloadsTheListAndHidesTheNotice() {
+        storeServerWithPassword()
+        val readable = storedSecrets()!!
+        makeSecretsUnreadable()
+        val activity = launchList()
+        assertEquals(View.VISIBLE, card(activity).visibility)
+        assertTrue(storedStorages().filterIsInstance<SmbServer>().single().isSecretMissing)
+
+        confirmResetWhileTheCredentialsAreReadableAgain(activity, readable)
+
+        assertEquals(View.GONE, card(activity).visibility)
+        val server = storedStorages().filterIsInstance<SmbServer>().single()
+        assertFalse(server.isSecretMissing)
+        assertEquals(smb.password, server.password)
+    }
+
+    @Test
+    fun resetRemovesOnlyTheCredentialsOfTheServers() {
+        storeServerWithPassword()
+        Settings.FTP_SERVER_PASSWORD.putValue("ftp-server-secret")
+        makeSecretsUnreadable()
+        val activity = launchList()
+        val ftpKey = application.getString(R.string.pref_key_ftp_server_password)
+        val before = defaultSharedPreferences.all.toMap()
+        assertTrue(before.containsKey(secretsKey))
+        assertTrue(before.containsKey(ftpKey))
+
+        press(clickReset(activity), DialogInterface.BUTTON_POSITIVE)
+
+        val after = defaultSharedPreferences.all
+        assertNull(storedSecrets())
+        assertEquals(before.keys - secretsKey, after.keys)
+        for (key in after.keys) {
+            assertEquals("preference $key", before[key], after[key])
+        }
+        assertEquals("ftp-server-secret", Settings.FTP_SERVER_PASSWORD.valueCompat)
+    }
+
+    private fun servers(count: Int): List<SmbServer> =
+        (1..count).map {
+            SmbServer(
+                20L + it, "Server $it", Authority("smb$it.example.test", 445, "alice", "WORK"),
+                "secret$it", "share"
+            )
+        }
+
+    /**
+     * The notice scrolls with the list: with a large font on a landscape phone it must not take
+     * the screen from the servers (#537). Measured in dp, like the review did.
+     *
+     * @return the height of the notice and of the visible part of the screen in dp, and the
+     * number of servers fully in view when scrolled to the end.
+     */
+    private fun measureNotice(
+        qualifiers: String,
+        fontScale: Float,
+        serverCount: Int
+    ): Triple<Float, Float, Int> {
+        RuntimeEnvironment.setFontScale(fontScale)
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(fontScale)
+        Settings.STORAGES.putValue(servers(serverCount))
+        makeSecretsUnreadable()
+        val activity = launchList()
+        assertEquals(fontScale, activity.resources.configuration.fontScale, 0f)
+        val density = activity.resources.displayMetrics.density
+        val scrollView = activity.findViewById<NestedScrollView>(R.id.scrollView)
+        val list = activity.findViewById<RecyclerView>(R.id.recyclerView)
+        val card = card(activity)
+        assertEquals(View.VISIBLE, card.visibility)
+        // The notice is part of what scrolls, not fixed above it.
+        var parent = card.parent
+        while (parent != null && parent !== scrollView) parent = parent.parent
+        assertTrue("the notice is inside the scrolling view", parent === scrollView)
+        // Every server is laid out in full, nothing is cut by a fixed height.
+        assertEquals(serverCount, list.childCount)
+        assertEquals(serverCount * list.getChildAt(0).height, list.height)
+        val content = scrollView.getChildAt(0)
+        val viewport = scrollView.height - scrollView.paddingBottom
+        assertTrue("the content scrolls", content.height > viewport)
+        // Scrolled to the end, every server is reachable and the notice is out of the way.
+        scrollView.scrollTo(0, content.height)
+        val rowsInView = (0 until list.childCount).count {
+            val row = list.getChildAt(it)
+            val rect = Rect(0, 0, row.width, row.height)
+            scrollView.offsetDescendantRectToMyCoords(row, rect)
+            rect.top >= scrollView.scrollY && rect.bottom <= scrollView.scrollY + viewport
+        }
+        val last = list.getChildAt(serverCount - 1)
+        val lastRect = Rect(0, 0, last.width, last.height)
+        scrollView.offsetDescendantRectToMyCoords(last, lastRect)
+        assertTrue("the last server is reachable", lastRect.bottom <= scrollView.scrollY + viewport)
+        println(
+            "MEASURE $qualifiers font=$fontScale: card=${card.height / density}dp " +
+                "viewport=${viewport / density}dp rowHeight=${last.height / density}dp " +
+                "rowsFullyInViewAtEnd=$rowsInView of $serverCount"
+        )
+        return Triple(card.height / density, viewport / density, rowsInView)
+    }
+
+    @Test
+    fun theNoticeScrollsWithTheListInLandscapeWithTheLargestFont() {
+        val (_, _, rowsInView) = measureNotice("+w891dp-h411dp-land", 2.0f, 12)
+
+        assertTrue("several servers are in view after scrolling: $rowsInView", rowsInView >= 3)
+    }
+
+    @Test
+    fun theNoticeScrollsWithTheListInPortraitWithTheLargestFont() {
+        val (_, _, rowsInView) = measureNotice("+w411dp-h891dp-port", 2.0f, 12)
+
+        assertTrue("several servers are in view after scrolling: $rowsInView", rowsInView >= 3)
+    }
+
+    @Test
+    fun theNoticeScrollsWithTheListInLandscapeWithTheDefaultFont() {
+        val (_, _, rowsInView) = measureNotice("+w891dp-h411dp-land", 1.0f, 12)
+
+        assertTrue("several servers are in view after scrolling: $rowsInView", rowsInView >= 3)
     }
 
     @Test

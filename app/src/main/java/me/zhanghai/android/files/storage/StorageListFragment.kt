@@ -66,8 +66,8 @@ class StorageListFragment : Fragment(), StorageListAdapter.Listener,
         binding.recyclerView.adapter = wrappedAdapter
         binding.recyclerView.itemAnimator = DraggableItemAnimator()
         dragDropManager.attachRecyclerView(binding.recyclerView)
-        binding.recyclerView.setOnApplyWindowInsetsListener(
-            ScrollingViewOnApplyWindowInsetsListener(binding.recyclerView)
+        binding.scrollView.setOnApplyWindowInsetsListener(
+            ScrollingViewOnApplyWindowInsetsListener(binding.scrollView)
         )
         binding.fab.setOnClickListener { onAddStorage() }
         binding.resetSecretsButton.setOnClickListener {
@@ -105,8 +105,10 @@ class StorageListFragment : Fragment(), StorageListAdapter.Listener,
             // The list reloads and the card goes by itself.
             showToast(R.string.storage_list_reset_secrets_done)
         } else {
-            // The credentials can be read again: nothing was removed.
-            binding.secretsUnreadableCard.isVisible = Settings.STORAGES.hasUnreadableSecrets()
+            // The credentials can be read again: nothing was removed. Load the list again, so
+            // that it shows them, and the card goes with it.
+            Settings.STORAGES.reload()
+            showToast(R.string.storage_list_reset_secrets_readable)
         }
     }
 

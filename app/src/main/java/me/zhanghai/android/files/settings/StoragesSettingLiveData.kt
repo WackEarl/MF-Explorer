@@ -106,6 +106,11 @@ class StoragesSettingLiveData(
         }
     }
 
+    /** Loads the storage list and its credentials again, for a change made outside this class. */
+    fun reload() {
+        loadValue()
+    }
+
     /** Whether credentials are stored that cannot be read now. */
     fun hasUnreadableSecrets(): Boolean =
         synchronized(lock) {

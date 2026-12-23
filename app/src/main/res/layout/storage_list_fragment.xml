@@ -18,7 +18,7 @@
         android:background="?colorAppBarSurface"
         android:theme="?actionBarTheme"
         app:liftOnScroll="true"
-        app:liftOnScrollTargetViewId="@id/recyclerView">
+        app:liftOnScrollTargetViewId="@id/scrollView">
 
         <androidx.appcompat.widget.Toolbar
             android:id="@+id/toolbar"
@@ -40,66 +40,79 @@
             android:textAppearance="?textAppearanceListItem"
             android:visibility="gone" />
 
-        <!-- Above the list, not part of it: it stays reachable and hides no entry. -->
-        <LinearLayout
+        <!--
+          ~ The notice scrolls with the list, so that it cannot take the screen from the entries on
+          ~ a small screen or with a large font. The list itself does not scroll then; the drag and
+          ~ drop manager supports a NestedScrollView around it.
+          -->
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/scrollView"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical">
+            android:clipToPadding="false"
+            android:fitsSystemWindows="true"
+            android:paddingBottom="@dimen/list_bottom_padding_with_fab"
+            android:scrollbarStyle="outsideOverlay"
+            android:scrollbars="vertical">
 
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/secretsUnreadableCard"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_margin="@dimen/screen_edge_margin"
-                android:visibility="gone"
-                app:cardElevation="0dp"
-                app:strokeColor="?colorError"
-                app:strokeWidth="1dp">
+                android:orientation="vertical">
 
-                <LinearLayout
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/secretsUnreadableCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="@dimen/screen_edge_margin">
+                    android:layout_margin="@dimen/screen_edge_margin"
+                    android:accessibilityLiveRegion="polite"
+                    android:visibility="gone"
+                    app:cardElevation="0dp"
+                    app:strokeColor="?colorError"
+                    app:strokeWidth="1dp">
 
-                    <TextView
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/storage_list_secrets_unreadable_title"
-                        android:textAppearance="?textAppearanceListItem"
-                        android:textStyle="bold" />
+                        android:orientation="vertical"
+                        android:padding="@dimen/screen_edge_margin">
 
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/storage_list_secrets_unreadable_message"
-                        android:textAppearance="?textAppearanceListItemSecondary" />
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:accessibilityHeading="true"
+                            android:text="@string/storage_list_secrets_unreadable_title"
+                            android:textAppearance="?textAppearanceListItem"
+                            android:textStyle="bold" />
 
-                    <Button
-                        android:id="@+id/resetSecretsButton"
-                        style="?borderlessButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="end"
-                        android:layout_marginTop="8dp"
-                        android:contentDescription="@string/storage_list_secrets_unreadable_reset_description"
-                        android:minHeight="48dp"
-                        android:text="@string/storage_list_secrets_unreadable_reset" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/storage_list_secrets_unreadable_message"
+                            android:textAppearance="?textAppearanceListItemSecondary" />
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/recyclerView"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:paddingBottom="@dimen/list_bottom_padding_with_fab"
-                android:clipToPadding="false"
-                android:fitsSystemWindows="true"
-                android:scrollbarStyle="outsideOverlay"
-                android:scrollbars="vertical" />
-        </LinearLayout>
+                        <Button
+                            android:id="@+id/resetSecretsButton"
+                            style="?borderlessButtonStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="end"
+                            android:layout_marginTop="8dp"
+                            android:contentDescription="@string/storage_list_secrets_unreadable_reset_description"
+                            android:minHeight="48dp"
+                            android:text="@string/storage_list_secrets_unreadable_reset" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/recyclerView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false"
+                    android:overScrollMode="never" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
 
         <!-- Additional layout to receive window insets as margin. -->
         <FrameLayout
