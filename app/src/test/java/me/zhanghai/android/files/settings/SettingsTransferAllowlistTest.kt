@@ -13,9 +13,11 @@ import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.compat.PreferenceManagerCompat
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.provider.sftp.client.HostKeys
+import me.zhanghai.android.files.util.valueCompat
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.After
@@ -276,12 +278,12 @@ class SettingsTransferAllowlistTest {
         SettingsTransfer.importFrom(
             settingsFile(
                 pathPreferences = mapOf(
-                    "${viewTypeKey}_$hexSuffix" to entry("string", "LIST"),
+                    "${viewTypeKey}_$hexSuffix" to entry("string", "1"),
                     "${sortOptionsKey}_$hexSuffix" to entry("string", "AAAA")
                 )
             )
         )
-        assertEquals("LIST", pathPreferences.getString("${viewTypeKey}_$hexSuffix", null))
+        assertEquals("1", pathPreferences.getString("${viewTypeKey}_$hexSuffix", null))
         assertEquals("AAAA", pathPreferences.getString("${sortOptionsKey}_$hexSuffix", null))
 
         val foreign = key(R.string.pref_key_storages)
@@ -297,6 +299,78 @@ class SettingsTransferAllowlistTest {
         }
     }
 
+    /** The settings read with `toInt()` of the stored text, as in [EnumSettingLiveData]. */
+    private val enumSettings: List<Pair<Int, SettingLiveData<*>>>
+        get() = listOf(
+            R.string.pref_key_file_list_view_type to Settings.FILE_LIST_VIEW_TYPE,
+            R.string.pref_key_theme_color to Settings.THEME_COLOR,
+            R.string.pref_key_night_mode to Settings.NIGHT_MODE,
+            R.string.pref_key_file_name_ellipsize to Settings.FILE_NAME_ELLIPSIZE,
+            R.string.pref_key_root_strategy to Settings.ROOT_STRATEGY,
+            R.string.pref_key_open_apk_default_action to Settings.OPEN_APK_DEFAULT_ACTION
+        )
+
+    private val folderViewKey get() = "${viewTypeKey}_${PathSettingsKeys.suffixFor(Paths.get("/folder"))}"
+
+    private fun assertReadInvalid(text: String) {
+        val uri = Uri.parse("content://test.settings/enum-invalid")
+        shadowOf(application.contentResolver)
+            .registerInputStream(uri, ByteArrayInputStream(text.toByteArray()))
+        try {
+            SettingsTransfer.read(uri)
+        } catch (e: SettingsTransfer.TransferException) {
+            assertEquals(SettingsTransfer.TransferException.Kind.INVALID, e.kind)
+            return
+        }
+        fail("Expected a TransferException of kind INVALID")
+    }
+
+    @Test
+    fun anEnumSettingWithATextThatIsNoIntegerIsInvalid() {
+        for ((resId, _) in enumSettings) {
+            val text = settingsFile(mapOf(key(resId) to entry("string", "x")))
+            assertReadInvalid(text)
+            assertInvalidAndUnchanged(text)
+        }
+        val folderText = settingsFile(pathPreferences = mapOf(folderViewKey to entry("string", "x")))
+        assertReadInvalid(folderText)
+        assertInvalidAndUnchanged(folderText)
+    }
+
+    @Test
+    fun anEnumSettingWithAnIntegerIsImportedAndTheSettingStillReads() {
+        for (ordinal in listOf("1", "99")) {
+            val preferences = enumSettings.associate { (resId, _) ->
+                key(resId) to entry("string", ordinal)
+            }
+            val folder = mapOf(folderViewKey to entry("string", ordinal))
+
+            SettingsTransfer.importFrom(settingsFile(preferences, folder))
+
+            for ((resId, setting) in enumSettings) {
+                assertEquals(ordinal, defaultSharedPreferences.getString(key(resId), null))
+                assertNotNull(setting.valueCompat)
+            }
+            assertEquals(ordinal, pathPreferences.getString(folderViewKey, null))
+            // An ordinal out of range is the default, no crash.
+            val folderView = PathSettings.getFileListViewType(Paths.get("/folder")).valueCompat
+            assertEquals(ordinal == "99", folderView == null)
+        }
+    }
+
+    @Test
+    fun settingsThatAreNoEnumKeepTheirTextAsItIs() {
+        val preferences = listOf(
+            R.string.pref_key_create_archive_type, R.string.pref_key_archive_file_name_encoding
+        ).associate { key(it) to entry("string", "x") }
+
+        SettingsTransfer.importFrom(settingsFile(preferences))
+
+        for (key in preferences.keys) {
+            assertEquals("x", defaultSharedPreferences.getString(key, null))
+        }
+    }
+
     @Test
     fun tooManyEntriesIsInvalid() {
         fun filler(count: Int) =
@@ -308,7 +382,7 @@ class SettingsTransferAllowlistTest {
         assertInvalidAndUnchanged(
             settingsFile(
                 pathPreferences = (0..1000).associate {
-                    "${viewTypeKey}_$it" to entry("string", "LIST")
+                    "${viewTypeKey}_$it" to entry("string", "1")
                 }
             )
         )

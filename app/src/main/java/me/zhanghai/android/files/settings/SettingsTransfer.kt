@@ -96,7 +96,7 @@ object SettingsTransfer {
         migratePathSettingsKeys()
     }
 
-    internal enum class ValueType { BOOLEAN, INT, FLOAT, STRING }
+    internal enum class ValueType { BOOLEAN, INT, FLOAT, STRING, ENUM }
 
     /**
      * The settings a file may set, with the type they are stored in. Anything else in the
@@ -123,22 +123,26 @@ object SettingsTransfer {
         R.string.pref_key_audio_folder_cover to ValueType.BOOLEAN,
         R.string.pref_key_trash_auto_empty_days to ValueType.INT,
         R.string.pref_key_video_player_speed to ValueType.FLOAT,
-        // The enum, resource id and parcel values are stored as strings. Only the type is checked
-        // here, not the content of the parcel values.
+        // The resource id and parcel values are stored as strings. Only the type is checked here,
+        // not the content of the parcel values.
         R.string.pref_key_file_list_default_directory to ValueType.STRING,
         R.string.pref_key_file_list_open_tabs to ValueType.STRING,
         R.string.pref_key_file_list_sort_options to ValueType.STRING,
-        R.string.pref_key_file_list_view_type to ValueType.STRING,
         R.string.pref_key_create_archive_type to ValueType.STRING,
-        R.string.pref_key_theme_color to ValueType.STRING,
-        R.string.pref_key_night_mode to ValueType.STRING,
-        R.string.pref_key_file_name_ellipsize to ValueType.STRING,
-        R.string.pref_key_root_strategy to ValueType.STRING,
         R.string.pref_key_archive_file_name_encoding to ValueType.STRING,
-        R.string.pref_key_open_apk_default_action to ValueType.STRING,
         R.string.pref_key_standard_directory_settings to ValueType.STRING,
         R.string.pref_key_bookmark_directories to ValueType.STRING,
-        R.string.pref_key_storages to ValueType.STRING
+        R.string.pref_key_storages to ValueType.STRING,
+        // The enum settings are stored as the ordinal of the value, as a string, and read with
+        // `toInt()`: a text that is no integer would crash them. An ordinal out of range is
+        // allowed, the setting then falls back to its default (so a file of a newer version still
+        // imports).
+        R.string.pref_key_file_list_view_type to ValueType.ENUM,
+        R.string.pref_key_theme_color to ValueType.ENUM,
+        R.string.pref_key_night_mode to ValueType.ENUM,
+        R.string.pref_key_file_name_ellipsize to ValueType.ENUM,
+        R.string.pref_key_root_strategy to ValueType.ENUM,
+        R.string.pref_key_open_apk_default_action to ValueType.ENUM
     )
 
     /**
@@ -192,7 +196,11 @@ object SettingsTransfer {
             ValueType.INT -> value is Int && isInRange(key, value)
             ValueType.FLOAT -> value is Float && value.isFinite() && isInRange(key, value)
             ValueType.STRING -> value is String
+            ValueType.ENUM -> isEnumOrdinal(value)
         }
+
+    /** An enum setting is a string with an integer in it, see [IMPORTABLE]. */
+    private fun isEnumOrdinal(value: Any): Boolean = value is String && value.toIntOrNull() != null
 
     /** The two numbers with a limit; every other number is only checked for its type. */
     private fun isInRange(key: String, value: Number): Boolean =
@@ -208,14 +216,19 @@ object SettingsTransfer {
 
     /**
      * The per-folder view and sort settings: only the view type and the sort options with a suffix
-     * for the folder, always as a string.
+     * for the folder, always as a string. The view type is an enum ordinal like the settings in
+     * [IMPORTABLE], so it has to be an integer.
      */
     private fun checkPathPreferences(values: Map<String, Any>): Map<String, Any> {
-        val prefixes = listOf(R.string.pref_key_file_list_view_type,
-            R.string.pref_key_file_list_sort_options).map { application.getString(it) + "_" }
+        val viewTypePrefix = application.getString(R.string.pref_key_file_list_view_type) + "_"
+        val prefixes = listOf(viewTypePrefix,
+            application.getString(R.string.pref_key_file_list_sort_options) + "_")
         for ((key, value) in values) {
             val prefix = prefixes.firstOrNull { key.startsWith(it) }
             if (prefix == null || key.length == prefix.length || value !is String) {
+                invalid()
+            }
+            if (prefix == viewTypePrefix && !isEnumOrdinal(value)) {
                 invalid()
             }
         }
