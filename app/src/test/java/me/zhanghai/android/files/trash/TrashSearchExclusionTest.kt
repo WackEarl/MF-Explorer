@@ -7,9 +7,12 @@ package me.zhanghai.android.files.trash
 
 import me.zhanghai.android.files.provider.common.WalkFileTreeSearchable
 import me.zhanghai.android.files.provider.common.InMemoryFileSystem
+import me.zhanghai.android.files.provider.common.resetProviderHooks
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,6 +21,18 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class TrashSearchExclusionTest {
+    // Other test classes install the hooks of the app and leave them behind; this class works on
+    // the default of the hook, in a run on its own as in a run with the others.
+    @Before
+    fun setUp() {
+        resetProviderHooks()
+    }
+
+    @After
+    fun tearDown() {
+        resetProviderHooks()
+    }
+
     private val fileSystem = InMemoryFileSystem()
         .directory("/.mfexplorer-trash")
         .file("/.mfexplorer-trash/id1/report-trashed.txt")

@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.provider.common
 
+import android.os.Environment
 import java8.nio.file.Path
 import java8.nio.file.Paths
 import me.zhanghai.android.files.app.installProviderHooks
@@ -48,10 +49,7 @@ class ProviderHooksTest {
 
     @After
     fun tearDown() {
-        ProviderHooks.rootStrategy = { RootStrategy.AUTOMATIC }
-        ProviderHooks.archiveFileNameEncoding = { "UTF-8" }
-        ProviderHooks.storageVolumes = { emptyList() }
-        ProviderHooks.isInTrash = { TrashPathDefaults.isInTrash(it) }
+        resetProviderHooks()
     }
 
     /** A path that is a [RootablePath] and nothing else; only `isRootRequired` is ever called. */
@@ -111,9 +109,39 @@ class ProviderHooksTest {
         }
     }
 
+    // A root of the app that the default cannot know: the primary storage of the device, which is
+    // not at /storage/emulated/<user> here. The installed hook must follow TrashLocations.
+    @Test
+    fun theInstalledTrashHookKnowsTheStorageRootsOfTheApp() {
+        val root = Paths.get(Environment.getExternalStorageDirectory().path)
+        val inTrash = root.resolve(".mfexplorer-trash").resolve("id1").resolve("a")
+        val notInTrash = root.resolve("docs").resolve("a")
+        // Only the roots of the app tell these paths apart from the structure alone.
+        assertFalse(TrashPathDefaults.isInTrash(inTrash))
+        assertTrue(TrashLocations.isInTrash(inTrash))
+
+        assertTrue(ProviderHooks.isInTrash(inTrash))
+        assertFalse(ProviderHooks.isInTrash(notInTrash))
+    }
+
+    // The default of the hook itself, as it is in the helper process of root and Shizuku: no
+    // installation, no defaults copied into this test.
+    @Test
+    fun theTrashHookDefaultRecognisesTheTrashByTheStructureOfThePath() {
+        val default = defaultIsInTrashHook()
+
+        assertTrue(default(Paths.get("/storage/emulated/0/.mfexplorer-trash/x")))
+        assertFalse(default(Paths.get("/storage/emulated/0/docs/x")))
+
+        // And a reset puts exactly this default into the shared object.
+        resetProviderHooks()
+        assertTrue(ProviderHooks.isInTrash(Paths.get("/storage/emulated/0/.mfexplorer-trash/x")))
+        assertFalse(ProviderHooks.isInTrash(Paths.get("/storage/emulated/0/docs/x")))
+    }
+
     @Test
     fun withoutTheInstallationTheTrashHookKeepsItsDefaultAndTouchesNoSettings() {
-        ProviderHooks.isInTrash = { TrashPathDefaults.isInTrash(it) }
+        resetProviderHooks()
         Class.forName("me.zhanghai.android.files.app.AppProviderKt")
             .getDeclaredField("application")
             .apply { isAccessible = true }

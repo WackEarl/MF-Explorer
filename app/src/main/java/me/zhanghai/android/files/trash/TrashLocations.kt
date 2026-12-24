@@ -43,7 +43,7 @@ object TrashLocations {
      * folder. On a case-sensitive volume a folder with another spelling is treated as the trash
      * as well, which only hides a folder with this very unusual name.
      */
-    fun isTrashDirectoryName(name: String?): Boolean = name.equals(DIRECTORY_NAME, ignoreCase = true)
+    fun isTrashDirectoryName(name: String?): Boolean = TrashPathDefaults.isDirectoryName(name)
 
     /**
      * Whether [path] is a trash folder or lies inside one. Only a folder named like the trash
