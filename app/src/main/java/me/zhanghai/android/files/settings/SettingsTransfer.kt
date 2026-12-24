@@ -34,11 +34,19 @@ object SettingsTransfer {
     private const val FORMAT = 1
     private const val MAX_BYTES = 8 * 1024 * 1024
 
-    fun exportTo(uri: Uri, secrets: EncryptedSecrets = EncryptedSecrets.default) {
+    /**
+     * Writes the settings to [uri]. The per-folder settings are cut to [MAX_ENTRIES] entries, the
+     * most an import takes, so that a backup can always be imported again.
+     *
+     * @return the number of per-folder entries that did not fit and are not in the file, 0 if
+     *     nothing is missing
+     */
+    fun exportTo(uri: Uri, secrets: EncryptedSecrets = EncryptedSecrets.default): Int {
+        val (pathValues, omitted) = limitPathPreferences(pathPreferences().all)
         val json = JSONObject()
             .put("format", FORMAT)
             .put("preferences", encodePreferences(exportablePreferences(secrets)))
-            .put("pathPreferences", encodePreferences(pathPreferences().all))
+            .put("pathPreferences", encodePreferences(pathValues))
             .put("sftpHostKeys", HostKeys.exportText() ?: JSONObject.NULL)
         // Written straight to the chosen file, without a temporary copy in the cache. Mode "wt":
         // the default "w" does not truncate on every provider since Android 10, so a longer
@@ -46,6 +54,19 @@ object SettingsTransfer {
         application.contentResolver.openOutputStream(uri, "wt")?.use { output ->
             output.write(json.toString().toByteArray(Charsets.UTF_8))
         } ?: throw IOException("Could not open the settings file")
+        return omitted
+    }
+
+    /**
+     * The first [MAX_ENTRIES] of [all] by key, and how many entries are left out. The same input
+     * gives the same entries, so two exports of the same settings have the same folders.
+     */
+    internal fun limitPathPreferences(all: Map<String, *>): Pair<Map<String, *>, Int> {
+        if (all.size <= MAX_ENTRIES) {
+            return all to 0
+        }
+        val kept = all.keys.sorted().take(MAX_ENTRIES)
+        return kept.associateWith { all[it] } to all.size - kept.size
     }
 
     fun read(uri: Uri): String {

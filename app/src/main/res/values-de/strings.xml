@@ -782,6 +782,7 @@
     <string name="settings_export_summary">Schreibt Einstellungen, Server, Tabs und Ordneransicht in eine Datei</string>
     <string name="settings_export_password_warning">Die Datei enthält keine Passwörter, Schlüssel oder Tokens, aber Serveradressen, Ports, Benutzernamen, Pfade und SFTP-Host-Keys. Auf einem anderen Gerät müssen die Zugangsdaten neu eingegeben werden.</string>
     <string name="settings_export_success">Einstellungen exportiert</string>
+    <string name="settings_export_partial_format">Exportiert. %1$d Ordner-Einstellungen passten nicht in die Datei und fehlen.</string>
     <string name="settings_import_title">Importieren</string>
     <string name="settings_import_summary">Ersetzt die Einstellungen auf diesem Gerät. Die App schließt sich danach</string>
     <string name="settings_import_confirm">Einstellungen, Server, Lesezeichen, Tabs und Ordneransicht auf diesem Gerät ersetzen? Die Einstellungen des FTP-Servers und die SFTP-Hostschlüssel werden nicht übernommen. Die App schließt sich.</string>
