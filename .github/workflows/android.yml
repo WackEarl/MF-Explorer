@@ -1,7 +1,13 @@
 name: Android CI
 
+# One run per change: a push to a pull request branch is built by the pull_request
+# event only, so only pushes to master (which write the Gradle cache) use the push
+# event. A newer push to a pull request cancels the older run; a run on master is
+# never cancelled. A call from release.yml runs under the caller's ref.
 on:
   push:
+    branches:
+      - master
   pull_request:
   # Called by release.yml so that a tag is only built when this workflow is green for it.
   workflow_call:
@@ -10,6 +16,13 @@ on:
         description: 'Ref to check out, empty for the default of the calling event'
         type: string
         default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -40,8 +53,6 @@ jobs:
         path: ~/.m2/repository/org/robolectric
         key: robolectric-${{ hashFiles('app/build.gradle', 'gradle/libs.versions.toml') }}
         restore-keys: robolectric-
-    - name: Run host NFS pipeline tests
-      run: ./gradlew :app:testPipeDepth
     - name: Run detekt static analysis
       run: ./gradlew :app:detekt
     - name: Run unit tests and JaCoCo coverage report

@@ -25,6 +25,9 @@ on:
     # 01:00 UTC = 02:00 Europe/Berlin (CET).
     - cron: '0 1 * * *'
 
+permissions:
+  contents: read
+
 # Include the event name so a push to master does not cancel a nightly run
 # (or a manual dispatch) on the same ref.
 concurrency:
