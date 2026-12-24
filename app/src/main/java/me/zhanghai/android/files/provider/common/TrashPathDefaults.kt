@@ -39,11 +39,17 @@ object TrashPathDefaults {
         if (path.isLinuxPath) {
             when (parentNames.size) {
                 0 -> true
-                2 -> parentNames[0] == "storage"
-                3 -> parentNames[0] == "storage" && parentNames[1] == "emulated"
+                STORAGE_CHILD_DEPTH -> parentNames[0] == "storage"
+                EMULATED_CHILD_DEPTH -> parentNames[0] == "storage" && parentNames[1] == "emulated"
                 else -> false
             }
         } else {
             parentNames.isEmpty()
         }
+
+    /** `/storage/<volume>`, a storage root of SD cards and USB drives. */
+    private const val STORAGE_CHILD_DEPTH = 2
+
+    /** `/storage/emulated/<user>`, the primary storage. */
+    private const val EMULATED_CHILD_DEPTH = 3
 }
