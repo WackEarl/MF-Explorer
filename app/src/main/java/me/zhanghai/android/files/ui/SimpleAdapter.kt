@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.ui
 
 import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListUpdateCallback
 import androidx.recyclerview.widget.RecyclerView
 
 abstract class SimpleAdapter<T, VH : RecyclerView.ViewHolder> : RecyclerView.Adapter<VH>() {
@@ -14,6 +15,10 @@ abstract class SimpleAdapter<T, VH : RecyclerView.ViewHolder> : RecyclerView.Ada
         get() = _list
 
     protected abstract val hasStableIds: Boolean
+
+    /** The number of rows before the list, which [replace] has to skip when it notifies. */
+    protected open val headerCount: Int
+        get() = 0
 
     init {
         setHasStableIds(hasStableIds)
@@ -57,7 +62,23 @@ abstract class SimpleAdapter<T, VH : RecyclerView.ViewHolder> : RecyclerView.Ada
         })
         _list.clear()
         _list.addAll(newList)
-        diff.dispatchUpdatesTo(this)
+        diff.dispatchUpdatesTo(object : ListUpdateCallback {
+            override fun onInserted(position: Int, count: Int) {
+                notifyItemRangeInserted(position + headerCount, count)
+            }
+
+            override fun onRemoved(position: Int, count: Int) {
+                notifyItemRangeRemoved(position + headerCount, count)
+            }
+
+            override fun onMoved(fromPosition: Int, toPosition: Int) {
+                notifyItemMoved(fromPosition + headerCount, toPosition + headerCount)
+            }
+
+            override fun onChanged(position: Int, count: Int, payload: Any?) {
+                notifyItemRangeChanged(position + headerCount, count, payload)
+            }
+        })
     }
 
     /**

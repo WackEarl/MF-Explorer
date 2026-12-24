@@ -409,6 +409,106 @@ class StorageCredentialsTest {
         assertEquals(setOf(smb.id, sftp.id, ftp.id, webdav.id), storedSecretIds())
     }
 
+    /** #537: the user can see that stored credentials cannot be read, and reset them. */
+    @Test
+    fun withoutAnyStoredCredentialsNothingIsUnreadable() {
+        assertFalse(newStoragesSetting().hasUnreadableSecrets())
+        newStoragesSetting().putValue(storages.withoutSecrets())
+        cipher.failDecryption = true
+        assertFalse(newStoragesSetting().hasUnreadableSecrets())
+    }
+
+    @Test
+    fun readableStoredCredentialsAreNotUnreadable() {
+        newStoragesSetting().putValue(storages)
+        assertFalse(newStoragesSetting().hasUnreadableSecrets())
+    }
+
+    @Test
+    fun storedCredentialsThatCannotBeDecryptedAreUnreadable() {
+        newStoragesSetting().putValue(storages)
+        cipher.failDecryption = true
+        assertTrue(newStoragesSetting().hasUnreadableSecrets())
+    }
+
+    @Test
+    fun resettingUnreadableCredentialsRemovesOnlyTheirBlobAndKeepsTheList() {
+        newStoragesSetting().putValue(storages)
+        val list = defaultSharedPreferences.getString(storagesKey, null)
+        cipher.failDecryption = true
+
+        val setting = newStoragesSetting()
+        assertTrue(setting.resetSecrets())
+
+        assertFalse(defaultSharedPreferences.contains(secretsKey))
+        assertEquals(list, defaultSharedPreferences.getString(storagesKey, null))
+        assertFalse(setting.hasUnreadableSecrets())
+        val loaded = newStoragesSetting().valueCompat
+        assertEquals(storages.map { it.id }, loaded.map { it.id })
+        assertEquals(describe(storages.withoutSecrets()), describe(loaded))
+        assertTrue(
+            loaded.filter { it.hasSecret }.all { it.isSecretMissing }
+        )
+        assertEquals(setOf(smb.id, sftp.id, ftp.id, webdav.id), loaded.filter { it.hasSecret }.map { it.id }.toSet())
+    }
+
+    @Test
+    fun resettingReadableCredentialsChangesNothing() {
+        newStoragesSetting().putValue(storages)
+        val blob = defaultSharedPreferences.getString(secretsKey, null)
+        val list = defaultSharedPreferences.getString(storagesKey, null)
+
+        assertFalse(newStoragesSetting().resetSecrets())
+
+        assertEquals(blob, defaultSharedPreferences.getString(secretsKey, null))
+        assertEquals(list, defaultSharedPreferences.getString(storagesKey, null))
+        assertEquals(describe(storages), describe(newStoragesSetting().valueCompat))
+    }
+
+    @Test
+    fun resettingWhenTheKeyIsBackSinceTheLookKeepsTheCredentials() {
+        newStoragesSetting().putValue(storages)
+        val blob = defaultSharedPreferences.getString(secretsKey, null)
+        cipher.failDecryption = true
+        val setting = newStoragesSetting()
+        assertTrue(setting.hasUnreadableSecrets())
+
+        cipher.failDecryption = false
+        assertFalse(setting.resetSecrets())
+
+        assertEquals(blob, defaultSharedPreferences.getString(secretsKey, null))
+        assertEquals(describe(storages), describe(newStoragesSetting().valueCompat))
+    }
+
+    @Test
+    fun resettingWithoutAnyStoredCredentialsChangesNothing() {
+        newStoragesSetting().putValue(storages.withoutSecrets())
+        val before = storedText()
+
+        assertFalse(newStoragesSetting().resetSecrets())
+
+        assertEquals(before, storedText())
+    }
+
+    /** The dead end of #526 is gone: after the reset a new password is stored and read again. */
+    @Test
+    fun afterTheResetANewPasswordIsStoredAgain() {
+        newStoragesSetting().putValue(storages)
+        cipher.failDecryption = true
+        newStoragesSetting().resetSecrets()
+        cipher.failDecryption = false
+
+        val setting = newStoragesSetting()
+        val entered = smbWithPassword("entered-after-reset")
+        setting.putValue(setting.valueCompat.map { if (it.id == entered.id) entered else it })
+
+        assertEquals(
+            "entered-after-reset",
+            (newStoragesSetting().valueCompat.single { it.id == entered.id } as SmbServer).password
+        )
+        assertEquals(setOf(entered.id), storedSecretIds())
+    }
+
     @Test
     fun ftpServerPasswordIsStoredEncrypted() {
         val setting = EncryptedStringSettingLiveData(

@@ -17,15 +17,18 @@ import androidx.recyclerview.widget.RecyclerView
 import com.h6ah4i.android.widget.advrecyclerview.animator.DraggableItemAnimator
 import com.h6ah4i.android.widget.advrecyclerview.draggable.RecyclerViewDragDropManager
 import com.h6ah4i.android.widget.advrecyclerview.utils.WrapperAdapterUtils
+import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.StorageListFragmentBinding
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.ui.ScrollingViewOnApplyWindowInsetsListener
 import me.zhanghai.android.files.util.createIntent
 import me.zhanghai.android.files.util.fadeToVisibilityUnsafe
 import me.zhanghai.android.files.util.getDrawable
+import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 
-class StorageListFragment : Fragment(), StorageListAdapter.Listener {
+class StorageListFragment : Fragment(), StorageListAdapter.Listener,
+    ResetStorageSecretsDialogFragment.Listener {
     private lateinit var binding: StorageListFragmentBinding
 
     private lateinit var adapter: StorageListAdapter
@@ -86,10 +89,27 @@ class StorageListFragment : Fragment(), StorageListAdapter.Listener {
     private fun onStorageListChanged(storages: List<Storage>) {
         binding.emptyView.fadeToVisibilityUnsafe(storages.isEmpty())
         adapter.replace(storages)
+        adapter.isNoticeVisible = Settings.STORAGES.hasUnreadableSecrets()
     }
 
     private fun onAddStorage() {
         startActivitySafe(AddStorageDialogActivity::class.createIntent())
+    }
+
+    override fun onResetStorageSecretsClicked() {
+        ResetStorageSecretsDialogFragment.show(this)
+    }
+
+    override fun resetStorageSecrets() {
+        if (Settings.STORAGES.resetSecrets()) {
+            // The list reloads and the card goes by itself.
+            showToast(R.string.storage_list_reset_secrets_done)
+        } else {
+            // The credentials can be read again: nothing was removed. Load the list again, so
+            // that it shows them, and the card goes with it.
+            Settings.STORAGES.reload()
+            showToast(R.string.storage_list_reset_secrets_readable)
+        }
     }
 
     override fun editStorage(storage: Storage) {

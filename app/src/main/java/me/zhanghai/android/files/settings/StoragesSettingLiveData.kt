@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.content.edit
+import me.zhanghai.android.files.app.defaultSharedPreferences
 import me.zhanghai.android.files.storage.Storage
 import me.zhanghai.android.files.storage.StorageListJson
 import me.zhanghai.android.files.storage.StorageSecret
@@ -104,6 +105,35 @@ class StoragesSettingLiveData(
             }
         }
     }
+
+    /** Loads the storage list and its credentials again, for a change made outside this class. */
+    fun reload() {
+        loadValue()
+    }
+
+    /** Whether credentials are stored that cannot be read now. */
+    fun hasUnreadableSecrets(): Boolean =
+        synchronized(lock) {
+            isUnreadable(defaultSharedPreferences.getString(secretsKey(key), null), encryption)
+        }
+
+    /**
+     * Removes the stored credentials, but only if they cannot be read now: the key may be back
+     * since the caller last looked. The storage list is not changed.
+     *
+     * @return whether the credentials were removed.
+     */
+    fun resetSecrets(): Boolean =
+        synchronized(lock) {
+            val secretsKey = secretsKey(key)
+            if (isUnreadable(defaultSharedPreferences.getString(secretsKey, null), encryption)) {
+                Log.w(LOG_TAG, "Removing the stored credentials that cannot be read")
+                defaultSharedPreferences.edit { remove(secretsKey) }
+                true
+            } else {
+                false
+            }
+        }
 
     /** The credentials are stored under their own key, and a change of only them must reload too. */
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {

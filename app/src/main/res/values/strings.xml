@@ -560,6 +560,14 @@
     <string name="storage_file_system_root_title">Root</string>
     <string name="storage_list_title">Storage</string>
     <string name="storage_list_empty">No storage</string>
+    <string name="storage_list_secrets_unreadable_title">Saved credentials can\'t be read</string>
+    <string name="storage_list_secrets_unreadable_message">The key that protects the saved passwords and private keys is no longer available, for example after the app\'s data was restored on another device. New passwords can\'t be saved until the saved credentials are reset.</string>
+    <string name="storage_list_secrets_unreadable_reset">Reset…</string>
+    <string name="storage_list_secrets_unreadable_reset_description">Reset saved credentials</string>
+    <string name="storage_list_reset_secrets_title">Reset saved credentials?</string>
+    <string name="storage_list_reset_secrets_message">All saved passwords and private keys of your servers will be deleted and have to be entered again. The servers stay in the list. This cannot be undone.</string>
+    <string name="storage_list_reset_secrets_done">Saved credentials were reset</string>
+    <string name="storage_list_reset_secrets_readable">The saved credentials can be read again, nothing was removed</string>
     <string name="storage_add_storage_title">Add storage</string>
     <string name="storage_add_storage_android_data" translatable="false">Android/data</string>
     <string name="storage_add_storage_android_obb" translatable="false">Android/obb</string>

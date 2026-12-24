@@ -458,6 +458,14 @@
     <string name="storage_file_system_root_title">Stammverzeichnis</string>
     <string name="storage_list_title">Speicher</string>
     <string name="storage_list_empty">Kein Speicher</string>
+    <string name="storage_list_secrets_unreadable_title">Gespeicherte Zugangsdaten nicht lesbar</string>
+    <string name="storage_list_secrets_unreadable_message">Der Schlüssel, der die gespeicherten Passwörter und privaten Schlüssel schützt, ist nicht mehr verfügbar, zum Beispiel nach einer Wiederherstellung der App-Daten auf einem anderen Gerät. Neue Passwörter können erst gespeichert werden, wenn die gespeicherten Zugangsdaten zurückgesetzt wurden.</string>
+    <string name="storage_list_secrets_unreadable_reset">Zurücksetzen…</string>
+    <string name="storage_list_secrets_unreadable_reset_description">Gespeicherte Zugangsdaten zurücksetzen</string>
+    <string name="storage_list_reset_secrets_title">Zugangsdaten zurücksetzen?</string>
+    <string name="storage_list_reset_secrets_message">Alle gespeicherten Passwörter und privaten Schlüssel der Server werden gelöscht und müssen neu eingegeben werden. Die Server bleiben in der Liste. Das kann nicht rückgängig gemacht werden.</string>
+    <string name="storage_list_reset_secrets_done">Gespeicherte Zugangsdaten zurückgesetzt</string>
+    <string name="storage_list_reset_secrets_readable">Die gespeicherten Zugangsdaten sind wieder lesbar, nichts wurde entfernt</string>
     <string name="storage_add_storage_title">Speicher hinzufügen</string>
     <string name="storage_add_storage_document_tree">Externer Speicher</string>
     <string name="storage_add_storage_ftp_server">FTP-Server</string>
