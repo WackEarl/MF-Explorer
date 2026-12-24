@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.provider.common
 
 import java8.nio.file.Path
+import java8.nio.file.Paths
 import me.zhanghai.android.files.app.installProviderHooks
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.provider.archive.archiver.ArchiveReader
@@ -13,8 +14,11 @@ import me.zhanghai.android.files.provider.root.RootStrategy
 import me.zhanghai.android.files.provider.root.RootablePath
 import me.zhanghai.android.files.provider.root.callRootable
 import me.zhanghai.android.files.settings.Settings
+import me.zhanghai.android.files.trash.TrashLocations
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +51,7 @@ class ProviderHooksTest {
         ProviderHooks.rootStrategy = { RootStrategy.AUTOMATIC }
         ProviderHooks.archiveFileNameEncoding = { "UTF-8" }
         ProviderHooks.storageVolumes = { emptyList() }
+        ProviderHooks.isInTrash = { TrashPathDefaults.isInTrash(it) }
     }
 
     /** A path that is a [RootablePath] and nothing else; only `isRootRequired` is ever called. */
@@ -90,5 +95,46 @@ class ProviderHooksTest {
         Settings.ROOT_STRATEGY.putValue(RootStrategy.AUTOMATIC)
         assertEquals("root", callRootable(rootRequired))
         assertEquals("local", callRootable(rootNotRequired))
+    }
+
+    @Test
+    fun theTrashHookFollowsTheTrashLocationsOfTheApp() {
+        val fileSystem = InMemoryFileSystem()
+        for (path in listOf(
+            "/.mfexplorer-trash/id1/a", "/storage/.mfexplorer-trash/id1/a", "/storage/docs/a"
+        )) {
+            assertEquals(
+                path,
+                TrashLocations.isInTrash(fileSystem.path(path)),
+                ProviderHooks.isInTrash(fileSystem.path(path))
+            )
+        }
+    }
+
+    @Test
+    fun withoutTheInstallationTheTrashHookKeepsItsDefaultAndTouchesNoSettings() {
+        ProviderHooks.isInTrash = { TrashPathDefaults.isInTrash(it) }
+        Class.forName("me.zhanghai.android.files.app.AppProviderKt")
+            .getDeclaredField("application")
+            .apply { isAccessible = true }
+            .set(null, null)
+
+        assertTrue(ProviderHooks.isInTrash(Paths.get("/storage/emulated/0/.mfexplorer-trash/a")))
+        assertFalse(ProviderHooks.isInTrash(Paths.get("/storage/emulated/0/a")))
+    }
+
+    @Test
+    fun theSearchUsesTheTrashHook() {
+        val fileSystem = InMemoryFileSystem()
+            .file("/storage/docs/report.txt")
+            .file("/storage/docs/.mfexplorer-trash/report-nested.txt")
+        ProviderHooks.isInTrash = { it.toString().contains("/storage/docs/.mfexplorer-trash") }
+        val results = mutableSetOf<String>()
+
+        WalkFileTreeSearchable.search(fileSystem.path("/storage/docs"), "report", 0) { paths ->
+            results += paths.map { it.toString() }
+        }
+
+        assertEquals(setOf("/storage/docs/report.txt"), results)
     }
 }
