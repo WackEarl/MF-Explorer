@@ -41,6 +41,7 @@ smbjRpc = "0.12.13"
 guava = "33.8.0-android"
 preferencex = "1.1.0"
 commonsNet = "3.13.0"
+commonsLang3 = "3.22.0"
 licensesdialog = "2.2.0"
 simplemenuPreference = "1.0.3"
 shizuku = "13.1.5"
@@ -112,6 +113,7 @@ guava = { module = "com.google.guava:guava", version.ref = "guava" }
 guava-listenablefuture-empty = { module = "com.google.guava:listenablefuture", version = "9999.0-empty-to-avoid-conflict-with-guava" }
 preferencex = { module = "com.takisoft.preferencex:preferencex", version.ref = "preferencex" }
 commons-net = { module = "commons-net:commons-net", version.ref = "commonsNet" }
+commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commonsLang3" }
 licensesdialog = { module = "de.psdev.licensesdialog:licensesdialog", version.ref = "licensesdialog" }
 simplemenu-preference = { module = "dev.rikka.rikkax.preference:simplemenu-preference", version.ref = "simplemenuPreference" }
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }

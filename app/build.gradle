@@ -186,6 +186,11 @@ dependencies {
         exclude group: 'com.hierynomus', module: 'smbj'
         exclude group: 'org.bouncycastle', module: 'bcprov-jdk18on'
     }
+    constraints {
+        implementation(libs.commons.lang3) {
+            because 'CVE-2025-48924 in 3.4 (transitive via com.rapid7.client:dcerpc)'
+        }
+    }
     implementation libs.guava
     // Guava conflicts with com.google.guava:listenablefuture:1.0 pulled in by AndroidX Core
     implementation libs.guava.listenablefuture.empty
