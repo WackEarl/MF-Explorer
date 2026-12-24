@@ -96,10 +96,7 @@ class LayerRulesTest {
             "provider.ftp.client.", "provider.webdav.client."
         )
 
-        val ALLOWED_PROVIDER_VIOLATIONS = mapOf(
-            // Exception until #512 (search in the root process).
-            "provider/common/WalkFileTreeSearchable.kt -> trash.TrashLocations" to "#512"
-        )
+        val ALLOWED_PROVIDER_VIOLATIONS = emptyMap<String, String>()
 
         val ALLOWED_UTIL_VIOLATIONS = mapOf(
             "util/IntentExtensions.kt -> viewer.image.ImageViewerActivity" to

@@ -13,7 +13,6 @@ import java8.nio.file.attribute.BasicFileAttributes
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.ArrayDeque
-import me.zhanghai.android.files.trash.TrashLocations
 import me.zhanghai.android.files.util.logFailure
 
 object WalkFileTreeSearchable {
@@ -25,7 +24,7 @@ object WalkFileTreeSearchable {
         listener: (List<Path>) -> Unit
     ) {
         val paths = mutableListOf<Path>()
-        if (TrashLocations.isInTrash(directory)) {
+        if (ProviderHooks.isInTrash(directory)) {
             return
         }
         // We cannot use Files.find() or Files.walk() because it cannot ignore exceptions.
@@ -131,7 +130,7 @@ object WalkFileTreeSearchable {
                     continue
                 }
                 // The trash folder and everything in it is excluded from search.
-                if (TrashLocations.isTrashDirectory(child)) {
+                if (TrashPathDefaults.isDirectoryName(childName) && ProviderHooks.isInTrash(child)) {
                     continue
                 }
                 if (!child.startsWith(start)) {
