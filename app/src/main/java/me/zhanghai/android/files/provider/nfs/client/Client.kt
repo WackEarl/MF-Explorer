@@ -251,7 +251,7 @@ internal object Client {
                             continue
                         }
                     }
-                    throw e.withCredentials(authority)
+                    throw e.withCredentials(authority.uid, authority.gid)
                 }
             } finally {
                 if (timeoutChanged && mount.alive && mount.context != 0L) {
@@ -470,7 +470,7 @@ internal object Client {
                 if (e.isTransportFailure()) {
                     dropAfterTransportFailureLocked(mount)
                 }
-                throw e
+                throw e.withCredentials(mount.authority.uid, mount.authority.gid)
             }
         } finally {
             mount.lock.unlock()
@@ -525,19 +525,6 @@ internal object Client {
     private fun exception(errno: Int, message: String): ClientException {
         val err = if (errno != 0) errno else OsConstants.EIO
         return ClientException(err, message.takeIf { it.isNotEmpty() } ?: "NFS error $err")
-    }
-
-    /**
-     * AUTH_SYS sends the configured UID and GID as they are. With no_all_squash the server
-     * checks them against its own file owners, so a denied MKDIR or RMDIR is usually a server
-     * directory that this UID/GID may not write. Say which identity was refused.
-     */
-    private fun ClientException.withCredentials(authority: Authority): ClientException {
-        if (errno != OsConstants.EACCES && errno != OsConstants.EPERM) {
-            return this
-        }
-        return ClientException(errno, appendCredentials(message, authority.uid, authority.gid))
-            .also { it.stackTrace = stackTrace }
     }
 
     private fun error(context: Long, file: String): ClientException {
@@ -875,19 +862,23 @@ internal object Client {
             if (!mount.alive || mount.context == 0L) {
                 throw exception(OsConstants.EIO, "NFS connection closed")
             }
-            val closeRc = nfs.closeFile(mount.context, file)
-            val closeErrno = nfs.takeErrno()
-            val closeMessage = nfs.getError(mount.context)
-            val unlinkRc = if (deleteOnClose) {
-                nfs.unlink(mount.context, path.remoteBytes)
-            } else {
-                0
-            }
-            if (closeRc < 0) {
-                throw exception(closeErrno, closeMessage)
-            }
-            if (deleteOnClose) {
-                check(mount.context, unlinkRc, "")
+            try {
+                val closeRc = nfs.closeFile(mount.context, file)
+                val closeErrno = nfs.takeErrno()
+                val closeMessage = nfs.getError(mount.context)
+                val unlinkRc = if (deleteOnClose) {
+                    nfs.unlink(mount.context, path.remoteBytes)
+                } else {
+                    0
+                }
+                if (closeRc < 0) {
+                    throw exception(closeErrno, closeMessage)
+                }
+                if (deleteOnClose) {
+                    check(mount.context, unlinkRc, "")
+                }
+            } catch (e: ClientException) {
+                throw e.withCredentials(mount.authority.uid, mount.authority.gid)
             }
         } finally {
             // The handle is gone whether the close reached the server or the context is dead

@@ -52,6 +52,25 @@ internal fun appendCredentials(message: String?, uid: Int, gid: Int): String {
     return if (message.isNullOrEmpty()) suffix else "$message $suffix"
 }
 
+/**
+ * AUTH_SYS sends the configured UID and GID as they are. With no_all_squash the server checks
+ * them against its own file owners, so a denied call is usually a server file or directory that
+ * this UID/GID may not access. Says which identity was refused. Other errors come back as they
+ * are (the same object). The copy keeps the stack trace, the suppressed exceptions (the first,
+ * aborted attempt) and the cause of the original.
+ */
+internal fun ClientException.withCredentials(uid: Int, gid: Int): ClientException {
+    if (errno != OsConstants.EACCES && errno != OsConstants.EPERM) {
+        return this
+    }
+    val original = this
+    return ClientException(errno, appendCredentials(message, uid, gid)).apply {
+        stackTrace = original.stackTrace
+        original.suppressed.forEach(::addSuppressed)
+        original.cause?.let(::initCause)
+    }
+}
+
 /** The call failed because the connection to the server is down, not because of the file. */
 internal fun ClientException.isTransportFailure(): Boolean =
     nfsErrorKind(errno, message)?.isTransportFailure == true

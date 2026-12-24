@@ -67,14 +67,25 @@ class ClientSessionTest {
 
         private fun latch(context: Long) = ended.getOrPut(context) { CountDownLatch(1) }
 
-        private fun fail(context: Long): Int {
-            errno.set(OsConstants.EIO)
+        private fun fail(context: Long, code: Int = OsConstants.EIO): Int {
+            errno.set(code)
             return -1
         }
 
+        /** The error text of the next failures. */
+        @Volatile
+        var errorText = "nfs_service failed"
+
+        /** Errno that [pread] and [closeFile] fail with; 0 keeps them working. */
+        @Volatile
+        var preadErrno = 0
+
+        @Volatile
+        var closeErrno = 0
+
         override fun takeErrno(): Int = (errno.get() ?: 0).also { errno.set(0) }
 
-        override fun getError(context: Long): String = "nfs_service failed"
+        override fun getError(context: Long): String = errorText
 
         override fun sessionUp(context: Long): Boolean {
             live(context, "sessionUp")
@@ -138,7 +149,7 @@ class ClientSessionTest {
         override fun closeFile(context: Long, file: Long): Int {
             live(context, "closeFile")
             closedFiles += file
-            return 0
+            return if (closeErrno != 0) fail(context, closeErrno) else 0
         }
 
         override fun pread(
@@ -150,6 +161,9 @@ class ClientSessionTest {
             pipeline: Boolean
         ): Int {
             live(context, "pread")
+            if (preadErrno != 0) {
+                return fail(context, preadErrno)
+            }
             return if (up[context] == true) length else fail(context)
         }
 
@@ -459,6 +473,54 @@ class ClientSessionTest {
         assertTrue(file in nfs.closedFiles)
         assertTrue(context in nfs.destroyed)
         Client.pin(authority!!)
+        assertEquals(emptyList<String>(), nfs.afterDestroy)
+    }
+
+    private fun suffix() = "(as UID ${authority!!.uid}, GID ${authority!!.gid})"
+
+    @Test
+    fun accessDeniedOnAnOpenFileNamesTheIdentity() {
+        val file = openFile()
+        nfs.errorText = "NFS3ERR_ACCES"
+        nfs.preadErrno = OsConstants.EACCES
+        try {
+            onIo { Client.pread(root!!, file, ByteArray(16), 0, pipeline = true) }
+            fail("read was refused")
+        } catch (e: ClientException) {
+            assertEquals(OsConstants.EACCES, e.errno)
+            assertTrue(e.message!!, e.message!!.endsWith(suffix()))
+        }
+    }
+
+    @Test
+    fun otherErrorsOnAnOpenFileHaveNoIdentityHint() {
+        val file = openFile()
+        nfs.preadErrno = OsConstants.EIO
+        try {
+            onIo { Client.pread(root!!, file, ByteArray(16), 0, pipeline = true) }
+            fail("read failed")
+        } catch (e: ClientException) {
+            assertEquals(OsConstants.EIO, e.errno)
+            assertFalse(e.message!!, e.message!!.contains("(as UID"))
+        }
+    }
+
+    @Test
+    fun accessDeniedOnCloseNamesTheIdentityAndStillDropsTheHandle() {
+        val file = openFile()
+        nfs.errorText = "NFS3ERR_ACCES"
+        nfs.closeErrno = OsConstants.EACCES
+        try {
+            onIo { Client.closeFile(root!!, file, deleteOnClose = false) }
+            fail("close was refused")
+        } catch (e: ClientException) {
+            assertEquals(OsConstants.EACCES, e.errno)
+            assertTrue(e.message!!, e.message!!.endsWith(suffix()))
+        }
+        // The handle is gone: unpinning frees the context and nothing touches it afterwards.
+        nfs.closeErrno = 0
+        unpinAll()
+        assertTrue(nfs.created.last() in nfs.destroyed)
         assertEquals(emptyList<String>(), nfs.afterDestroy)
     }
 
