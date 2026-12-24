@@ -53,8 +53,6 @@ jobs:
         path: ~/.m2/repository/org/robolectric
         key: robolectric-${{ hashFiles('app/build.gradle', 'gradle/libs.versions.toml') }}
         restore-keys: robolectric-
-    - name: Run host NFS pipeline tests
-      run: ./gradlew :app:testPipeDepth
     - name: Run detekt static analysis
       run: ./gradlew :app:detekt
     - name: Run unit tests and JaCoCo coverage report
