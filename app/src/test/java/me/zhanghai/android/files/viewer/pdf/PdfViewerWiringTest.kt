@@ -106,6 +106,8 @@ class PdfViewerWiringTest {
         // The library has no search entry, and searching needs SDK extension 13, so the activity
         // shows this item only after the loaded document reports that it can be searched.
         assertFalse(menu.findItem(R.id.action_search).isVisible)
+        // Going to a page needs a loaded document with more than one page.
+        assertFalse(menu.findItem(R.id.action_go_to_page).isVisible)
         assertTrue(menu.findItem(R.id.action_open_with).isVisible)
     }
 

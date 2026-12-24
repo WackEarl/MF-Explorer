@@ -17,6 +17,7 @@ import me.zhanghai.android.files.trash.TrashStore
 import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.files.viewer.media.PlaybackPositionStore
+import me.zhanghai.android.files.viewer.pdf.PdfReadingPositionStore
 
 import android.os.Build
 import android.webkit.WebView
@@ -112,12 +113,13 @@ private fun createNotificationChannels() {
     }
 }
 
-// The video player reads a saved position in onCreate; loading the file here keeps that read
-// off the disk on the main thread.
+// The video player reads a saved position in onCreate and the PDF viewer when the document shows
+// its first content; loading the files here keeps those reads off the disk on the main thread.
 private fun preloadPlaybackPositions() {
-    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-        PlaybackPositionStore.getInstance(application).preload()
-    }
+    // Two launches under one SupervisorJob: a failure in one preload does not skip the other.
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    scope.launch { PlaybackPositionStore.getInstance(application).preload() }
+    scope.launch { PdfReadingPositionStore.getInstance(application).preload() }
 }
 
 /**

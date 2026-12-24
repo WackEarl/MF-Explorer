@@ -39,6 +39,12 @@ class PdfViewerActivity : AppActivity() {
 
     private var isSearchAvailable = false
 
+    // Zero until the document has loaded; the page indicator and the go-to-page entry depend on it.
+    private var pageCount = 0
+
+    // The 0-based page at the centre of the view: the one the indicator names and the dialog offers.
+    private var currentPage = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -56,6 +62,8 @@ class PdfViewerActivity : AppActivity() {
 
         documentUri = uri
         isSearchAvailable = savedInstanceState?.getBoolean(STATE_SEARCH_AVAILABLE) ?: false
+        pageCount = savedInstanceState?.getInt(STATE_PAGE_COUNT) ?: 0
+        currentPage = savedInstanceState?.getInt(STATE_CURRENT_PAGE) ?: 0
 
         val binding = PdfViewerActivityBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -63,6 +71,7 @@ class PdfViewerActivity : AppActivity() {
         supportActionBar!!.setDisplayHomeAsUpEnabled(true)
         title = intent.extraPath?.fileName?.toString() ?: queryDisplayName(uri)
             ?: getString(R.string.pdf_viewer_title)
+        supportActionBar?.setPdfPageIndicator(this, currentPage, pageCount)
 
         // After a configuration change the restored fragment keeps its document, so only load it
         // for a new activity.
@@ -72,6 +81,7 @@ class PdfViewerActivity : AppActivity() {
                 replace(R.id.pdfFragmentContainer, fragment, FRAGMENT_TAG)
             }
             fragment.documentUri = uri
+            fragment.restoresReadingPosition = true
         }
     }
 
@@ -88,17 +98,36 @@ class PdfViewerActivity : AppActivity() {
      * for a document that supports searching. Without SDK extension 13 the library renders the
      * pages but cannot search them, select text or ask for a password.
      */
-    internal fun onDocumentLoaded(isSearchAvailable: Boolean) {
-        if (this.isSearchAvailable != isSearchAvailable) {
+    internal fun onDocumentLoaded(isSearchAvailable: Boolean, pageCount: Int) {
+        if (this.isSearchAvailable != isSearchAvailable || this.pageCount != pageCount) {
             this.isSearchAvailable = isSearchAvailable
+            this.pageCount = pageCount
             invalidateOptionsMenu()
         }
+        supportActionBar?.setPdfPageIndicator(this, currentPage, pageCount)
+    }
+
+    /** Called by the fragment whenever the viewport changes, with the 0-based page at its centre. */
+    internal fun onCurrentPageChanged(page: Int) {
+        currentPage = page
+        supportActionBar?.setPdfPageIndicator(this, currentPage, pageCount)
+    }
+
+    internal val documentFragment: PdfDocumentFragment?
+        get() = supportFragmentManager.findFragmentByTag(FRAGMENT_TAG) as? PdfDocumentFragment
+
+    override fun onStop() {
+        super.onStop()
+
+        documentFragment?.saveReadingPosition()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
 
         outState.putBoolean(STATE_SEARCH_AVAILABLE, isSearchAvailable)
+        outState.putInt(STATE_PAGE_COUNT, pageCount)
+        outState.putInt(STATE_CURRENT_PAGE, currentPage)
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -108,30 +137,34 @@ class PdfViewerActivity : AppActivity() {
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         menu.findItem(R.id.action_search).isVisible = isSearchAvailable
+        menu.findItem(R.id.action_go_to_page).isVisible = pageCount > 1
         return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean =
         when (item.itemId) {
             R.id.action_search -> {
-                (supportFragmentManager.findFragmentByTag(FRAGMENT_TAG) as? PdfDocumentFragment)
-                    ?.isTextSearchActive = true
+                documentFragment?.isTextSearchActive = true
+                true
+            }
+            R.id.action_go_to_page -> {
+                GoToPageDialogFragment.newInstance(pageCount, currentPage)
+                    .show(supportFragmentManager, GO_TO_PAGE_TAG)
                 true
             }
             R.id.action_open_with -> {
                 documentUri?.let {
                     startActivitySafe(
-                        it.createOpenPdfWithIntent(ownViewerComponent(), externalViewerComponent())
+                        it.createOpenPdfWithIntent(
+                            ComponentName(this, PdfViewerActivity::class.java),
+                            ComponentName(packageName, EXTERNAL_PDF_VIEWER_CLASS_NAME)
+                        )
                     )
                 }
                 true
             }
             else -> super.onOptionsItemSelected(item)
         }
-
-    private fun ownViewerComponent() = ComponentName(this, PdfViewerActivity::class.java)
-
-    private fun externalViewerComponent() = ComponentName(packageName, EXTERNAL_PDF_VIEWER_CLASS_NAME)
 
     private fun queryDisplayName(uri: Uri): String? =
         try {
@@ -147,7 +180,10 @@ class PdfViewerActivity : AppActivity() {
 
     companion object {
         private const val FRAGMENT_TAG = "pdf_document_fragment"
+        private const val GO_TO_PAGE_TAG = "pdf_go_to_page_dialog"
         private const val STATE_SEARCH_AVAILABLE = "search_available"
+        private const val STATE_PAGE_COUNT = "page_count"
+        private const val STATE_CURRENT_PAGE = "current_page"
     }
 }
 

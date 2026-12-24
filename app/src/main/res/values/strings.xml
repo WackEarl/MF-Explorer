@@ -803,6 +803,10 @@
     <string name="video_player_gesture_area">Video. Double tap to show or hide the controls.</string>
     <string name="pdf_viewer_title">PDF viewer</string>
     <string name="pdf_viewer_cannot_open">Cannot open this PDF document</string>
+    <string name="pdf_viewer_page_indicator_format">Page %1$d of %2$d</string>
+    <string name="pdf_viewer_go_to_page">Go to page</string>
+    <string name="pdf_viewer_go_to_page_hint_format">Page (1–%1$d)</string>
+    <string name="pdf_viewer_go_to_page_error_format">Enter a number from 1 to %1$d</string>
     <string name="image_viewer_delete_message_format" translatable="false">@string/file_delete_message_file_format</string>
     <string name="save_as_title">Save as</string>
     <string name="save_as_error">Error while saving file</string>
