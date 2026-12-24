@@ -67,7 +67,7 @@ class CollapseActionViewOnBackPressedCallbackTest {
     }
 
     @Test
-    fun keepsQueryWhenSearchViewLosesFocus() {
+    fun losingFocusDoesNotCollapseOrClearQuery() {
         val callback = CollapseActionViewOnBackPressedCallback(
             toolbar,
             activity.onBackPressedDispatcher
@@ -82,6 +82,64 @@ class CollapseActionViewOnBackPressedCallbackTest {
 
         assertTrue(searchItem.isActionViewExpanded)
         assertEquals("report", searchView.query.toString())
+    }
+
+    @Test
+    fun backAfterFocusLossCollapsesButKeepsQuery() {
+        var active = true
+        var cleared = 0
+        val callback = CollapseActionViewOnBackPressedCallback(
+            toolbar,
+            activity.onBackPressedDispatcher,
+            hasActiveQuery = { active },
+            clearQuery = { cleared++; active = false }
+        )
+        activity.onBackPressedDispatcher.addCallback(callback)
+        searchItem.expandActionView()
+        callback.isEnabled = true
+        searchView.setQuery("report", false)
+
+        searchView.clearFocus()
+        ShadowLooper.idleMainLooper()
+        activity.onBackPressedDispatcher.onBackPressed()
+
+        assertFalse(searchItem.isActionViewExpanded)
+        assertTrue(callback.isEnabled)
+        assertEquals(0, cleared)
+
+        activity.onBackPressedDispatcher.onBackPressed()
+
+        assertEquals(1, cleared)
+        assertFalse(callback.isEnabled)
+    }
+
+    @Test
+    fun afterRotationBackClearsTheActiveQuery() {
+        var lowerHandled = false
+        val lower = object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                lowerHandled = true
+            }
+        }
+        activity.onBackPressedDispatcher.addCallback(lower)
+        var active = true
+        var cleared = 0
+        // The fragment makes a new callback before the menu, and so the action view, is back.
+        val callback = CollapseActionViewOnBackPressedCallback(
+            toolbar,
+            activity.onBackPressedDispatcher,
+            hasActiveQuery = { active },
+            clearQuery = { cleared++; active = false }
+        )
+        activity.onBackPressedDispatcher.addCallback(callback)
+        callback.isEnabled = true
+        assertFalse(toolbar.hasExpandedActionView())
+
+        activity.onBackPressedDispatcher.onBackPressed()
+
+        assertEquals(1, cleared)
+        assertFalse(callback.isEnabled)
+        assertFalse(lowerHandled)
     }
 
     @Test
