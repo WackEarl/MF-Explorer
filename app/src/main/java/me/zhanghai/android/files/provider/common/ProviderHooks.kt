@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.provider.common
 
 import android.os.storage.StorageVolume
+import java8.nio.file.Path
 import me.zhanghai.android.files.provider.root.RootStrategy
 
 /**
@@ -32,4 +33,15 @@ object ProviderHooks {
      */
     @Volatile
     var storageVolumes: () -> List<StorageVolume> = { emptyList() }
+
+    /**
+     * Whether a path is a trash folder or lies inside one. By default only by the structure of
+     * the path ([TrashPathDefaults]), without the settings.
+     *
+     * Known limit: in the helper process of root and Shizuku a custom storage root (a
+     * `DeviceStorage` with its own path from the settings) is not recognised, so a search there
+     * also searches the trash of such a storage. In the app process all roots count.
+     */
+    @Volatile
+    var isInTrash: (Path) -> Boolean = { TrashPathDefaults.isInTrash(it) }
 }

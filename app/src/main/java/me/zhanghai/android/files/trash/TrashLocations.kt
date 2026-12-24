@@ -14,6 +14,7 @@ import me.zhanghai.android.files.compat.getDescriptionCompat
 import me.zhanghai.android.files.compat.isPrimaryCompat
 import me.zhanghai.android.files.compat.pathCompat
 import me.zhanghai.android.files.provider.archive.isArchivePath
+import me.zhanghai.android.files.provider.common.TrashPathDefaults
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.provider.smb.isSmbPath
 import me.zhanghai.android.files.settings.Settings
@@ -25,7 +26,7 @@ import me.zhanghai.android.files.util.valueCompat
 
 /** Where the trash of a storage lives and which storage a path belongs to. */
 object TrashLocations {
-    const val DIRECTORY_NAME = ".mfexplorer-trash"
+    const val DIRECTORY_NAME = TrashPathDefaults.DIRECTORY_NAME
 
     fun trashDirectory(storageRoot: Path): Path = storageRoot.resolve(DIRECTORY_NAME)
 
