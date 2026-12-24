@@ -273,12 +273,12 @@ tasks.register('jacocoTestReport', JacocoReport) {
         '**/R.class', '**/R$*.class', '**/BuildConfig.*', '**/Manifest*.*',
         '**/*Test*.*', 'android/**/*.*', '**/databinding/*Binding*.*'
     ]
-    def kotlinClasses = fileTree(dir: "$buildDir/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes", excludes: excludes)
-    def kotlinClassesLegacy = fileTree(dir: "$buildDir/tmp/kotlin-classes/debug", excludes: excludes)
-    def javaClasses = fileTree(dir: "$buildDir/intermediates/javac/debug/compileDebugJavaWithJavac/classes", excludes: excludes)
+    def kotlinClasses = fileTree(dir: layout.buildDirectory.dir('intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes').get().asFile, excludes: excludes)
+    def kotlinClassesLegacy = fileTree(dir: layout.buildDirectory.dir('tmp/kotlin-classes/debug').get().asFile, excludes: excludes)
+    def javaClasses = fileTree(dir: layout.buildDirectory.dir('intermediates/javac/debug/compileDebugJavaWithJavac/classes').get().asFile, excludes: excludes)
     classDirectories.setFrom(files([kotlinClasses, kotlinClassesLegacy, javaClasses]))
     sourceDirectories.setFrom(files(['src/main/java']))
-    executionData.setFrom(fileTree(dir: buildDir, includes: [
+    executionData.setFrom(fileTree(dir: layout.buildDirectory.get().asFile, includes: [
         'jacoco/testDebugUnitTest.exec',
         'outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec'
     ]))
