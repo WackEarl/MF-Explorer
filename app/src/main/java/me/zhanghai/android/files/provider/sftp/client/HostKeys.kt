@@ -7,6 +7,7 @@ package me.zhanghai.android.files.provider.sftp.client
 
 import android.util.Base64
 import me.zhanghai.android.files.app.application
+import net.schmizz.sshj.common.KeyType
 import net.schmizz.sshj.transport.verification.HostKeyVerifier
 import java.io.File
 import java.security.MessageDigest
@@ -18,21 +19,36 @@ import java.util.Properties
  * The first connection is still trusted; a changed key is not.
  */
 internal object HostKeys : HostKeyVerifier {
+    // Entries are stored as "host:port#type=fingerprint"; the older "host:port=fingerprint" stays
+    // readable and is upgraded on the next successful verification.
+    private const val TYPE_SEPARATOR = "#"
+
     private val file: File
         get() = File(application.filesDir, "sftp-host-keys.properties")
 
     override fun verify(hostname: String, port: Int, key: PublicKey): Boolean {
         val fingerprint = fingerprint(key)
         val id = "$hostname:$port"
+        val typedId = "$id$TYPE_SEPARATOR${KeyType.fromKey(key)}"
         synchronized(this) {
             val stored = read()
-            val previous = stored.getProperty(id)
-            if (previous == null) {
-                stored.setProperty(id, fingerprint)
-                write(stored)
-                return true
+            val known = stored.getProperty(typedId)
+            val legacy = stored.getProperty(id)
+            val accepted = when {
+                known != null -> known == fingerprint
+                // A known host that does not offer its stored type any more is never trusted with a
+                // second type; the stored key is reset on the server screen instead.
+                storedTypes(stored, id).isNotEmpty() -> false
+                else -> legacy == null || legacy == fingerprint
             }
-            return previous == fingerprint
+            if (accepted && known == null) {
+                // First contact, or an entry from before key types were stored whose fingerprint
+                // matches: record the type and drop the legacy entry.
+                stored.remove(id)
+                stored.setProperty(typedId, fingerprint)
+                write(stored)
+            }
+            return accepted
         }
     }
 
@@ -40,7 +56,9 @@ internal object HostKeys : HostKeyVerifier {
         val id = "$hostname:$port"
         synchronized(this) {
             val stored = read()
-            if (stored.remove(id) != null) {
+            val keys = stored.stringPropertyNames().filter { it == id || it.startsWith("$id$TYPE_SEPARATOR") }
+            if (keys.isNotEmpty()) {
+                keys.forEach { stored.remove(it) }
                 write(stored)
             }
         }
@@ -83,7 +101,14 @@ internal object HostKeys : HostKeyVerifier {
         }
     }
 
-    override fun findExistingAlgorithms(hostname: String, port: Int): List<String> = emptyList()
+    override fun findExistingAlgorithms(hostname: String, port: Int): List<String> =
+        synchronized(this) { storedTypes(read(), "$hostname:$port") }
+
+    private fun storedTypes(stored: Properties, id: String): List<String> {
+        val prefix = "$id$TYPE_SEPARATOR"
+        return stored.stringPropertyNames().filter { it.startsWith(prefix) }
+            .map { it.removePrefix(prefix) }.sorted()
+    }
 
     private fun fingerprint(key: PublicKey): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(key.encoded)
