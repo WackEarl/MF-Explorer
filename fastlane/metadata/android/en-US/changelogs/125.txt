@@ -1,0 +1,9 @@
+- PDF viewer: page indicator, go to page, remembered reading position.
+- Audio player reads tags first, no more "by null".
+- FTP server needs a password unless login is anonymous.
+- Batch rename replaces a file only after the new one is in place.
+- Trash keeps entries restorable after a skip.
+- Saved credentials are kept if they cannot be decrypted.
+- Settings import accepts only known keys.
+- TalkBack basics; URL credentials kept out of the log.
+- Release candidate: not a final release.
