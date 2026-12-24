@@ -41,8 +41,12 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
             return@registerForActivityResult
         }
         try {
-            SettingsTransfer.exportTo(uri)
-            showToast(R.string.settings_export_success)
+            val omitted = SettingsTransfer.exportTo(uri)
+            if (omitted > 0) {
+                showToast(getString(R.string.settings_export_partial_format, omitted))
+            } else {
+                showToast(R.string.settings_export_success)
+            }
         } catch (e: Exception) {
             showToast(e.toString())
         }

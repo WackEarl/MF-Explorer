@@ -208,7 +208,7 @@ class SettingsTransferErrorPathsTest {
         )
         StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets).putValue(listOf(sftp))
         defaultSharedPreferences.edit().putBoolean("key_other_setting_test", true).commit()
-        pathPreferences.edit().putString(viewKey("one"), "one").putString(viewKey("two"), "two").commit()
+        pathPreferences.edit().putString(viewKey("one"), "1").putString(viewKey("two"), "2").commit()
         HostKeys.replaceText("sftp.example.test\\:22=fingerprint\n")
         // The same storage without its password, as an export has it.
         val exported = settingsFile(
@@ -216,7 +216,7 @@ class SettingsTransferErrorPathsTest {
                 storagesKey to entry("string", StorageListJson.encode(listOf(sftp).withoutSecrets())),
                 "key_other_setting_test" to entry("boolean", false)
             ),
-            pathPreferences = mapOf(viewKey("three") to entry("string", "three"))
+            pathPreferences = mapOf(viewKey("three") to entry("string", "3"))
         ).toString()
         val before = snapshot()
         assertTrue(before.defaultPreferences.keys.any { it.startsWith(storagesKey) && it != storagesKey })
@@ -317,7 +317,7 @@ class SettingsTransferErrorPathsTest {
     fun exportThenImportKeepsPathPreferencesButNotTheSftpHostKeys() {
         val hostKeys = "sftp.example.test\\:22=fingerprint\n"
         val deviceHostKeys = "other.example.test\\:22=device-fingerprint\n"
-        pathPreferences.edit().putString(viewKey("one"), "one").putString(viewKey("two"), "two").commit()
+        pathPreferences.edit().putString(viewKey("one"), "1").putString(viewKey("two"), "2").commit()
         HostKeys.replaceText(hostKeys)
         val pathBefore = pathPreferences.all
         SettingsTransfer.exportTo(backupUri, secrets)
@@ -330,6 +330,56 @@ class SettingsTransferErrorPathsTest {
 
         assertEquals(pathBefore, pathPreferences.all)
         assertEquals(deviceHostKeys, HostKeys.exportText())
+    }
+
+    private fun storeFolderViews(count: Int) {
+        val editor = pathPreferences.edit()
+        for (index in 0 until count) {
+            editor.putString(viewKey("folder-$index"), "1")
+        }
+        editor.commit()
+    }
+
+    private fun exportedPathKeys(): Set<String> {
+        val section = JSONObject(BackupProvider.file.readText()).getJSONObject("pathPreferences")
+        return section.keys().asSequence().toSet()
+    }
+
+    @Test
+    fun exportCutsThePathPreferencesToTheImportLimitAndCanBeImported() {
+        storeFolderViews(1200)
+
+        val omitted = SettingsTransfer.exportTo(backupUri, secrets)
+
+        assertEquals(200, omitted)
+        assertEquals(1000, exportedPathKeys().size)
+        SettingsTransfer.importFrom(SettingsTransfer.read(backupUri), secrets)
+        assertEquals(1000, pathPreferences.all.size)
+    }
+
+    @Test
+    fun exportOfExactlyTheLimitOmitsNothingAndOneMoreOmitsOne() {
+        storeFolderViews(1000)
+
+        assertEquals(0, SettingsTransfer.exportTo(backupUri, secrets))
+        assertEquals(pathPreferences.all.keys, exportedPathKeys())
+
+        storeFolderViews(1001)
+
+        assertEquals(1, SettingsTransfer.exportTo(backupUri, secrets))
+        assertEquals(1000, exportedPathKeys().size)
+    }
+
+    @Test
+    fun exportKeepsTheSameFoldersEveryTime() {
+        storeFolderViews(1200)
+        SettingsTransfer.exportTo(backupUri, secrets)
+        val first = exportedPathKeys()
+
+        SettingsTransfer.exportTo(backupUri, secrets)
+
+        assertEquals(first, exportedPathKeys())
+        assertEquals(pathPreferences.all.keys.sorted().take(1000).toSet(), first)
     }
 
     /** A stream of [remaining] zero bytes. */

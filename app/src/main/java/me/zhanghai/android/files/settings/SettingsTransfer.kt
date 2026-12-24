@@ -34,11 +34,19 @@ object SettingsTransfer {
     private const val FORMAT = 1
     private const val MAX_BYTES = 8 * 1024 * 1024
 
-    fun exportTo(uri: Uri, secrets: EncryptedSecrets = EncryptedSecrets.default) {
+    /**
+     * Writes the settings to [uri]. The per-folder settings are cut to [MAX_ENTRIES] entries, the
+     * most an import takes, so that a backup can always be imported again.
+     *
+     * @return the number of per-folder entries that did not fit and are not in the file, 0 if
+     *     nothing is missing
+     */
+    fun exportTo(uri: Uri, secrets: EncryptedSecrets = EncryptedSecrets.default): Int {
+        val (pathValues, omitted) = limitPathPreferences(pathPreferences().all)
         val json = JSONObject()
             .put("format", FORMAT)
             .put("preferences", encodePreferences(exportablePreferences(secrets)))
-            .put("pathPreferences", encodePreferences(pathPreferences().all))
+            .put("pathPreferences", encodePreferences(pathValues))
             .put("sftpHostKeys", HostKeys.exportText() ?: JSONObject.NULL)
         // Written straight to the chosen file, without a temporary copy in the cache. Mode "wt":
         // the default "w" does not truncate on every provider since Android 10, so a longer
@@ -46,6 +54,19 @@ object SettingsTransfer {
         application.contentResolver.openOutputStream(uri, "wt")?.use { output ->
             output.write(json.toString().toByteArray(Charsets.UTF_8))
         } ?: throw IOException("Could not open the settings file")
+        return omitted
+    }
+
+    /**
+     * The first [MAX_ENTRIES] of [all] by key, and how many entries are left out. The same input
+     * gives the same entries, so two exports of the same settings have the same folders.
+     */
+    internal fun limitPathPreferences(all: Map<String, *>): Pair<Map<String, *>, Int> {
+        if (all.size <= MAX_ENTRIES) {
+            return all to 0
+        }
+        val kept = all.keys.sorted().take(MAX_ENTRIES)
+        return kept.associateWith { all[it] } to all.size - kept.size
     }
 
     fun read(uri: Uri): String {
@@ -75,7 +96,7 @@ object SettingsTransfer {
         migratePathSettingsKeys()
     }
 
-    internal enum class ValueType { BOOLEAN, INT, FLOAT, STRING }
+    internal enum class ValueType { BOOLEAN, INT, FLOAT, STRING, ENUM }
 
     /**
      * The settings a file may set, with the type they are stored in. Anything else in the
@@ -102,22 +123,26 @@ object SettingsTransfer {
         R.string.pref_key_audio_folder_cover to ValueType.BOOLEAN,
         R.string.pref_key_trash_auto_empty_days to ValueType.INT,
         R.string.pref_key_video_player_speed to ValueType.FLOAT,
-        // The enum, resource id and parcel values are stored as strings. Only the type is checked
-        // here, not the content of the parcel values.
+        // The resource id and parcel values are stored as strings. Only the type is checked here,
+        // not the content of the parcel values.
         R.string.pref_key_file_list_default_directory to ValueType.STRING,
         R.string.pref_key_file_list_open_tabs to ValueType.STRING,
         R.string.pref_key_file_list_sort_options to ValueType.STRING,
-        R.string.pref_key_file_list_view_type to ValueType.STRING,
         R.string.pref_key_create_archive_type to ValueType.STRING,
-        R.string.pref_key_theme_color to ValueType.STRING,
-        R.string.pref_key_night_mode to ValueType.STRING,
-        R.string.pref_key_file_name_ellipsize to ValueType.STRING,
-        R.string.pref_key_root_strategy to ValueType.STRING,
         R.string.pref_key_archive_file_name_encoding to ValueType.STRING,
-        R.string.pref_key_open_apk_default_action to ValueType.STRING,
         R.string.pref_key_standard_directory_settings to ValueType.STRING,
         R.string.pref_key_bookmark_directories to ValueType.STRING,
-        R.string.pref_key_storages to ValueType.STRING
+        R.string.pref_key_storages to ValueType.STRING,
+        // The enum settings are stored as the ordinal of the value, as a string, and read with
+        // `toInt()`: a text that is no integer would crash them. An ordinal out of range is
+        // allowed, the setting then falls back to its default (so a file of a newer version still
+        // imports).
+        R.string.pref_key_file_list_view_type to ValueType.ENUM,
+        R.string.pref_key_theme_color to ValueType.ENUM,
+        R.string.pref_key_night_mode to ValueType.ENUM,
+        R.string.pref_key_file_name_ellipsize to ValueType.ENUM,
+        R.string.pref_key_root_strategy to ValueType.ENUM,
+        R.string.pref_key_open_apk_default_action to ValueType.ENUM
     )
 
     /**
@@ -171,7 +196,11 @@ object SettingsTransfer {
             ValueType.INT -> value is Int && isInRange(key, value)
             ValueType.FLOAT -> value is Float && value.isFinite() && isInRange(key, value)
             ValueType.STRING -> value is String
+            ValueType.ENUM -> isEnumOrdinal(value)
         }
+
+    /** An enum setting is a string with an integer in it, see [IMPORTABLE]. */
+    private fun isEnumOrdinal(value: Any): Boolean = value is String && value.toIntOrNull() != null
 
     /** The two numbers with a limit; every other number is only checked for its type. */
     private fun isInRange(key: String, value: Number): Boolean =
@@ -187,14 +216,19 @@ object SettingsTransfer {
 
     /**
      * The per-folder view and sort settings: only the view type and the sort options with a suffix
-     * for the folder, always as a string.
+     * for the folder, always as a string. The view type is an enum ordinal like the settings in
+     * [IMPORTABLE], so it has to be an integer.
      */
     private fun checkPathPreferences(values: Map<String, Any>): Map<String, Any> {
-        val prefixes = listOf(R.string.pref_key_file_list_view_type,
-            R.string.pref_key_file_list_sort_options).map { application.getString(it) + "_" }
+        val viewTypePrefix = application.getString(R.string.pref_key_file_list_view_type) + "_"
+        val prefixes = listOf(viewTypePrefix,
+            application.getString(R.string.pref_key_file_list_sort_options) + "_")
         for ((key, value) in values) {
             val prefix = prefixes.firstOrNull { key.startsWith(it) }
             if (prefix == null || key.length == prefix.length || value !is String) {
+                invalid()
+            }
+            if (prefix == viewTypePrefix && !isEnumOrdinal(value)) {
                 invalid()
             }
         }

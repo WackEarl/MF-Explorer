@@ -916,6 +916,7 @@
     <string name="settings_export_summary">Writes settings, servers, tabs and folder view to a file</string>
     <string name="settings_export_password_warning">The file contains no passwords, keys or tokens, but it does contain server addresses, ports, user names, paths and SFTP host keys. On another device, enter the credentials again.</string>
     <string name="settings_export_success">Settings exported</string>
+    <string name="settings_export_partial_format">Exported. %1$d folder settings did not fit in the file and are missing.</string>
     <string name="storage_list_secret_missing">%1$s (password or key missing, tap to enter it)</string>
     <string name="settings_import_title">Import</string>
     <string name="settings_import_summary">Replaces the settings on this device. The app then closes</string>
