@@ -15,6 +15,7 @@ import com.google.android.material.textfield.TextInputLayout
 import me.zhanghai.android.files.R
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,8 +47,19 @@ class GoToPageDialogLayoutTest {
         }
     }
 
+    private val hosts = mutableListOf<org.robolectric.android.controller.ActivityController<DialogHost>>()
+
+    /** Every scenario of a sweep opens a dialog: give the memory back, the suite shares a heap. */
+    @After
+    fun releaseHosts() {
+        hosts.forEach { it.pause().stop().destroy() }
+        hosts.clear()
+    }
+
     private fun showDialog(): AppCompatDialog {
-        val activity = Robolectric.buildActivity(DialogHost::class.java).setup().get()
+        val controller = Robolectric.buildActivity(DialogHost::class.java).setup()
+        hosts.add(controller)
+        val activity = controller.get()
         GoToPageDialogFragment.newInstance(14, 6).showNow(activity.supportFragmentManager, "go")
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val fragment = activity.supportFragmentManager.findFragmentByTag("go")
@@ -182,6 +194,93 @@ class GoToPageDialogLayoutTest {
     @Config(qualifiers = "en-w640dp-h384dp-land-night-xhdpi")
     fun landscapeDarkShowsLabelBoxAndErrorLine() {
         assertFieldFullyVisible(landscapePx, withError = true)
+    }
+
+    /**
+     * The emulator showed that the keyboard resizes the window AFTER the dialog was shown and the
+     * field focused: the scroll view got shorter and Android scrolled it to the focused field,
+     * which cut the label off at the top. [heights] are the window heights that are laid out one
+     * after the other (first the full screen, then what the keyboard leaves); [errorAt] is the
+     * step before which the error line shows. Whatever the order is, the end state must show the
+     * label (no error) or the box and the error line (error), and everything if it fits at all.
+     */
+    private fun assertAfterWindowResizes(heights: List<Int>, errorAt: Int?, scale: Float = 1f) {
+        RuntimeEnvironment.setFontScale(scale)
+        releaseHosts()
+        val dialog = showDialog()
+        val layout = dialog.findViewById<TextInputLayout>(R.id.pageLayout)!!
+        val edit = dialog.findViewById<TextInputEditText>(R.id.pageEdit)!!
+        val scroll = layout.parent as ScrollView
+        assertTrue("the field has the focus", edit.hasFocus())
+        heights.forEachIndexed { step, px ->
+            if (errorAt == step) layout.error = "Enter a number from 1 to 14"
+            measureDialog(dialog, px)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        val error = dialog.findViewById<View>(com.google.android.material.R.id.textinput_error)!!
+        val content = scroll.getChildAt(0)
+        val contentHeight = content.height + scroll.paddingTop + scroll.paddingBottom
+        val state = "scale $scale, heights $heights, error at $errorAt: viewport ${scroll.height} px," +
+            " content $contentHeight px, scrollY ${scroll.scrollY}"
+        val visibleTop = scroll.scrollY
+        val visibleBottom = scroll.scrollY + scroll.height
+        val fits = contentHeight <= scroll.height
+        // A window that leaves less than the box has no room for any layout.
+        if (scroll.height < edit.height) return
+        val boxTop = edit.topInScroll(scroll)
+        // Box and error line may not both fit into a window this short: the error line wins.
+        val boxAndErrorFit = errorAt == null ||
+            error.topInScroll(scroll) + error.height - boxTop <= scroll.height
+        if (boxAndErrorFit) {
+            assertTrue("box is cut off ($state)", boxTop >= visibleTop && boxTop + edit.height <= visibleBottom)
+        }
+        if (errorAt != null) {
+            val errorBottom = error.topInScroll(scroll) + error.height
+            assertTrue("error line is cut off ($state)", errorBottom <= visibleBottom)
+        }
+        if (errorAt == null || fits) {
+            assertTrue("label is cut off ($state)", layout.topInScroll(scroll) >= visibleTop)
+        }
+    }
+
+    /**
+     * The window the keyboard leaves is not known: every height from "a field and nothing else"
+     * up to "everything fits" is a possible end of the resize.
+     */
+    private val imeSteps = (320..722 step 18).flatMap { end ->
+        listOf(listOf(2000, end), listOf(2000, 722, end))
+    }
+
+    @Test
+    @Config(qualifiers = "en-w384dp-h640dp-port-xhdpi")
+    fun portraitKeyboardResizeAfterShowKeepsLabelAndBox() {
+        for (steps in imeSteps) assertAfterWindowResizes(steps, errorAt = null)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w384dp-h640dp-port-xhdpi")
+    fun portraitKeyboardResizeAfterShowKeepsBoxAndErrorLine() {
+        for (steps in imeSteps) {
+            assertAfterWindowResizes(steps, errorAt = 0)
+            assertAfterWindowResizes(steps, errorAt = steps.size - 1)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w384dp-h640dp-port-night-xhdpi")
+    fun portraitDarkKeyboardResizeAfterShow() {
+        for (steps in imeSteps) assertAfterWindowResizes(steps, errorAt = steps.size - 1)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w384dp-h640dp-port-xhdpi")
+    fun portraitLargeFontKeyboardResizeAfterShow() {
+        for (scale in floatArrayOf(1.35f, 2.0f)) {
+            for (steps in imeSteps) {
+                assertAfterWindowResizes(steps, errorAt = null, scale = scale)
+                assertAfterWindowResizes(steps, errorAt = steps.size - 1, scale = scale)
+            }
+        }
     }
 
     private fun View.topInScroll(scroll: ScrollView): Int {

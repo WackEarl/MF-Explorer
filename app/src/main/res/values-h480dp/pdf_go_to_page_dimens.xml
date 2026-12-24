@@ -6,7 +6,7 @@
   -->
 
 <resources>
-    <dimen name="pdf_go_to_page_edit_padding_vertical">16dp</dimen>
-    <dimen name="pdf_go_to_page_padding_top">8dp</dimen>
-    <dimen name="pdf_go_to_page_padding_bottom">8dp</dimen>
+    <dimen name="pdf_go_to_page_edit_padding_vertical">12dp</dimen>
+    <dimen name="pdf_go_to_page_padding_top">4dp</dimen>
+    <dimen name="pdf_go_to_page_padding_bottom">0dp</dimen>
 </resources>

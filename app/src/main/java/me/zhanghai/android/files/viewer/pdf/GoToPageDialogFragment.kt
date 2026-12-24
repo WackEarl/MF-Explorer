@@ -13,6 +13,7 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDialogFragment
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
@@ -38,6 +39,14 @@ class GoToPageDialogFragment : AppCompatDialogFragment() {
         binding = PdfGoToPageDialogBinding.inflate(context.layoutInflater)
         binding.pageLayout.hint = getString(R.string.pdf_viewer_go_to_page_hint_format, args.pageCount)
         binding.pageEdit.hideTextInputLayoutErrorOnTextChange(binding.pageLayout)
+        // Focusing the field and the keyboard resize the window after the dialog was shown, and
+        // Android then scrolls a dialog that became too short to the focused field, which cut the
+        // label off. Do not rely on when that happens: whenever the scroll view gets another size
+        // or the error changes, put it where the user needs it.
+        binding.root.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) alignScroll()
+        }
+        binding.pageEdit.doAfterTextChanged { alignScroll() }
         binding.pageEdit.setOnEditorActionListener { _, actionId, event ->
             val isConfirm = actionId == EditorInfo.IME_ACTION_GO ||
                 actionId == EditorInfo.IME_ACTION_DONE ||
@@ -67,9 +76,7 @@ class GoToPageDialogFragment : AppCompatDialogFragment() {
                 setOnShowListener {
                     getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { onOk() }
                     binding.pageEdit.requestFocus()
-                    // Focusing the field and the keyboard scroll a too short dialog to its end and
-                    // hide the label above the box: start at the top, where the label is.
-                    binding.root.post { binding.root.scrollTo(0, 0) }
+                    alignScroll()
                 }
                 window!!.setTitle(title)
                 window!!.setSoftInputMode(
@@ -84,10 +91,24 @@ class GoToPageDialogFragment : AppCompatDialogFragment() {
         if (page == null) {
             binding.pageLayout.error =
                 getString(R.string.pdf_viewer_go_to_page_error_format, args.pageCount)
+            alignScroll()
             return
         }
         (activity as? PdfViewerActivity)?.documentFragment?.goToPage(page - 1)
         dismiss()
+    }
+
+    /**
+     * A dialog that is too short for everything scrolls. Show the label above the box, and while
+     * the error line is up the end of the content, the error line, because that is the answer
+     * to what the user just did.
+     */
+    private fun alignScroll() {
+        val scroll = binding.root
+        val content = scroll.getChildAt(0) ?: return
+        val range = (content.height + scroll.paddingTop + scroll.paddingBottom - scroll.height)
+            .coerceAtLeast(0)
+        scroll.scrollTo(0, if (binding.pageLayout.error != null) range else 0)
     }
 
     @Parcelize
@@ -97,8 +118,15 @@ class GoToPageDialogFragment : AppCompatDialogFragment() {
         /** Below this height of the window the title is dropped to leave room for the field. */
         private const val MIN_HEIGHT_DP_WITH_TITLE = 480
 
+        /**
+         * Above this font scale label, field and error line are so tall that the title would
+         * leave the field no room next to an open keyboard.
+         */
+        private const val MAX_FONT_SCALE_WITH_TITLE = 1.15f
+
         internal fun hasRoomForTitle(resources: Resources): Boolean =
-            resources.configuration.screenHeightDp >= MIN_HEIGHT_DP_WITH_TITLE
+            resources.configuration.screenHeightDp >= MIN_HEIGHT_DP_WITH_TITLE &&
+                resources.configuration.fontScale <= MAX_FONT_SCALE_WITH_TITLE
 
         fun newInstance(pageCount: Int, currentPage: Int) =
             GoToPageDialogFragment().putArgs(Args(pageCount, currentPage))
