@@ -11,6 +11,7 @@ import at.bitfire.dav4jvm.BasicDigestAuthHandler
 import at.bitfire.dav4jvm.UrlUtils
 import kotlinx.parcelize.Parcelize
 import okhttp3.Authenticator
+import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -59,13 +60,22 @@ data class AccessTokenAuthentication(
         object : AuthenticatorInterceptor {
             override fun authenticate(route: Route?, response: Response): Request? = null
 
+            // Normalized the same way as WebDavPath.url, so that host case, IPv6 brackets and
+            // the default port compare equal to what OkHttp reports for the request.
+            private val serverUrl = HttpUrl.Builder()
+                .scheme(authority.protocol.httpScheme)
+                .host(authority.host)
+                .port(authority.port)
+                .build()
+
             override fun intercept(chain: Interceptor.Chain): Response {
                 val request = chain.request()
-                val requestHost = request.url.host
-                val domain = UrlUtils.hostToDomain(authority.host)
-                if (!UrlUtils.hostToDomain(requestHost).equals(domain, true)) {
+                val url = request.url
+                // Only the exact server gets the token, not other hosts of the same domain.
+                if (url.scheme != serverUrl.scheme || url.host != serverUrl.host
+                    || url.port != serverUrl.port) {
                     // No host names in logcat.
-                    Log.w(LOG_TAG, "Not authenticating against a host outside the server's domain")
+                    Log.w(LOG_TAG, "Not authenticating against a host other than the server")
                     return chain.proceed(request)
                 }
                 val newRequest = request.newBuilder()
