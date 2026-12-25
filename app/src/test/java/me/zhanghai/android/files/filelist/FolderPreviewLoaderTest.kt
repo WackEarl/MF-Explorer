@@ -15,6 +15,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.zhanghai.android.files.provider.FileSystemProviders
+import me.zhanghai.android.files.provider.ftp.FtpFileSystemProvider
+import me.zhanghai.android.files.provider.ftp.client.Authority
+import me.zhanghai.android.files.provider.ftp.client.Mode
+import me.zhanghai.android.files.provider.ftp.client.Protocol
+import me.zhanghai.android.files.provider.ftp.isFtpPath
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.trash.JvmTestFileSystem
 import me.zhanghai.android.files.trash.TrashLocations
@@ -481,6 +486,23 @@ class FolderPreviewLoaderTest {
             assertEquals(false, mayReadAudioCover(remote))
             readRemote.putValue(true)
             assertEquals(true, mayReadAudioCover(remote))
+        } finally {
+            readRemote.putValue(previous)
+        }
+    }
+
+    @Test
+    fun anFtpFolderNeverHasAnAudioCoverCandidateWhateverTheRemoteSetting() {
+        val readRemote = Settings.READ_REMOTE_FILES_FOR_THUMBNAIL
+        val previous = readRemote.valueCompat
+        try {
+            val authority = Authority(Protocol.FTP, "nas", 21, "user", Mode.PASSIVE, "UTF-8")
+            val ftp = FtpFileSystemProvider.getOrNewFileSystem(authority).rootDirectory
+            assertEquals(true, ftp.isFtpPath)
+            readRemote.putValue(true)
+            assertEquals(false, mayReadAudioCover(ftp))
+            readRemote.putValue(false)
+            assertEquals(false, mayReadAudioCover(ftp))
         } finally {
             readRemote.putValue(previous)
         }
