@@ -279,6 +279,15 @@ fun interface FolderPreviewScanner {
 }
 
 /**
+ * Whether the embedded cover of audio files in [directory] may be a preview candidate. Never on
+ * FTP (no thumbnails there) and never for remote files while "read remote files for thumbnail" is
+ * off, so a cached summary holds no candidate the thumbnail fetch must refuse to read.
+ */
+internal fun mayReadAudioCover(directory: Path): Boolean =
+    !directory.isFtpPath &&
+        (!directory.isRemotePath || Settings.READ_REMOTE_FILES_FOR_THUMBNAIL.valueCompat)
+
+/**
  * Dedicated low-priority bounded dispatcher for folder preview listings, completely separate from
  * navigation directory listings in `BackgroundExecutor`.
  */
@@ -320,6 +329,9 @@ class DefaultFolderPreviewScanner(
     private val clockMillis: () -> Long = SystemClock::elapsedRealtime,
     private val lookUpAttributes: (Path) -> BasicFileAttributes? = ::readAttributesNoFollowOrNull
 ) : FolderPreviewScanner {
+    /** Whether the audio files of a folder are preview candidates; replaced by a test. */
+    internal var includeAudio: (Path) -> Boolean = ::mayReadAudioCover
+
     override suspend fun scan(directory: Path): FolderPreviewSummary? {
         if (TrashLocations.isInTrash(directory)) {
             return null
@@ -354,7 +366,9 @@ class DefaultFolderPreviewScanner(
             val ranked = if (state.hasNoMedia) {
                 emptyList()
             } else {
-                rankFolderPreviews(state.candidates, directory.name, maxCandidates)
+                rankFolderPreviews(
+                    state.candidates, directory.name, maxCandidates, includeAudio(directory)
+                )
             }
             FolderPreviewSummary(
                 previewCandidates = ranked,

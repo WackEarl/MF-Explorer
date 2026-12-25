@@ -38,8 +38,11 @@ internal object DiagnosticLines {
         append(",stat:").append((entries - withAttributes).coerceAtLeast(0))
     }
 
-    /** Where a file list thumbnail came from. */
-    enum class ThumbnailFrom { DISK, FILE }
+    /**
+     * Where a file list thumbnail came from. MEMO: an audio file known to have no picture, nothing
+     * was read.
+     */
+    enum class ThumbnailFrom { DISK, FILE, MEMO }
 
     /**
      * One thumbnail fetch of the file list. A thumbnail in Coil's memory cache never gets here,

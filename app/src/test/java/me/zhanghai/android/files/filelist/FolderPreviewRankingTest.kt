@@ -186,6 +186,75 @@ class FolderPreviewRankingTest {
         )
     }
 
+    private fun rankWithAudio(vararg names: String, maxCandidates: Int = 3): List<String> =
+        rankFolderPreviews(
+            names.map { file(it) }, "Album", maxCandidates = maxCandidates, includeAudio = true
+        )
+
+    @Test
+    fun audioIsChosenOnlyWithoutImageOrVideo() {
+        assertEquals(listOf("a.jpg", "01.flac"), rankWithAudio("01.flac", "a.jpg"))
+        assertEquals(listOf("clip.mp4", "01.flac"), rankWithAudio("01.flac", "clip.mp4"))
+        assertEquals(listOf("cover.jpg", "01.flac"), rankWithAudio("01.flac", "cover.jpg"))
+        assertEquals(listOf("01.flac"), rankWithAudio("01.flac"))
+    }
+
+    @Test
+    fun aNumberedAudioFileDoesNotBeatAPlainImage() {
+        assertEquals(listOf("a.jpg", "01.mp3"), rankWithAudio("01.mp3", "a.jpg"))
+        assertEquals(listOf("a.jpg", "1.mp3"), rankWithAudio("1.mp3", "a.jpg"))
+        // A numbered image and video keep their tier.
+        assertEquals(
+            listOf("01.jpg", "01.mp4", "a.jpg"),
+            rankWithAudio("a.jpg", "01.mp4", "01.jpg", "01.mp3")
+        )
+    }
+
+    @Test
+    fun audioIsInNaturalOrderAndLimited() {
+        assertEquals(
+            listOf("01.mp3", "2.mp3", "10.mp3"),
+            rankWithAudio("10.mp3", "2.mp3", "01.mp3", "11.mp3", "12.mp3")
+        )
+        assertEquals(listOf("01.mp3"), rankWithAudio("10.mp3", "01.mp3", maxCandidates = 1))
+    }
+
+    @Test
+    fun onlyAudioFormatsWithPicturesAreCandidates() {
+        assertEquals(
+            listOf("a.mp3", "b.m4a", "c.m4b"),
+            rankWithAudio("c.m4b", "b.m4a", "a.mp3", "d.wav", "e.aac", "f.wma")
+        )
+        assertEquals(
+            listOf("a.flac", "b.ogg", "c.oga"),
+            rankWithAudio("c.oga", "b.ogg", "a.flac")
+        )
+        assertEquals(listOf("a.opus", "b.mka"), rankWithAudio("b.mka", "a.opus", "c.wav"))
+        assertEquals(emptyList<String>(), rankWithAudio("a.wav", "b.aac"))
+    }
+
+    @Test
+    fun audioIsNoCandidateWithoutIncludeAudio() {
+        val entries = listOf(file("01.mp3"), file("02.flac"))
+        assertEquals(emptyList<String>(), rankFolderPreviews(entries, "Album"))
+        assertEquals(
+            listOf("a.jpg"),
+            rankFolderPreviews(entries + file("a.jpg"), "Album", includeAudio = false)
+        )
+        assertEquals(null, selectFolderPreview(entries, "Album"))
+    }
+
+    @Test
+    fun hiddenAudioAndAudioFoldersAreSkipped() {
+        assertEquals(
+            listOf("02.mp3"),
+            rankFolderPreviews(
+                listOf(file(".01.mp3"), dir("00.mp3"), file("02.mp3")), "Album",
+                includeAudio = true
+            )
+        )
+    }
+
     @Test
     fun formatFolderCount_tableDriven() {
         data class Case(val count: Int, val truncated: Boolean, val expected: String)

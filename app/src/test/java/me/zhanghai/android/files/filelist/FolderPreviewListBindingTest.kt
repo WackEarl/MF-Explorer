@@ -337,6 +337,35 @@ class FolderPreviewListBindingTest {
     }
 
     @Test
+    fun badgeAndIconFollowTheCoverThatLoadsAfterAnAudioFileWithoutPicture() {
+        val dir = Paths.get("/tmp/mf-list/Album")
+        val noPicture = dir.resolve("b-01.mp3")
+        val withPicture = dir.resolve("b-02.mp3")
+        val images = Images().apply {
+            failing = setOf(noPicture)
+            deferSuccess = true
+        }
+        val adapter = adapterOf(
+            listOf(folderItem(dir)),
+            loaderOf {
+                FolderPreviewSummary(listOf(noPicture to attrs(false), withPicture to attrs(false)), 2, 0)
+            },
+            images
+        )
+        val holder = adapter.bindNew()
+        // The first candidate failed, the second is loading: the folder icon stays, no badge yet.
+        assertEquals(2, images.loads.get())
+        assertTrue(holder.iconImage.isVisible)
+        assertFalse(holder.folderBadgeImage!!.isVisible)
+
+        images.pendingSuccess.single()()
+
+        assertFalse(holder.iconImage.isVisible)
+        assertTrue(holder.thumbnailImage.isVisible)
+        assertTrue(holder.folderBadgeImage!!.isVisible)
+    }
+
+    @Test
     fun recycledHolderIgnoresLateCoverOfPreviousFolder() {
         val withCover = Paths.get("/tmp/mf-list/A")
         val plain = Paths.get("/tmp/mf-list/B")

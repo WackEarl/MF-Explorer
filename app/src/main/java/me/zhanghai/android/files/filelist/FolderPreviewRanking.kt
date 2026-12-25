@@ -66,6 +66,21 @@ internal val FOLDER_PREVIEW_VIDEO_EXTENSIONS = setOf(
 )
 
 /**
+ * Audio files that commonly carry an embedded cover picture. Formats where tags with a picture are
+ * unusual (wav, aac, wma) are left out. Only a last resort: they rank after every video.
+ */
+internal val FOLDER_PREVIEW_AUDIO_EXTENSIONS = setOf(
+    "mp3",
+    "m4a",
+    "m4b",
+    "flac",
+    "ogg",
+    "oga",
+    "opus",
+    "mka"
+)
+
+/**
  * How many folders and how many files of a folder are counted, each on its own. Counters show at
  * most one less, so a type at or above the limit reads "99+" and never shows a number the scan
  * could not confirm.
@@ -82,11 +97,14 @@ const val DEFAULT_MAX_PREVIEW_CANDIDATES = 3
 private const val TIER_NAMED_ARTWORK = 0
 private const val TIER_NUMBERED = 1
 private const val TIER_IMAGE = 2
+
+// Audio shares the video tier: the media kind (image < video < audio) orders it after video.
 private const val TIER_VIDEO = 3
 
 private enum class MediaKind {
     IMAGE,
-    VIDEO
+    VIDEO,
+    AUDIO
 }
 
 private data class ClassifiedCandidate<T>(
@@ -96,7 +114,10 @@ private data class ClassifiedCandidate<T>(
     val payload: T
 )
 
-private fun <T> classifyCandidate(entry: FolderPreviewCandidate<T>): ClassifiedCandidate<T>? {
+private fun <T> classifyCandidate(
+    entry: FolderPreviewCandidate<T>,
+    includeAudio: Boolean
+): ClassifiedCandidate<T>? {
     if (entry.isDirectory || entry.isHidden || entry.name.startsWith(".")) {
         return null
     }
@@ -106,6 +127,7 @@ private fun <T> classifyCandidate(entry: FolderPreviewCandidate<T>): ClassifiedC
     val kind = when (ext) {
         in FOLDER_PREVIEW_IMAGE_EXTENSIONS -> MediaKind.IMAGE
         in FOLDER_PREVIEW_VIDEO_EXTENSIONS -> MediaKind.VIDEO
+        in FOLDER_PREVIEW_AUDIO_EXTENSIONS -> MediaKind.AUDIO.takeIf { includeAudio }
         else -> null
     }
     return kind?.let {
@@ -141,7 +163,7 @@ private fun <T> tierOf(
     numberedOrder: Map<String, Int>
 ): Int = when {
     candidate.kind == MediaKind.IMAGE && candidate.baseNameLower in artworkOrder -> TIER_NAMED_ARTWORK
-    candidate.baseNameLower in numberedOrder -> TIER_NUMBERED
+    candidate.isNumbered(numberedOrder) -> TIER_NUMBERED
     candidate.kind == MediaKind.IMAGE -> TIER_IMAGE
     else -> TIER_VIDEO
 }
@@ -153,10 +175,13 @@ private fun <T> subRankOf(
 ): Int = when {
     candidate.kind == MediaKind.IMAGE && candidate.baseNameLower in artworkOrder ->
         artworkOrder.getValue(candidate.baseNameLower)
-    candidate.baseNameLower in numberedOrder ->
-        numberedOrder.getValue(candidate.baseNameLower)
+    candidate.isNumbered(numberedOrder) -> numberedOrder.getValue(candidate.baseNameLower)
     else -> 0
 }
+
+/** The numbered tier is for images and videos only: `01.mp3` must not beat a plain image. */
+private fun <T> ClassifiedCandidate<T>.isNumbered(numberedOrder: Map<String, Int>): Boolean =
+    kind != MediaKind.AUDIO && baseNameLower in numberedOrder
 
 /**
  * Returns up to [maxCandidates] preview files ordered by media-library ranking priority so that
@@ -168,15 +193,18 @@ private fun <T> subRankOf(
  * 2. Numbered media (image or video): `1`, `01`, `001` (images preferred over videos on tie).
  * 3. Images in natural sort order.
  * 4. Videos in natural sort order.
+ * 5. Audio files in natural sort order, only if [includeAudio] is set (their embedded cover is read
+ *    by the thumbnail fetch). Audio never counts as numbered.
  */
 fun <T> rankFolderPreviews(
     entries: Iterable<FolderPreviewCandidate<T>>,
     folderName: String,
-    maxCandidates: Int = DEFAULT_MAX_PREVIEW_CANDIDATES
+    maxCandidates: Int = DEFAULT_MAX_PREVIEW_CANDIDATES,
+    includeAudio: Boolean = false
 ): List<T> = if (maxCandidates <= 0) {
     emptyList()
 } else {
-    entries.mapNotNull(::classifyCandidate)
+    entries.mapNotNull { classifyCandidate(it, includeAudio) }
         .sortedWith(rankComparator(folderName))
         .take(maxCandidates)
         .map { it.payload }
