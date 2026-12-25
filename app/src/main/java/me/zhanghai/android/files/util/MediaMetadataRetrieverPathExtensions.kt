@@ -60,7 +60,12 @@ internal class PathMediaDataSource(
     @Volatile
     private var isClosed = false
 
+    // The media server reads one request at a time but on whichever binder thread is free, so
+    // the counters must be visible across threads. Reads are not concurrent: no atomic update.
+    @Volatile
     private var bytesRead = 0L
+
+    @Volatile
     private var isBudgetReported = false
 
     @Throws(IOException::class)
