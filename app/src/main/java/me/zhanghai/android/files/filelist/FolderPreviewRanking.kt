@@ -67,7 +67,7 @@ internal val FOLDER_PREVIEW_VIDEO_EXTENSIONS = setOf(
 
 /**
  * Audio files that commonly carry an embedded cover picture. Formats where tags with a picture are
- * unusual (wav, aac, wma) are left out. Only a last resort, see `TIER_AUDIO`.
+ * unusual (wav, aac, wma) are left out. Only a last resort: they rank after every video.
  */
 internal val FOLDER_PREVIEW_AUDIO_EXTENSIONS = setOf(
     "mp3",
@@ -97,8 +97,9 @@ const val DEFAULT_MAX_PREVIEW_CANDIDATES = 3
 private const val TIER_NAMED_ARTWORK = 0
 private const val TIER_NUMBERED = 1
 private const val TIER_IMAGE = 2
+
+// Audio shares the video tier: the media kind (image < video < audio) orders it after video.
 private const val TIER_VIDEO = 3
-private const val TIER_AUDIO = 4
 
 private enum class MediaKind {
     IMAGE,
@@ -164,7 +165,6 @@ private fun <T> tierOf(
     candidate.kind == MediaKind.IMAGE && candidate.baseNameLower in artworkOrder -> TIER_NAMED_ARTWORK
     candidate.isNumbered(numberedOrder) -> TIER_NUMBERED
     candidate.kind == MediaKind.IMAGE -> TIER_IMAGE
-    candidate.kind == MediaKind.AUDIO -> TIER_AUDIO
     else -> TIER_VIDEO
 }
 
