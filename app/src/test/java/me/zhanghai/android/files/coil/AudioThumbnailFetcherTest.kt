@@ -24,7 +24,10 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.zhanghai.android.files.debuglog.DebugLog
 import me.zhanghai.android.files.provider.linux.LinuxFileSystemProvider
+import me.zhanghai.android.files.provider.sftp.SftpFileSystemProvider
+import me.zhanghai.android.files.provider.sftp.client.Authority
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -270,6 +273,57 @@ class AudioThumbnailFetcherTest {
 
         assertEquals(2, retriever.setDataSourceCalls)
         assertEquals(listOf(Long.MAX_VALUE, Long.MAX_VALUE), retriever.budgets)
+    }
+
+    @Test
+    fun theMemoForgetsTheLeastRecentlyUsedKeyBeyondItsCapacity() {
+        val keys = (0..512).map { "key-$it" }
+        keys.take(512).forEach { AudioCoverMemo.rememberNoPicture(it) }
+        // A hit makes key-0 the most recent one, so key-1 is the eldest.
+        assertTrue(AudioCoverMemo.hasNoPicture("key-0"))
+
+        AudioCoverMemo.rememberNoPicture(keys.last())
+
+        assertEquals(false, AudioCoverMemo.hasNoPicture("key-1"))
+        assertTrue(AudioCoverMemo.hasNoPicture("key-0"))
+        assertTrue(AudioCoverMemo.hasNoPicture("key-2"))
+        assertTrue(AudioCoverMemo.hasNoPicture("key-511"))
+        assertTrue(AudioCoverMemo.hasNoPicture("key-512"))
+    }
+
+    @Test
+    fun theDebugLogNamesTheMemoAsTheSourceOfARememberedRemoteAudioFile() = runBlocking {
+        Class.forName("me.zhanghai.android.files.app.AppProviderKt")
+            .getDeclaredField("application")
+            .apply { isAccessible = true }
+            .set(null, context)
+        val originalEnabledSource = DebugLog.enabledSource
+        DebugLog.enabledSource = { true }
+        try {
+            val log = DebugLog.logFile().also { it.clear() }
+            val authority = Authority("nas", 22, "user")
+            val path = SftpFileSystemProvider.getOrNewFileSystem(authority)
+                .getPath("/music/b-13.mp3")
+            fun remoteFetcher() =
+                PathAttributesFetcher(
+                    path to attributes(1L, 1000L), thumbnailOptions, imageLoader,
+                    throwingAppIconFactory(), throwingPdfFactory(),
+                    readRemoteFilesForThumbnail = { true }
+                ).also { it.retrieverProvider = provider }
+
+            assertNull(remoteFetcher().fetch())
+            assertNull(remoteFetcher().fetch())
+            DebugLog.flush()
+
+            val lines = log.files().joinToString("") { it.readText() }.lines()
+                .filter { " thumbnail " in it }
+            assertEquals(2, lines.size)
+            assertTrue(lines[0], " from=file " in lines[0])
+            assertTrue(lines[1], " from=memo " in lines[1])
+            assertEquals(1, retriever.setDataSourceCalls)
+        } finally {
+            DebugLog.enabledSource = originalEnabledSource
+        }
     }
 
     private fun throwingAppIconFactory() =
