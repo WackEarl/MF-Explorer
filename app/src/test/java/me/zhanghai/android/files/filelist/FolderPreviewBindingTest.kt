@@ -150,7 +150,8 @@ class FolderPreviewBindingTest {
         )
         assertTrue(enabledHolder.thumbnailImage.isVisible)
         assertTrue(enabledHolder.thumbnailOutlineView!!.isVisible)
-        assertFalse(enabledHolder.folderInfoLayout!!.isVisible)
+        // The cover has not loaded yet: the info block stays until it has.
+        assertTrue(enabledHolder.folderInfoLayout!!.isVisible)
 
         val (_, disabledHolder) = createAdapterWithItem(
             viewType = FileViewType.GRID,
@@ -280,6 +281,82 @@ class FolderPreviewBindingTest {
         assertEquals(listOf("cover.jpg", "folder.png"), attemptedOnSecondSuccess)
         assertTrue(holderOk.thumbnailImage.isVisible)
         assertFalse(holderOk.folderInfoLayout!!.isVisible)
+    }
+
+    private fun gridHolderWithPendingCovers(
+        candidateNames: List<String>,
+        pending: MutableList<Pair<String, Pair<() -> Unit, () -> Unit>>>
+    ): FileListAdapter.ViewHolder {
+        val dirPath = Paths.get("/tmp/mf-bind-pending")
+        val summary = FolderPreviewSummary(
+            previewCandidates = candidateNames.map { dirPath.resolve(it) to attrs(isDirectory = false) },
+            fileCount = 9,
+            subfolderCount = 1,
+            fileCountComplete = true
+        )
+        val loader = FolderPreviewLoader(
+            cache = FolderPreviewCache(),
+            scanner = { summary },
+            ioDispatcher = Dispatchers.Unconfined,
+            readRemoteFilesForThumbnail = { true }
+        )
+        val adapter = FileListAdapter(
+            listener = stubListener(),
+            folderPreviewLoader = loader,
+            mainDispatcher = Dispatchers.Unconfined,
+            loadFolderPreviewImage = { _, data, onSuccess, onError ->
+                pending += data.first.name to (onSuccess to onError)
+            }
+        ).apply {
+            viewType = FileViewType.GRID
+            nameEllipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            showFolderPreview = true
+            replaceListAndIsSearching(listOf(folderItem(dirPath)), isSearching = true, searchDirectory = null)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        val holder = adapter.onCreateViewHolder(FrameLayout(themedContext), FileViewType.GRID.ordinal)
+        adapter.onBindViewHolder(holder, 0, emptyList())
+        shadowOf(Looper.getMainLooper()).idle()
+        return holder
+    }
+
+    @Test
+    fun infoBlockStaysVisibleWhileCoversLoadOrFailAndGoesOnSuccess() {
+        val pending = mutableListOf<Pair<String, Pair<() -> Unit, () -> Unit>>>()
+        val holder = gridHolderWithPendingCovers(listOf("b-01.mp3", "b-02.mp3", "b-03.mp3"), pending)
+
+        // Candidate 1 is loading: counters and date show, not a blank tile.
+        assertEquals(listOf("b-01.mp3"), pending.map { it.first })
+        assertTrue(holder.folderInfoLayout!!.isVisible)
+        assertFalse(holder.directoryThumbnailImage!!.isVisible)
+        assertEquals("9", holder.folderFileCountText!!.text.toString())
+
+        // Candidate 1 fails (no picture), candidate 2 is loading: still the info block.
+        pending[0].second.second()
+        assertEquals(listOf("b-01.mp3", "b-02.mp3"), pending.map { it.first })
+        assertTrue(holder.folderInfoLayout!!.isVisible)
+        assertTrue(holder.folderDateText!!.text.isNotEmpty())
+
+        // Candidate 2 loads: the cover replaces the info block.
+        pending[1].second.first()
+        assertFalse(holder.folderInfoLayout!!.isVisible)
+        assertTrue(holder.thumbnailImage.isVisible)
+        assertFalse(holder.directoryThumbnailImage!!.isVisible)
+    }
+
+    @Test
+    fun infoBlockStaysWhenTheLastCandidateFails() {
+        val pending = mutableListOf<Pair<String, Pair<() -> Unit, () -> Unit>>>()
+        val holder = gridHolderWithPendingCovers(listOf("b-01.mp3", "b-02.mp3"), pending)
+
+        pending[0].second.second()
+        assertTrue(holder.folderInfoLayout!!.isVisible)
+        pending[1].second.second()
+
+        assertEquals(2, pending.size)
+        assertTrue(holder.folderInfoLayout!!.isVisible)
+        assertFalse(holder.thumbnailImage.isVisible)
+        assertEquals("9", holder.folderFileCountText!!.text.toString())
     }
 
     @Test
