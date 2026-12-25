@@ -455,8 +455,8 @@ class FolderPreviewLoaderTest {
             File(root, "b-02.mp3").writeBytes(byteArrayOf(1))
             val directory = JvmTestFileSystem(root).path("/")
             val asked = mutableListOf<Path>()
-            val allowed = DefaultFolderPreviewScanner(includeAudio = { asked.add(it) })
-            val refused = DefaultFolderPreviewScanner(includeAudio = { false })
+            val allowed = DefaultFolderPreviewScanner().apply { includeAudio = { asked.add(it) } }
+            val refused = DefaultFolderPreviewScanner().apply { includeAudio = { false } }
 
             assertEquals(
                 listOf("b-01.mp3", "b-02.mp3"),

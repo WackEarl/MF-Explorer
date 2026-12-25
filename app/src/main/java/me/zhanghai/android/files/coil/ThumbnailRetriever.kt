@@ -19,17 +19,13 @@ import me.zhanghai.android.files.util.withMediaMetadataRetriever
  */
 internal interface ThumbnailRetriever {
     /**
-     * Sets the data source. A [readBudget] only applies to a path read through a byte channel.
-     * Once [isCancelled] returns true, every read fails at once.
+     * Sets the data source. The options only apply to a path read through a byte channel, and so
+     * does the read budget of the retriever. Once [isCancelled] returns true, every read fails at
+     * once.
      */
-    fun setDataSource(
-        path: Path,
-        openOptions: Array<out OpenOption>,
-        readBudget: Long,
-        isCancelled: () -> Boolean
-    )
+    fun setDataSource(path: Path, vararg openOptions: OpenOption, isCancelled: () -> Boolean)
 
-    /** Whether the read budget of [setDataSource] ended a read. */
+    /** Whether the read budget of this retriever ended a read of the data source. */
     val isReadBudgetReached: Boolean
 
     val embeddedPicture: ByteArray?
@@ -39,17 +35,19 @@ internal interface ThumbnailRetriever {
 
 /** Gives out the one retriever that may exist at a time. */
 internal interface ThumbnailRetrieverProvider {
-    suspend fun <R> use(block: suspend (ThumbnailRetriever) -> R): R
+    /** [readBudget]: most bytes read from the data source of a path read through a byte channel. */
+    suspend fun <R> use(readBudget: Long, block: suspend (ThumbnailRetriever) -> R): R
 }
 
 /** The real retriever, held by [withMediaMetadataRetriever]. */
 internal object DefaultThumbnailRetrieverProvider : ThumbnailRetrieverProvider {
-    override suspend fun <R> use(block: suspend (ThumbnailRetriever) -> R): R =
-        withMediaMetadataRetriever { block(RealThumbnailRetriever(it)) }
+    override suspend fun <R> use(readBudget: Long, block: suspend (ThumbnailRetriever) -> R): R =
+        withMediaMetadataRetriever { block(RealThumbnailRetriever(it, readBudget)) }
 }
 
 private class RealThumbnailRetriever(
-    private val retriever: MediaMetadataRetriever
+    private val retriever: MediaMetadataRetriever,
+    private val readBudget: Long
 ) : ThumbnailRetriever {
     @Volatile
     override var isReadBudgetReached = false
@@ -57,8 +55,7 @@ private class RealThumbnailRetriever(
 
     override fun setDataSource(
         path: Path,
-        openOptions: Array<out OpenOption>,
-        readBudget: Long,
+        vararg openOptions: OpenOption,
         isCancelled: () -> Boolean
     ) {
         retriever.setDataSource(

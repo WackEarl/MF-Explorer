@@ -111,15 +111,17 @@ internal fun imageResult(
     )
 }
 
-class PathAttributesFetcher internal constructor(
+class PathAttributesFetcher(
     private val data: Pair<Path, BasicFileAttributes>,
     private val options: Options,
     private val imageLoader: ImageLoader,
     private val appIconFetcherFactory: AppIconFetcher.Factory<Path>,
     private val pdfPageFetcherFactory: PdfPageFetcher.Factory<Path>,
-    private val readRemoteFilesForThumbnail: () -> Boolean,
-    private val retrieverProvider: ThumbnailRetrieverProvider = DefaultThumbnailRetrieverProvider
+    private val readRemoteFilesForThumbnail: () -> Boolean
 ) : Fetcher {
+    /** Replaced by a test that counts the data source opens. */
+    internal var retrieverProvider: ThumbnailRetrieverProvider = DefaultThumbnailRetrieverProvider
+
     private var thumbnailFrom = DiagnosticLines.ThumbnailFrom.FILE
 
     /**
@@ -289,10 +291,10 @@ class PathAttributesFetcher internal constructor(
         val job = currentCoroutineContext()[Job]
         // One retriever for the embedded picture and the frame: setting the data source parses the
         // container, which is the expensive part on a remote file.
-        return retrieverProvider.use { retriever ->
+        return retrieverProvider.use(readBudget) { retriever ->
             currentCoroutineContext().ensureActive()
             val isSet = try {
-                retriever.setDataSource(path, openOptions, readBudget) { job?.isActive == false }
+                retriever.setDataSource(path, *openOptions) { job?.isActive == false }
                 true
             } catch (e: Exception) {
                 e.rethrowIfCancelled()

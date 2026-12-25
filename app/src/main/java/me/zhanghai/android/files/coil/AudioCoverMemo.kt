@@ -24,8 +24,10 @@ internal const val AUDIO_THUMBNAIL_READ_BUDGET = 8L * 1024 * 1024
  */
 internal object AudioCoverMemo {
     private const val MAX_ENTRIES = 512
+    private const val INITIAL_CAPACITY = 16
+    private const val LOAD_FACTOR = 0.75f
 
-    private val keys = object : LinkedHashMap<String, Unit>(16, 0.75f, true) {
+    private val keys = object : LinkedHashMap<String, Unit>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>?): Boolean =
             size > MAX_ENTRIES
     }
@@ -33,7 +35,7 @@ internal object AudioCoverMemo {
     fun key(path: Path, attributes: BasicFileAttributes): String =
         "${attributes.lastModifiedInstant.toEpochMilli()}:${attributes.size()}:$path"
 
-    fun hasNoPicture(key: String): Boolean = synchronized(keys) { keys.containsKey(key) }
+    fun hasNoPicture(key: String): Boolean = synchronized(keys) { keys[key] != null }
 
     fun rememberNoPicture(key: String) {
         synchronized(keys) { keys[key] = Unit }

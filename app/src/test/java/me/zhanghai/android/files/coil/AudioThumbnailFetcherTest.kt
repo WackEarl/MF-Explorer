@@ -55,7 +55,10 @@ class AudioThumbnailFetcherTest {
 
     private val retriever = ScriptedRetriever()
     private val provider = object : ThumbnailRetrieverProvider {
-        override suspend fun <R> use(block: suspend (ThumbnailRetriever) -> R): R = block(retriever)
+        override suspend fun <R> use(readBudget: Long, block: suspend (ThumbnailRetriever) -> R): R {
+            retriever.budgets += readBudget
+            return block(retriever)
+        }
     }
 
     @Before
@@ -80,12 +83,10 @@ class AudioThumbnailFetcherTest {
 
         override fun setDataSource(
             path: Path,
-            openOptions: Array<out OpenOption>,
-            readBudget: Long,
+            vararg openOptions: OpenOption,
             isCancelled: () -> Boolean
         ) {
             setDataSourceCalls++
-            budgets += readBudget
             onSetDataSource()
         }
 
@@ -107,8 +108,8 @@ class AudioThumbnailFetcherTest {
         PathAttributesFetcher(
             linuxPath(name) to attributes(modified, size), options, imageLoader,
             throwingAppIconFactory(), throwingPdfFactory(),
-            readRemoteFilesForThumbnail = { true }, retrieverProvider = provider
-        )
+            readRemoteFilesForThumbnail = { true }
+        ).also { it.retrieverProvider = provider }
 
     private suspend fun fetch(
         name: String,
@@ -204,7 +205,7 @@ class AudioThumbnailFetcherTest {
 
     @Test
     fun aFailureToReadThePictureIsNotRemembered() = runBlocking {
-        retriever.picture = { throw IllegalStateException("cannot read the tag") }
+        retriever.picture = { error("cannot read the tag") }
         assertNull(fetch("b-08.mp3"))
         assertNull(fetch("b-08.mp3"))
 
@@ -226,7 +227,7 @@ class AudioThumbnailFetcherTest {
         retriever.onSetDataSource = {}
         retriever.picture = {
             retriever.isReadBudgetReached = true
-            throw IllegalStateException("cannot read the tag")
+            error("cannot read the tag")
         }
         assertNull(fetch("b-10.mp3"))
         assertNull(fetch("b-10.mp3"))
@@ -253,7 +254,7 @@ class AudioThumbnailFetcherTest {
 
     @Test
     fun aVideoWhoseFrameFailsIsStillNotRemembered() = runBlocking {
-        retriever.frame = { throw IllegalStateException("no frame") }
+        retriever.frame = { error("no frame") }
         assertNull(fetch("v-02.mp4"))
         assertNull(fetch("v-02.mp4"))
 

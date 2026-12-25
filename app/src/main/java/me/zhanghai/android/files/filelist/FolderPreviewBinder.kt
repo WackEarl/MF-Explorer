@@ -179,7 +179,7 @@ internal class FolderPreviewBinder(
         }
         // The info block stays until a cover has loaded: a cover read can take a while, and a
         // candidate that fails (an audio file without a picture) must not leave the tile empty.
-        bindFolderInfo(holder, summary.isEmptyFolder, summary, dateText)
+        holder.bindFolderInfo(summary.isEmptyFolder, summary, dateText)
         holder.thumbnailOutlineView?.isVisible = true
         holder.thumbnailImage.apply {
             dispose()
@@ -218,35 +218,7 @@ internal class FolderPreviewBinder(
             isVisible = false
         }
         holder.thumbnailOutlineView?.isVisible = true
-        bindFolderInfo(holder, isEmpty, summary, dateText)
-    }
-
-    /** Fills and shows the info block (counters, date) in place of the folder symbol. */
-    private fun bindFolderInfo(
-        holder: FileListAdapter.ViewHolder,
-        isEmpty: Boolean,
-        summary: FolderPreviewSummary,
-        dateText: String?
-    ) {
-        val infoLayout = holder.folderInfoLayout ?: return
-        holder.directoryThumbnailImage?.isVisible = false
-        holder.folderCountsLayout?.isVisible = !isEmpty
-        holder.folderEmptyText?.isVisible = isEmpty
-        if (!isEmpty) {
-            bindGridCount(
-                holder.folderFileCountIcon, holder.folderFileCountText,
-                summary.fileCount, summary.fileCountComplete
-            )
-            bindGridCount(
-                holder.folderSubfolderCountIcon, holder.folderSubfolderCountText,
-                summary.subfolderCount, summary.subfolderCountComplete
-            )
-        }
-        holder.folderDateText?.apply {
-            text = dateText
-            isVisible = dateText != null
-        }
-        infoLayout.isVisible = true
+        holder.bindFolderInfo(isEmpty, summary, dateText)
     }
 
     private fun applyListSummary(
@@ -311,6 +283,33 @@ internal class FolderPreviewBinder(
             }
         )
     }
+}
+
+/** Fills and shows the info block (counters, date) in place of the folder symbol. */
+private fun FileListAdapter.ViewHolder.bindFolderInfo(
+    isEmpty: Boolean,
+    summary: FolderPreviewSummary,
+    dateText: String?
+) {
+    val infoLayout = folderInfoLayout ?: return
+    directoryThumbnailImage?.isVisible = false
+    folderCountsLayout?.isVisible = !isEmpty
+    folderEmptyText?.isVisible = isEmpty
+    if (!isEmpty) {
+        bindGridCount(
+            folderFileCountIcon, folderFileCountText,
+            summary.fileCount, summary.fileCountComplete
+        )
+        bindGridCount(
+            folderSubfolderCountIcon, folderSubfolderCountText,
+            summary.subfolderCount, summary.subfolderCountComplete
+        )
+    }
+    folderDateText?.apply {
+        text = dateText
+        isVisible = dateText != null
+    }
+    infoLayout.isVisible = true
 }
 
 /** Shows a grid counter with its icon, or hides both for an incomplete zero. */

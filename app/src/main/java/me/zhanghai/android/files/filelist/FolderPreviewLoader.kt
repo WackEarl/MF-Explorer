@@ -327,9 +327,11 @@ class DefaultFolderPreviewScanner(
     private val showHiddenFiles: () -> Boolean = { Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat },
     private val scanTimeoutMillis: Long = FolderPreviewLoader.DEFAULT_SCAN_TIMEOUT_MILLIS,
     private val clockMillis: () -> Long = SystemClock::elapsedRealtime,
-    private val lookUpAttributes: (Path) -> BasicFileAttributes? = ::readAttributesNoFollowOrNull,
-    private val includeAudio: (Path) -> Boolean = ::mayReadAudioCover
+    private val lookUpAttributes: (Path) -> BasicFileAttributes? = ::readAttributesNoFollowOrNull
 ) : FolderPreviewScanner {
+    /** Whether the audio files of a folder are preview candidates; replaced by a test. */
+    internal var includeAudio: (Path) -> Boolean = ::mayReadAudioCover
+
     override suspend fun scan(directory: Path): FolderPreviewSummary? {
         if (TrashLocations.isInTrash(directory)) {
             return null

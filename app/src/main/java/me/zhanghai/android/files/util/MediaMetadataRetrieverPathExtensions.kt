@@ -65,21 +65,25 @@ internal class PathMediaDataSource(
 
     @Throws(IOException::class)
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-        // The media server may still read after release() or a cancelled request. -1 ends
-        // that read without another round trip.
-        if (isClosed || isCancelled()) {
-            return -1
-        }
         val remaining = readBudget - bytesRead
-        if (remaining <= 0L) {
-            if (!isBudgetReported) {
-                isBudgetReported = true
-                onReadBudgetReached()
+        return when {
+            // The media server may still read after release() or a cancelled request. -1 ends
+            // that read without another round trip.
+            isClosed || isCancelled() -> -1
+            remaining <= 0L -> {
+                if (!isBudgetReported) {
+                    isBudgetReported = true
+                    onReadBudgetReached()
+                }
+                -1
             }
-            return -1
+            else -> readWithin(position, buffer, offset, minOf(size.toLong(), remaining).toInt())
         }
+    }
+
+    private fun readWithin(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
         channel.position(position)
-        val count = channel.read(ByteBuffer.wrap(buffer, offset, minOf(size.toLong(), remaining).toInt()))
+        val count = channel.read(ByteBuffer.wrap(buffer, offset, size))
         if (count > 0) {
             bytesRead += count
         }
