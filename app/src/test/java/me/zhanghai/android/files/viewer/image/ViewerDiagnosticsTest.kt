@@ -239,6 +239,17 @@ class ViewerDiagnosticsTest {
     }
 
     @Test
+    fun aThumbnailOfAnAudioFileWithoutPictureSaysItCameFromTheMemo() {
+        val line = DiagnosticLines.thumbnail(
+            "nfs", "b-01.mp3", 0, DiagnosticLines.ThumbnailFrom.MEMO, ok = true
+        )
+
+        assertTrue(line, " thumbnail result=ok source=nfs " in line)
+        assertTrue(line, " ext=mp3 from=memo ms=0" in line)
+        assertNoPrivateParts(line)
+    }
+
+    @Test
     fun aLoadOfARecycledHolderSaysItWasRecycled() {
         val activity = org.robolectric.Robolectric
             .buildActivity(androidx.activity.ComponentActivity::class.java).setup().get()
