@@ -861,7 +861,7 @@
     <string name="settings_black_night_mode">Black night mode</string>
     <string name="settings_file_list_animation_title">File list animation</string>
     <string name="settings_show_folder_preview_title">Show folder preview</string>
-    <string name="settings_show_folder_preview_summary">Show an image or video preview on folders in grid and list view; off shows item counts and date</string>
+    <string name="settings_show_folder_preview_summary">Show an image, video or album cover preview on folders in grid and list view; off shows item counts and date</string>
     <string name="settings_file_name_ellipsize_title">Display long file name</string>
     <string-array name="settings_file_name_ellipsize_entries">
         <item>Ellipsize the beginning</item>
