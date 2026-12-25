@@ -15,8 +15,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.zhanghai.android.files.provider.FileSystemProviders
+import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.trash.JvmTestFileSystem
 import me.zhanghai.android.files.trash.TrashLocations
+import me.zhanghai.android.files.util.valueCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -439,6 +441,48 @@ class FolderPreviewLoaderTest {
             assertEquals(listOf("photo.jpg"), summary.previewCandidates.map { it.first.name })
         } finally {
             root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun defaultScannerRanksAudioOnlyWhereItsCoverMayBeRead() = runBlocking {
+        val root = File.createTempFile("mf-folder-audio", "").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            File(root, "b-01.mp3").writeBytes(byteArrayOf(1))
+            File(root, "b-02.mp3").writeBytes(byteArrayOf(1))
+            val directory = JvmTestFileSystem(root).path("/")
+            val asked = mutableListOf<Path>()
+            val allowed = DefaultFolderPreviewScanner(includeAudio = { asked.add(it) })
+            val refused = DefaultFolderPreviewScanner(includeAudio = { false })
+
+            assertEquals(
+                listOf("b-01.mp3", "b-02.mp3"),
+                allowed.scan(directory)!!.previewCandidates.map { it.first.name }
+            )
+            assertEquals(listOf(directory), asked)
+            val summary = refused.scan(directory)!!
+            assertEquals(emptyList<String>(), summary.previewCandidates.map { it.first.name })
+            assertEquals(2, summary.fileCount)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun audioCoverOfARemoteFolderFollowsTheRemoteThumbnailSetting() {
+        val readRemote = Settings.READ_REMOTE_FILES_FOR_THUMBNAIL
+        val previous = readRemote.valueCompat
+        try {
+            val remote = fakePath("smb://nas/share/Album", "/share/Album")
+            readRemote.putValue(false)
+            assertEquals(false, mayReadAudioCover(remote))
+            readRemote.putValue(true)
+            assertEquals(true, mayReadAudioCover(remote))
+        } finally {
+            readRemote.putValue(previous)
         }
     }
 
