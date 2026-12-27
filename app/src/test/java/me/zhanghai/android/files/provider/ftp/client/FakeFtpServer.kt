@@ -15,13 +15,18 @@ import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ServerSocketFactory
 import kotlin.concurrent.thread
 
 /**
  * A local FTP server for tests that keeps its [files] in memory and records every command line it
- * receives. A transfer can be cut short or answered with a negative reply.
+ * receives. A transfer can be cut short or answered with a negative reply. With the scheme ftps and
+ * a TLS socket factory, both the control and the data connections use TLS from the start.
  */
-class FakeFtpServer : AutoCloseable {
+class FakeFtpServer(
+    private val scheme: String = "ftp",
+    private val serverSockets: ServerSocketFactory = ServerSocketFactory.getDefault()
+) : AutoCloseable {
     private val server = listen()
     private val sockets = CopyOnWriteArrayList<Socket>()
     private val connections = AtomicInteger()
@@ -62,16 +67,20 @@ class FakeFtpServer : AutoCloseable {
         }
     }
 
-    fun path(path: String): Path = Paths.get(URI("ftp://user@127.0.0.1:${server.localPort}$path"))
+    fun path(path: String): Path = Paths.get(URI("$scheme://user@127.0.0.1:${server.localPort}$path"))
 
     override fun close() {
         server.close()
         sockets.forEach { it.close() }
     }
 
+    private fun listen(): ServerSocket =
+        serverSockets.createServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
+
     private inner class Session(private val control: Socket) {
         private var passive: ServerSocket? = null
         private var restartOffset = 0
+        private var renameSource = ""
 
         fun serve() {
             val reader = control.getInputStream().bufferedReader()
@@ -87,7 +96,7 @@ class FakeFtpServer : AutoCloseable {
                         "211-Features", " MLST type*;size*;modify*;", " REST STREAM", " MFMT",
                         "211 End"
                     )
-                    "TYPE", "NOOP" -> reply("200 OK")
+                    "TYPE", "NOOP", "PBSZ", "PROT" -> reply("200 OK")
                     "MFMT" -> reply("213 OK")
                     "QUIT" -> {
                         reply("221 Bye")
@@ -100,16 +109,32 @@ class FakeFtpServer : AutoCloseable {
 
         private fun serveFileCommand(command: String, argument: String) {
             when (command) {
+                "MLST" -> describe(argument)
+                "SIZE" -> reply(files[argument]?.let { "213 ${it.size}" } ?: NO_SUCH_FILE)
+                "MKD" -> reply("257 Created")
+                "RMD" -> reply("250 Removed")
+                "RNFR" -> {
+                    renameSource = argument
+                    reply(if (argument in files) "350 Ready for the new name" else NO_SUCH_FILE)
+                }
+                "RNTO" -> renameTo(argument)
+                "DELE" ->
+                    reply(if (files.remove(argument) != null) "250 Deleted" else NO_SUCH_FILE)
+                else -> serveTransferCommand(command, argument)
+            }
+        }
+
+        private fun serveTransferCommand(command: String, argument: String) {
+            when (command) {
                 "PASV" -> enterPassiveMode()
                 "REST" -> {
                     restartOffset = argument.toInt()
                     reply("350 Restarting")
                 }
-                "MLST" -> describe(argument)
+                "MLSD" -> listDirectory(argument)
                 "RETR" -> sendFile(argument)
                 "STOR" -> receiveFile(argument)
-                "DELE" ->
-                    reply(if (files.remove(argument) != null) "250 Deleted" else NO_SUCH_FILE)
+                "APPE" -> receiveFile(argument, files[argument] ?: byteArrayOf())
                 else -> reply("502 Not implemented")
             }
         }
@@ -135,6 +160,24 @@ class FakeFtpServer : AutoCloseable {
             )
         }
 
+        private fun listDirectory(path: String) {
+            val prefix = "${path.trimEnd('/')}/"
+            val lines = files.filterKeys { it.substringBeforeLast('/') + "/" == prefix }
+                .map { (file, content) ->
+                    val name = file.removePrefix(prefix)
+                    "type=file;size=${content.size};modify=20260101000000; $name\r\n"
+                }
+            reply("150 Opening data connection")
+            transfer { it.getOutputStream().write(lines.joinToString("").toByteArray()) }
+            reply(TRANSFER_COMPLETE)
+        }
+
+        private fun renameTo(target: String) {
+            val file = files.remove(renameSource) ?: return reply(NO_SUCH_FILE)
+            files[target] = file
+            reply("250 Renamed")
+        }
+
         private fun sendFile(path: String) {
             val offset = restartOffset.also { restartOffset = 0 }
             val file = files[path] ?: return reply(NO_SUCH_FILE)
@@ -150,9 +193,9 @@ class FakeFtpServer : AutoCloseable {
             reply(downloadReply)
         }
 
-        private fun receiveFile(path: String) {
+        private fun receiveFile(path: String, start: ByteArray = byteArrayOf()) {
             reply("150 Opening data connection")
-            val bytes = transfer { it.getInputStream().readBytes() }
+            val bytes = start + transfer { it.getInputStream().readBytes() }
             if (uploadReply == TRANSFER_COMPLETE) {
                 files[path] = bytes
             }
@@ -167,8 +210,6 @@ class FakeFtpServer : AutoCloseable {
         const val TRANSFER_COMPLETE = "226 Transfer complete"
         const val TRANSFER_ABORTED = "426 Transfer aborted"
         private const val NO_SUCH_FILE = "550 No such file"
-
-        private fun listen() = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
 
         private inline fun ignoringClosedSockets(block: () -> Unit) {
             try {
