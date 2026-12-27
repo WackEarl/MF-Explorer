@@ -321,20 +321,93 @@ object Client {
         fun resolve(other: String): Path
     }
 
+    /**
+     * Asks for the server's reply as soon as the end of the data is reached, because an aborted
+     * transfer ends the data just like a complete one. A negative reply fails the read that reached
+     * the end and every later one, so that no caller takes a part of the file for all of it.
+     */
     private class CompletePendingCommandInputStream(
         inputStream: InputStream,
         private val authority: Authority,
         private val client: FTPClient
     ) : DelegateInputStream(inputStream) {
+        private var isEnded = false
+        private var endFailure: IOException? = null
+        private var isClosed = false
+
         @Throws(IOException::class)
-        override fun close() {
+        override fun read(): Int = readUntilEnd { super.read() }
+
+        @Throws(IOException::class)
+        override fun read(b: ByteArray): Int = readUntilEnd { super.read(b) }
+
+        @Throws(IOException::class)
+        override fun read(b: ByteArray, off: Int, len: Int): Int =
+            readUntilEnd { super.read(b, off, len) }
+
+        @Throws(IOException::class)
+        override fun skip(n: Long): Long = if (checkEnded()) 0 else super.skip(n)
+
+        @Throws(IOException::class)
+        override fun available(): Int = if (checkEnded()) 0 else super.available()
+
+        private inline fun readUntilEnd(read: () -> Int): Int {
+            if (checkEnded()) {
+                return -1
+            }
+            // Not synchronized, so that a blocked read can be ended by closing the stream.
+            val result = read()
+            if (result == -1) {
+                end()
+            }
+            return result
+        }
+
+        /** @return whether the end was reached and the server confirmed the transfer. */
+        @Synchronized
+        private fun checkEnded(): Boolean {
+            endFailure?.let { throw it }
+            if (isClosed && !isEnded) {
+                throw IOException("Stream closed")
+            }
+            return isEnded
+        }
+
+        @Synchronized
+        private fun end() {
+            // Once closed, the client may already be in use for something else.
+            if (checkEnded()) {
+                return
+            }
+            isEnded = true
             try {
                 super.close()
                 if (!client.completePendingCommand()) {
-                    // We may close the input stream before the file is fully read (may happen when
-                    // decoding images) and it will result in an error reported here, but that's
-                    // totally fine.
-                    client.createNegativeReplyCodeException().logFailure(FAILURE_LOG_TAG, "Failure in close")
+                    client.throwNegativeReplyCodeException()
+                }
+            } catch (e: IOException) {
+                endFailure = e
+                throw e
+            }
+        }
+
+        @Synchronized
+        @Throws(IOException::class)
+        override fun close() {
+            if (isClosed) {
+                return
+            }
+            isClosed = true
+            try {
+                if (!isEnded) {
+                    super.close()
+                    if (!client.completePendingCommand()) {
+                        // We may close the input stream before the file is fully read (may happen
+                        // when decoding images) and it will result in an error reported here, but
+                        // that's totally fine.
+                        client.createNegativeReplyCodeException()
+                            .logFailure(FAILURE_LOG_TAG, "Failure in close")
+                    }
                 }
             } finally {
                 releaseClient(authority, client)
