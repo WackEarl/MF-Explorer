@@ -44,6 +44,10 @@ internal class SmbPath : ByteStringListPath<SmbPath>, Client.Path {
     override fun isPathAbsolute(path: ByteString): Boolean =
         path.isNotEmpty() && path[0] == SmbFileSystem.SEPARATOR
 
+    // A backslash separates names on the server, see [sharePath].
+    override val invalidNameByte: Byte
+        get() = '\\'.code.toByte()
+
     override fun createPath(path: ByteString): SmbPath = SmbPath(fileSystem, path)
 
     override fun createPath(absolute: Boolean, segments: List<ByteString>): SmbPath =

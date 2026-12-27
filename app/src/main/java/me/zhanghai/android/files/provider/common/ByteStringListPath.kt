@@ -293,7 +293,12 @@ abstract class ByteStringListPath<T : ByteStringListPath<T>> : AbstractPath<T>, 
         get() = !isAbsolute && segments.size == 1 && segments[0] == ByteString.EMPTY
 
     /** Whether [name] can be the name of a single entry in a directory of this file system. */
-    open fun isValidEntryName(name: ByteString): Boolean = name.isValidEntryName()
+    fun isValidEntryName(name: ByteString): Boolean =
+        name.isValidEntryName() && invalidNameByte?.let { name.contains(it) } != true
+
+    /** A byte that cannot be in a name of this file system, in addition to the usual ones. */
+    protected open val invalidNameByte: Byte?
+        get() = null
 
     protected abstract fun isPathAbsolute(path: ByteString): Boolean
 
