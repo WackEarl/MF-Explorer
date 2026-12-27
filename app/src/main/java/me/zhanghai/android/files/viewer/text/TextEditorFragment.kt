@@ -193,6 +193,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
 
     private fun onTextStateChanged(state: DataState<String>) {
         updateTitle()
+        updateSaveMenuItem()
         when (state) {
             is DataState.Loading -> {
                 binding.progress.fadeInUnsafe()
@@ -258,7 +259,15 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         viewModel.reload()
     }
 
+    // Without a loaded text, the text field holds nothing that may overwrite the file.
+    private val canSave: Boolean
+        get() = viewModel.textState.value is DataState.Success &&
+            viewModel.writeFileState.value.isReady
+
     private fun save() {
+        if (!canSave) {
+            return
+        }
         val text = binding.textEdit.text.toString()
         viewModel.writeFile(argsFile, text, requireContext())
     }
@@ -280,7 +289,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         if (!this::menuBinding.isInitialized) {
             return
         }
-        menuBinding.saveItem.isEnabled = viewModel.writeFileState.value.isReady
+        menuBinding.saveItem.isEnabled = canSave
     }
 
     @Parcelize
