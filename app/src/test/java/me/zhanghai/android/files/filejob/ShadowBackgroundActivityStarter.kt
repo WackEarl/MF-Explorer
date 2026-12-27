@@ -21,6 +21,13 @@ class ShadowBackgroundActivityStarter {
     @Implementation
     fun startActivity(intent: Intent, title: CharSequence, text: CharSequence?, context: Context) {
         beforeFailure?.invoke()
+        val conflictReply = conflictAnswer
+        if (conflictReply != null
+            && intent.component?.className == FileJobConflictDialogActivity::class.java.name) {
+            val args = intent.extras!!.getArgs<FileJobConflictDialogFragment.Args>()
+            args.listener(conflictReply(args), null, answerIsAll(args))
+            return
+        }
         val reply = answer
         if (reply != null) {
             // Answers an error dialog like a tap on one of its buttons would.
@@ -39,9 +46,17 @@ class ShadowBackgroundActivityStarter {
         /** When set, an error dialog is answered with this button instead of failing. */
         var answer: FileJobErrorAction? = null
 
+        /** When set, a conflict dialog is answered with the action this returns. */
+        var conflictAnswer: ((FileJobConflictDialogFragment.Args) -> FileJobConflictAction)? = null
+
+        /** Whether the answer to a conflict dialog applies to all further conflicts. */
+        var answerIsAll: (FileJobConflictDialogFragment.Args) -> Boolean = { false }
+
         fun reset() {
             beforeFailure = null
             answer = null
+            conflictAnswer = null
+            answerIsAll = { false }
         }
     }
 }

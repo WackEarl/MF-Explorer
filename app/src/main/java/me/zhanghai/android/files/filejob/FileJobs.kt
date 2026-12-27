@@ -893,10 +893,13 @@ internal fun FileJob.deleteRecursively(
     transferInfo: TransferInfo?,
     actionAllInfo: ActionAllInfo
 ) {
+    val directoriesToKeep = mutableSetOf<Path>()
     Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
         @Throws(IOException::class)
         override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
-            delete(file, transferInfo, actionAllInfo, attributes.isDirectory)
+            if (!delete(file, transferInfo, actionAllInfo, attributes.isDirectory)) {
+                directoriesToKeep.addParentOf(file)
+            }
             throwIfInterrupted()
             return FileVisitResult.CONTINUE
         }
@@ -916,85 +919,104 @@ internal fun FileJob.deleteRecursively(
             if (exception != null) {
                 throw exception
             }
-            delete(directory, transferInfo, actionAllInfo, true)
+            if (directory in directoriesToKeep) {
+                skipDelete(directory, transferInfo)
+                directoriesToKeep.addParentOf(directory)
+            } else if (!delete(directory, transferInfo, actionAllInfo, true)) {
+                directoriesToKeep.addParentOf(directory)
+            }
             throwIfInterrupted()
             return FileVisitResult.CONTINUE
         }
     })
 }
 
+/** Returns whether [path] was deleted, false when the user skipped it. */
 @Throws(IOException::class)
 private fun FileJob.delete(
     path: Path,
     transferInfo: TransferInfo?,
     actionAllInfo: ActionAllInfo,
     isDirectory: Boolean? = null
-) {
-    var retry: Boolean
-    do {
-        retry = false
+): Boolean {
+    while (true) {
         try {
             path.delete(isDirectory)
             if (transferInfo != null) {
                 transferInfo.incrementTransferredFileCount()
                 postDeleteNotification(transferInfo, path)
             }
+            return true
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
             e.logFailure(FAILURE_LOG_TAG, "Cannot delete")
-            if (actionAllInfo.skipDeleteError) {
-                if (transferInfo != null) {
-                    transferInfo.skipFileIgnoringSize()
-                    postDeleteNotification(transferInfo, path)
-                }
-                return
-            }
-            if (e is UserActionRequiredException) {
-                val result = showUserAction(e)
-                if (result) {
-                    retry = true
-                    continue
-                }
-            }
-            val result = showErrorDialog(
-                getString(R.string.file_job_delete_error_title),
-                getString(
-                    R.string.file_job_delete_error_message_format, getFileName(path), e.toUserMessage()
-                ),
-                getReadOnlyFileStore(path, e),
-                true,
-                getString(R.string.retry),
-                getString(R.string.skip),
-                getString(android.R.string.cancel)
-            )
-            when (result.action) {
-                FileJobErrorAction.POSITIVE -> {
-                    retry = true
-                    continue
-                }
-                FileJobErrorAction.NEGATIVE -> {
-                    if (result.isAll) {
-                        actionAllInfo.skipDeleteError = true
-                    }
-                    if (transferInfo != null) {
-                        transferInfo.skipFileIgnoringSize()
-                        postDeleteNotification(transferInfo, path)
-                    }
-                    return
-                }
-                FileJobErrorAction.CANCELED -> {
-                    if (transferInfo != null) {
-                        transferInfo.skipFileIgnoringSize()
-                        postDeleteNotification(transferInfo, path)
-                    }
-                    return
-                }
-                FileJobErrorAction.NEUTRAL -> throw InterruptedIOException()
-                else -> throw AssertionError(result.action)
+            if (!shouldRetryDelete(path, actionAllInfo, e)) {
+                skipDelete(path, transferInfo)
+                return false
             }
         }
-    } while (retry)
+    }
+}
+
+/** Returns whether to try the delete of [path] again after [exception], false to skip it. */
+@Throws(InterruptedIOException::class)
+private fun FileJob.shouldRetryDelete(
+    path: Path,
+    actionAllInfo: ActionAllInfo,
+    exception: IOException
+): Boolean {
+    if (actionAllInfo.skipDeleteError) {
+        return false
+    }
+    val isResolved = exception is UserActionRequiredException && showUserAction(exception)
+    return isResolved || askToRetryDelete(path, actionAllInfo, exception)
+}
+
+@Throws(InterruptedIOException::class)
+private fun FileJob.askToRetryDelete(
+    path: Path,
+    actionAllInfo: ActionAllInfo,
+    exception: IOException
+): Boolean {
+    val result = showErrorDialog(
+        getString(R.string.file_job_delete_error_title),
+        getString(
+            R.string.file_job_delete_error_message_format, getFileName(path),
+            exception.toUserMessage()
+        ),
+        getReadOnlyFileStore(path, exception),
+        true,
+        getString(R.string.retry),
+        getString(R.string.skip),
+        getString(android.R.string.cancel)
+    )
+    return when (result.action) {
+        FileJobErrorAction.POSITIVE -> true
+        FileJobErrorAction.NEGATIVE -> {
+            if (result.isAll) {
+                actionAllInfo.skipDeleteError = true
+            }
+            false
+        }
+        FileJobErrorAction.CANCELED -> false
+        FileJobErrorAction.NEUTRAL -> throw InterruptedIOException()
+    }
+}
+
+private fun FileJob.skipDelete(path: Path, transferInfo: TransferInfo?) {
+    if (transferInfo != null) {
+        transferInfo.skipFileIgnoringSize()
+        postDeleteNotification(transferInfo, path)
+    }
+}
+
+/**
+ * Marks the parent of [path] as a directory that must stay, because [path] is still in it. Some
+ * providers delete a directory together with its content, so it must not be deleted then.
+ */
+private fun MutableSet<Path>.addParentOf(path: Path) {
+    path.parent?.let { add(it) }
 }
 
 /**
@@ -1050,6 +1072,7 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
         transferInfo: TransferInfo,
         actionAllInfo: ActionAllInfo
     ) {
+        val directoriesToKeep = mutableSetOf<Path>()
         Files.walkFileTree(source, object : SimpleFileVisitor<Path>() {
             @Throws(IOException::class)
             override fun preVisitDirectory(
@@ -1067,6 +1090,9 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
                     e.logFailure(FAILURE_LOG_TAG, "Cannot move a directory entry")
                 }
                 val copied = copyForMove(directory, directoryInTarget, transferInfo, actionAllInfo)
+                if (!copied) {
+                    directoriesToKeep.addParentOf(directory)
+                }
                 throwIfInterrupted()
                 return if (copied) FileVisitResult.CONTINUE else FileVisitResult.SKIP_SUBTREE
             }
@@ -1083,7 +1109,9 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
                 } catch (e: IOException) {
                     e.logFailure(FAILURE_LOG_TAG, "Cannot move a directory entry")
                 }
-                moveByCopy(file, fileInTarget, transferInfo, actionAllInfo)
+                if (!moveByCopy(file, fileInTarget, transferInfo, actionAllInfo)) {
+                    directoriesToKeep.addParentOf(file)
+                }
                 throwIfInterrupted()
                 return FileVisitResult.CONTINUE
             }
@@ -1102,7 +1130,10 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
                 if (exception != null) {
                     throw exception
                 }
-                delete(directory, null, actionAllInfo, true)
+                if (directory in directoriesToKeep
+                    || !delete(directory, null, actionAllInfo, true)) {
+                    directoriesToKeep.addParentOf(directory)
+                }
                 throwIfInterrupted()
                 return FileVisitResult.CONTINUE
             }
