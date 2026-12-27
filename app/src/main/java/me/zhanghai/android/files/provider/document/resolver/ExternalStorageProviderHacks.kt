@@ -8,6 +8,7 @@ package me.zhanghai.android.files.provider.document.resolver
 import android.database.Cursor
 import android.database.MergeCursor
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import me.zhanghai.android.files.compat.DocumentsContractCompat
 import me.zhanghai.android.files.provider.content.resolver.requireString
@@ -30,6 +31,21 @@ object ExternalStorageProviderHacks {
     val DOCUMENT_URI_ANDROID_OBB = DocumentsContract.buildDocumentUriUsingTree(
         TREE_URI_PRIMARY_ANDROID, DOCUMENT_ID_PRIMARY_ANDROID_OBB
     )
+
+    private val HIDDEN_ANDROID_DIRECTORIES = listOf("data", "obb", "sandbox")
+
+    // Since Android 11 the system provider hides app directories: it leaves them out of the listing
+    // of Android and may list them as empty without an error, but still deletes what is in them.
+    fun mayHaveOmittedEntries(childrenUri: Uri, isEmpty: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+            || childrenUri.authority != DocumentsContractCompat.EXTERNAL_STORAGE_PROVIDER_AUTHORITY) {
+            return false
+        }
+        val segments = DocumentsContract.getDocumentId(childrenUri).substringAfter(':', "")
+            .split('/')
+        return segments[0].equals("Android", true) && (segments.size == 1
+            || (isEmpty && HIDDEN_ANDROID_DIRECTORIES.any { segments[1].equals(it, true) }))
+    }
 
     fun transformQueryResult(uri: Uri, cursor: Cursor): Cursor {
         if (uri.authority == DocumentsContractCompat.EXTERNAL_STORAGE_PROVIDER_AUTHORITY

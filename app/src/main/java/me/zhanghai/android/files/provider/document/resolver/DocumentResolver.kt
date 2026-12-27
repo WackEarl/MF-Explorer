@@ -412,15 +412,25 @@ object DocumentResolver {
                     cursor.waitUntilChanged()
                     return@use
                 }
-                return readChildren(parentPath, cursor)
+                val error = cursor.extras.getString(DocumentsContract.EXTRA_ERROR)
+                if (error != null && cursor.count == 0) {
+                    throw ResolverException(error)
+                }
+                val isIncomplete = error != null || ExternalStorageProviderHacks
+                    .mayHaveOmittedEntries(childrenUri, cursor.count == 0)
+                return readChildren(parentPath, cursor, isIncomplete)
             }
         }
     }
 
     @Throws(ResolverException::class)
-    private fun readChildren(parentPath: Path, cursor: Cursor): List<Path> {
+    private fun readChildren(
+        parentPath: Path,
+        cursor: Cursor,
+        isIncomplete: Boolean
+    ): List<Path> {
         val childrenPaths = mutableListOf<Path>()
-        var hasOmitted = false
+        var hasOmitted = isIncomplete
         while (cursor.moveToNext()) {
             val childDocumentId = cursor.requireString(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID
@@ -579,6 +589,9 @@ object DocumentResolver {
                     return childDocumentId
                 }
             }
+            // The name may be among the entries that the failed listing did not return.
+            cursor.extras.getString(DocumentsContract.EXTRA_ERROR)
+                ?.let { throw ResolverException(it) }
         }
         throw ResolverException(
             FileNotFoundException("Cannot find document ID for ${parentPath.resolve(displayName)}")

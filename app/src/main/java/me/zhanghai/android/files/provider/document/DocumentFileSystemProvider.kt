@@ -264,7 +264,7 @@ object DocumentFileSystemProvider : FileSystemProvider(), PathObservableProvider
         } catch (e: ResolverException) {
             throw e.toFileSystemException(directory.toString())
         }
-        // TODO: Handle DocumentsContract.EXTRA_LOADING, EXTRA_INFO and EXTRA_ERROR.
+        // Not handled yet: DocumentsContract.EXTRA_LOADING and EXTRA_INFO.
         return PathListDirectoryStream(children, filter)
     }
 
