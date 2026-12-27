@@ -39,6 +39,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.BackgroundActivityStarter
 import me.zhanghai.android.files.app.mainExecutor
 import me.zhanghai.android.files.compat.mainExecutorCompat
+import me.zhanghai.android.files.compat.removeLastCompat
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asFileSize
@@ -74,6 +75,7 @@ import me.zhanghai.android.files.provider.common.getFileStore
 import me.zhanghai.android.files.provider.common.getMode
 import me.zhanghai.android.files.provider.common.getPath
 import me.zhanghai.android.files.provider.common.isDirectory
+import me.zhanghai.android.files.provider.common.isValidEntryName
 import me.zhanghai.android.files.provider.common.moveTo
 import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.provider.common.newDirectoryStream
@@ -177,8 +179,10 @@ private fun FileJob.getTargetFileName(source: Path): Path {
         val archiveFile = source.archiveFile.asByteStringListPath()
         val archiveRoot = archiveFile.createArchiveRootPath()
         if (source == archiveRoot) {
+            val fileName = archiveFile.fileNameByteString!!
+            // Without the extension the name may not be usable, as for ".zip".
             return archiveFile.fileSystem.getPath(
-                archiveFile.fileNameByteString!!.asFileName().baseName
+                fileName.asFileName().baseName.takeIf { it.isValidEntryName() } ?: fileName
             )
         }
     }
@@ -535,6 +539,13 @@ internal class ActionAllInfo(
     var skipSetSeLinuxContextError: Boolean = false
 )
 
+/** What the files of one copy, extract or move job have in common. */
+private class CopyMoveContext(
+    val type: CopyMoveType,
+    val transferInfo: TransferInfo,
+    val actionAllInfo: ActionAllInfo
+)
+
 class ArchiveFileJob(
     private val sources: List<Path>,
     private val archiveFile: Path,
@@ -674,13 +685,17 @@ class CopyFileJob(private val sources: List<Path>, private val targetDirectory: 
         )
         val transferInfo = TransferInfo(scanInfo, targetDirectory)
         val actionAllInfo = ActionAllInfo()
+        val type = if (isExtract) CopyMoveType.EXTRACT else CopyMoveType.COPY
+        val context = CopyMoveContext(type, transferInfo, actionAllInfo)
         for (source in sources) {
             val target = if (source.parent == targetDirectory) {
                 getTargetPathForDuplicate(source)
             } else {
-                targetDirectory.resolveForeign(getTargetFileName(source))
+                resolveOrSkip(source, targetDirectory, getTargetFileName(source), context)
             }
-            copyRecursively(source, target, isExtract, transferInfo, actionAllInfo)
+            if (target != null) {
+                copyRecursively(source, target, isExtract, context)
+            }
             throwIfInterrupted()
         }
     }
@@ -690,17 +705,19 @@ class CopyFileJob(private val sources: List<Path>, private val targetDirectory: 
         source: Path,
         target: Path,
         isExtract: Boolean,
-        transferInfo: TransferInfo,
-        actionAllInfo: ActionAllInfo
+        context: CopyMoveContext
     ) {
+        val transferInfo = context.transferInfo
+        val actionAllInfo = context.actionAllInfo
         Files.walkFileTree(source, object : SimpleFileVisitor<Path>() {
             @Throws(IOException::class)
             override fun preVisitDirectory(
                 directory: Path,
                 attributes: BasicFileAttributes
             ): FileVisitResult {
-                val directoryInTarget = target.resolveForeign(source.relativize(directory))
-                val copied = copy(
+                val directoryInTarget =
+                    resolveOrSkip(directory, target, source.relativize(directory), context)
+                val copied = directoryInTarget != null && copy(
                     directory, directoryInTarget, isExtract, transferInfo, actionAllInfo
                 )
                 throwIfInterrupted()
@@ -709,8 +726,10 @@ class CopyFileJob(private val sources: List<Path>, private val targetDirectory: 
 
             @Throws(IOException::class)
             override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
-                val fileInTarget = target.resolveForeign(source.relativize(file))
-                copy(file, fileInTarget, isExtract, transferInfo, actionAllInfo)
+                val fileInTarget = resolveOrSkip(file, target, source.relativize(file), context)
+                if (fileInTarget != null) {
+                    copy(file, fileInTarget, isExtract, transferInfo, actionAllInfo)
+                }
                 throwIfInterrupted()
                 return FileVisitResult.CONTINUE
             }
@@ -1046,9 +1065,8 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
     override fun run() {
         val sourcesToMove = mutableListOf<Path>()
         for (source in sources) {
-            val target = targetDirectory.resolveForeign(source.fileName)
             try {
-                moveAtomically(source, target)
+                moveAtomically(source, targetDirectory.resolveForeign(source.fileName))
             } catch (e: InterruptedIOException) {
                 throw e
             } catch (e: IOException) {
@@ -1058,60 +1076,61 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
         }
         val scanInfo = scan(sourcesToMove, R.plurals.file_job_move_scan_notification_title_format)
         val transferInfo = TransferInfo(scanInfo, targetDirectory)
-        val actionAllInfo = ActionAllInfo()
+        val context = CopyMoveContext(CopyMoveType.MOVE, transferInfo, ActionAllInfo())
         for (source in sourcesToMove) {
-            val target = targetDirectory.resolveForeign(source.fileName)
-            moveRecursively(source, target, transferInfo, actionAllInfo)
+            val target = resolveOrSkip(source, targetDirectory, source.fileName, context)
+            if (target != null) {
+                moveRecursively(source, target, context)
+            }
             throwIfInterrupted()
         }
     }
 
     @Throws(IOException::class)
-    private fun moveRecursively(
-        source: Path,
-        target: Path,
-        transferInfo: TransferInfo,
-        actionAllInfo: ActionAllInfo
-    ) {
+    private fun moveRecursively(source: Path, target: Path, context: CopyMoveContext) {
+        val transferInfo = context.transferInfo
+        val actionAllInfo = context.actionAllInfo
+        // The directories being visited, the innermost last. What was not moved is still in the
+        // innermost one.
+        val openDirectories = mutableListOf<Path>()
         val directoriesToKeep = mutableSetOf<Path>()
+        fun keepOpenDirectory() {
+            openDirectories.lastOrNull()?.let { directoriesToKeep.add(it) }
+        }
         Files.walkFileTree(source, object : SimpleFileVisitor<Path>() {
             @Throws(IOException::class)
             override fun preVisitDirectory(
                 directory: Path,
                 attributes: BasicFileAttributes
             ): FileVisitResult {
-                val directoryInTarget = target.resolveForeign(source.relativize(directory))
-                try {
-                    moveAtomically(directory, directoryInTarget)
-                    throwIfInterrupted()
-                    return FileVisitResult.SKIP_SUBTREE
-                } catch (e: InterruptedIOException) {
-                    throw e
-                } catch (e: IOException) {
-                    e.logFailure(FAILURE_LOG_TAG, "Cannot move a directory entry")
-                }
-                val copied = copyForMove(directory, directoryInTarget, transferInfo, actionAllInfo)
-                if (!copied) {
-                    directoriesToKeep.addParentOf(directory)
+                val directoryInTarget =
+                    resolveOrSkip(directory, target, source.relativize(directory), context)
+                val result = when {
+                    directoryInTarget == null -> {
+                        keepOpenDirectory()
+                        FileVisitResult.SKIP_SUBTREE
+                    }
+                    tryMoveAtomically(directory, directoryInTarget) -> FileVisitResult.SKIP_SUBTREE
+                    copyForMove(directory, directoryInTarget, transferInfo, actionAllInfo) -> {
+                        openDirectories.add(directory)
+                        FileVisitResult.CONTINUE
+                    }
+                    else -> {
+                        keepOpenDirectory()
+                        FileVisitResult.SKIP_SUBTREE
+                    }
                 }
                 throwIfInterrupted()
-                return if (copied) FileVisitResult.CONTINUE else FileVisitResult.SKIP_SUBTREE
+                return result
             }
 
             @Throws(IOException::class)
             override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
-                val fileInTarget = target.resolveForeign(source.relativize(file))
-                try {
-                    moveAtomically(file, fileInTarget)
-                    throwIfInterrupted()
-                    return FileVisitResult.CONTINUE
-                } catch (e: InterruptedIOException) {
-                    throw e
-                } catch (e: IOException) {
-                    e.logFailure(FAILURE_LOG_TAG, "Cannot move a directory entry")
-                }
-                if (!moveByCopy(file, fileInTarget, transferInfo, actionAllInfo)) {
-                    directoriesToKeep.addParentOf(file)
+                val fileInTarget = resolveOrSkip(file, target, source.relativize(file), context)
+                val moved = fileInTarget != null && (tryMoveAtomically(file, fileInTarget)
+                    || moveByCopy(file, fileInTarget, transferInfo, actionAllInfo))
+                if (!moved) {
+                    keepOpenDirectory()
                 }
                 throwIfInterrupted()
                 return FileVisitResult.CONTINUE
@@ -1131,9 +1150,10 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
                 if (exception != null) {
                     throw exception
                 }
+                openDirectories.removeLastCompat()
                 if (directory in directoriesToKeep || directory in OmittedEntries
                     || !delete(directory, null, actionAllInfo, true)) {
-                    directoriesToKeep.addParentOf(directory)
+                    keepOpenDirectory()
                 }
                 throwIfInterrupted()
                 return FileVisitResult.CONTINUE
@@ -1154,6 +1174,19 @@ private fun FileJob.copyForMove(
 private fun FileJob.moveAtomically(source: Path, target: Path) {
     source.moveTo(target, LinkOption.NOFOLLOW_LINKS, StandardCopyOption.ATOMIC_MOVE)
 }
+
+/** Returns whether [source] was moved, false when it has to be copied and deleted instead. */
+@Throws(InterruptedIOException::class)
+private fun FileJob.tryMoveAtomically(source: Path, target: Path): Boolean =
+    try {
+        moveAtomically(source, target)
+        true
+    } catch (e: InterruptedIOException) {
+        throw e
+    } catch (e: IOException) {
+        e.logFailure(FAILURE_LOG_TAG, "Cannot move a directory entry")
+        false
+    }
 
 @Throws(IOException::class)
 private fun FileJob.moveByCopy(
@@ -1351,73 +1384,101 @@ private fun FileJob.copyOrMove(
                 }
                 FileJobConflictAction.CANCEL -> throw InterruptedIOException()
             }
-        } catch (e: InvalidFileNameException) {
-            // TODO: Prompt invalid name.
-            if (false) {
-                retry = true
-                continue
-            }
-            throw e
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
-            e.logFailure(FAILURE_LOG_TAG, "Cannot copy or move")
-            if (actionAllInfo.skipCopyMoveError) {
-                transferInfo.skipFile(source)
-                postCopyMoveNotification(transferInfo, source, type)
+            val context = CopyMoveContext(type, transferInfo, actionAllInfo)
+            if (!shouldRetryCopyMove(source, target, targetParent, e, context)) {
                 return false
             }
-            if (e is UserActionRequiredException) {
-                val result = showUserAction(e)
-                if (result) {
-                    retry = true
-                    continue
-                }
-            }
-            val result = showErrorDialog(
-                getString(
-                    type.getResourceId(
-                        R.string.file_job_copy_error_title_format,
-                        R.string.file_job_extract_error_title_format,
-                        R.string.file_job_move_error_title_format
-                    ), getFileName(source)
-                ),
-                getString(
-                    type.getResourceId(
-                        R.string.file_job_copy_error_message_format,
-                        R.string.file_job_extract_error_message_format,
-                        R.string.file_job_move_error_message_format
-                    ), getFileName(targetParent), e.toUserMessage()
-                ),
-                getReadOnlyFileStore(target, e),
-                true,
-                getString(R.string.retry),
-                getString(R.string.skip),
-                getString(android.R.string.cancel)
-            )
-            return when (result.action) {
-                FileJobErrorAction.POSITIVE -> {
-                    retry = true
-                    continue
-                }
-                FileJobErrorAction.NEGATIVE -> {
-                    if (result.isAll) {
-                        actionAllInfo.skipCopyMoveError = true
-                    }
-                    transferInfo.skipFile(source)
-                    postCopyMoveNotification(transferInfo, source, type)
-                    false
-                }
-                FileJobErrorAction.CANCELED -> {
-                    transferInfo.skipFile(source)
-                    postCopyMoveNotification(transferInfo, source, type)
-                    false
-                }
-                FileJobErrorAction.NEUTRAL -> throw InterruptedIOException()
-            }
+            retry = true
         }
     } while (retry)
     return true
+}
+
+/**
+ * The path of [source] when it is copied or moved to [name] in [targetDirectory], or null when the
+ * user skipped it because the name cannot be used there.
+ */
+@Throws(InterruptedIOException::class)
+private fun FileJob.resolveOrSkip(
+    source: Path,
+    targetDirectory: Path,
+    name: Path,
+    context: CopyMoveContext
+): Path? {
+    while (true) {
+        try {
+            return targetDirectory.resolveForeign(name)
+        } catch (e: InvalidFileNameException) {
+            if (!shouldRetryCopyMove(source, targetDirectory, targetDirectory, e, context)) {
+                return null
+            }
+        }
+    }
+}
+
+/** Returns whether to try [source] again after [exception], false when it is skipped. */
+@Throws(InterruptedIOException::class)
+private fun FileJob.shouldRetryCopyMove(
+    source: Path,
+    target: Path,
+    targetDirectory: Path,
+    exception: IOException,
+    context: CopyMoveContext
+): Boolean {
+    exception.logFailure(FAILURE_LOG_TAG, "Cannot copy or move")
+    val shouldRetry = !context.actionAllInfo.skipCopyMoveError
+        && ((exception is UserActionRequiredException && showUserAction(exception))
+        || askToRetryCopyMove(source, target, targetDirectory, exception, context))
+    if (!shouldRetry) {
+        context.transferInfo.skipFile(source)
+        postCopyMoveNotification(context.transferInfo, source, context.type)
+    }
+    return shouldRetry
+}
+
+@Throws(InterruptedIOException::class)
+private fun FileJob.askToRetryCopyMove(
+    source: Path,
+    target: Path,
+    targetDirectory: Path,
+    exception: IOException,
+    context: CopyMoveContext
+): Boolean {
+    val result = showErrorDialog(
+        getString(
+            context.type.getResourceId(
+                R.string.file_job_copy_error_title_format,
+                R.string.file_job_extract_error_title_format,
+                R.string.file_job_move_error_title_format
+            ), getFileName(source)
+        ),
+        getString(
+            context.type.getResourceId(
+                R.string.file_job_copy_error_message_format,
+                R.string.file_job_extract_error_message_format,
+                R.string.file_job_move_error_message_format
+            ), getFileName(targetDirectory), exception.toUserMessage()
+        ),
+        getReadOnlyFileStore(target, exception),
+        true,
+        getString(R.string.retry),
+        getString(R.string.skip),
+        getString(android.R.string.cancel)
+    )
+    return when (result.action) {
+        FileJobErrorAction.POSITIVE -> true
+        FileJobErrorAction.NEGATIVE -> {
+            if (result.isAll) {
+                context.actionAllInfo.skipCopyMoveError = true
+            }
+            false
+        }
+        FileJobErrorAction.CANCELED -> false
+        FileJobErrorAction.NEUTRAL -> throw InterruptedIOException()
+    }
 }
 
 private fun FileJob.postCopyMoveNotification(

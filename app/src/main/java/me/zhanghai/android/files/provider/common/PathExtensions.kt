@@ -323,19 +323,17 @@ fun Path.readSymbolicLinkByteString(): ByteString {
     return target.toByteString()
 }
 
-// Can resolve path in a foreign provider.
+// Can resolve path in a foreign provider. The other path must be relative, and each of its names must
+// be the name of a single entry.
+@Throws(InvalidFileNameException::class)
 fun Path.resolveForeign(other: Path): Path {
     asByteStringListPath()
     other.asByteStringListPath()
-    if (javaClass == other.javaClass && provider == other.provider
-        && fileSystem == other.fileSystem) {
-        return resolve(other)
-    }
-    if (other.isAbsolute) {
-        return other
-    }
     if (other.isEmpty) {
         return this
+    }
+    if (other.isAbsolute || !other.nameByteStrings.all { isValidEntryName(it) }) {
+        throw InvalidFileNameException(other.toString())
     }
     var result: ByteStringListPath<*> = this
     for (name in other.nameByteStrings) {
