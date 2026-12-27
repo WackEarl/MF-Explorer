@@ -30,16 +30,20 @@ class FileByteChannel(
             client.restartOffset = position
             val inputStream = client.retrieveFileStream(path)
                 ?: client.throwNegativeReplyCodeException()
+            val isCompleted: Boolean
             try {
                 val limit = inputStream.use {
                     it.readFully(destination.array(), destination.arrayOffset(), size)
                 }
                 destination.limit(limit)
             } finally {
-                // We will likely close the input stream before the file is fully
-                // read and it will result in a false return value here, but that's
-                // totally fine.
-                client.completePendingCommand()
+                isCompleted = client.completePendingCommand()
+            }
+            // We will likely close the input stream before the file is fully read and it will
+            // result in a negative reply here, but that's totally fine for a full block. A short
+            // block is only the end of the file if the server confirmed the transfer.
+            if (destination.limit() < size && !isCompleted) {
+                client.throwNegativeReplyCodeException()
             }
         }
         return destination
