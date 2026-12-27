@@ -1,0 +1,9 @@
+- Video player: a zoomed video fills the whole player area.
+- Folder preview shows embedded audio covers.
+- Unreadable saved credentials can be reset after a confirmation.
+- WebDAV bearer token goes only to the configured server.
+- SFTP remembers the host key per key type.
+- Search in root mode leaves out trash folders.
+- NFS access errors name the user and group used.
+- Settings export stays within the import limits.
+- Release candidate: not a final release.
