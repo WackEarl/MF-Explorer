@@ -36,12 +36,15 @@ import com.rapid7.client.dcerpc.mssrvs.ServerService
 import com.rapid7.client.dcerpc.transport.SMBTransportFactories
 import java8.nio.channels.SeekableByteChannel
 import jcifs.context.SingletonContext
+import me.zhanghai.android.files.provider.common.ByteStringListPath
 import me.zhanghai.android.files.provider.common.CloseableIterator
 import me.zhanghai.android.files.provider.common.ManagedConnectionCache
 import me.zhanghai.android.files.provider.common.ReleasingSeekableByteChannel
 import me.zhanghai.android.files.provider.common.copyTo
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.newOutputStream
+import me.zhanghai.android.files.provider.common.toByteString
+import me.zhanghai.android.files.provider.common.withValidEntryNames
 import me.zhanghai.android.files.util.closeSafe
 import me.zhanghai.android.files.util.enumSetOf
 import me.zhanghai.android.files.util.hasBits
@@ -135,15 +138,16 @@ object Client {
                 } catch (e: SMBRuntimeException) {
                     throw ClientException(e)
                 }
-                netShareInfos.mapNotNull {
+                val shareNames = netShareInfos.mapNotNull {
                     if (!(it.type.hasBits(ShareTypes.STYPE_PRINTQ.value)
                             || it.type.hasBits(ShareTypes.STYPE_DEVICE.value)
                             || it.type.hasBits(ShareTypes.STYPE_IPC.value))) {
-                        path.resolve(it.netName)
+                        it.netName
                     } else {
                         null
                     }
                 }
+                resolveListedShares(path, shareNames)
             }
             return object : CloseableIterator<Path>, Iterator<Path> by sharePaths.iterator() {
                 override fun close() {}
@@ -166,17 +170,9 @@ object Client {
                 lease.close()
                 throw e
             }
-            val directoryIterator = directory.iterator(FileIdFullDirectoryInformation::class.java)
-                .asSequence()
-                .filter { fileInformation ->
-                    !fileInformation.fileName.let { it == "." || it == ".." }
-                }
-                .map { fileInformation ->
-                    path.resolve(fileInformation.fileName).also {
-                        directoryFileInformationCache[it] = fileInformation.toFileInformation()
-                    }
-                }
-                .iterator()
+            val directoryIterator = resolveListedFiles(
+                path, directory.iterator(FileIdFullDirectoryInformation::class.java).asSequence()
+            ).iterator()
             return object : CloseableIterator<Path>, Iterator<Path> by directoryIterator {
                 override fun close() {
                     try {
@@ -188,6 +184,25 @@ object Client {
             }
         }
     }
+
+    internal fun resolveListedShares(path: Path, names: List<String>): List<Path> =
+        names.asSequence()
+            .withValidEntryNames(path as ByteStringListPath<*>) { it.toByteString() }
+            .map { path.resolve(it) }
+            .toList()
+
+    /** Lazy, because the server sends a large directory in parts. */
+    internal fun resolveListedFiles(
+        path: Path,
+        files: Sequence<FileIdFullDirectoryInformation>
+    ): Sequence<Path> =
+        files.filter { it.fileName != "." && it.fileName != ".." }
+            .withValidEntryNames(path as ByteStringListPath<*>) { it.fileName.toByteString() }
+            .map { file ->
+                path.resolve(file.fileName).also {
+                    directoryFileInformationCache[it] = file.toFileInformation()
+                }
+            }
 
     // @see https://gitlab.com/samba-team/devel/samba/-/blob/master/source3/libsmb/cli_smb2_fnum.c
     // cli_smb2_mkdir_send

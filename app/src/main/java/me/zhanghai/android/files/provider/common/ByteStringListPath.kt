@@ -292,6 +292,9 @@ abstract class ByteStringListPath<T : ByteStringListPath<T>> : AbstractPath<T>, 
     val isEmpty: Boolean
         get() = !isAbsolute && segments.size == 1 && segments[0] == ByteString.EMPTY
 
+    /** Whether [name] can be the name of a single entry in a directory of this file system. */
+    open fun isValidEntryName(name: ByteString): Boolean = name.isValidEntryName()
+
     protected abstract fun isPathAbsolute(path: ByteString): Boolean
 
     protected abstract fun createPath(path: ByteString): T

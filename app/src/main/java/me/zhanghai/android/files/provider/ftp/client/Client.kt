@@ -17,11 +17,14 @@ import java.util.Collections
 import java.util.Locale
 import java.util.WeakHashMap
 import java8.nio.channels.SeekableByteChannel
+import me.zhanghai.android.files.provider.common.ByteStringListPath
 import me.zhanghai.android.files.provider.common.DelegateInputStream
 import me.zhanghai.android.files.provider.common.DelegateOutputStream
 import me.zhanghai.android.files.provider.common.LocalWatchService
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedOutputStream
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedSeekableByteChannel
+import me.zhanghai.android.files.provider.common.toByteString
+import me.zhanghai.android.files.provider.common.withValidEntryNames
 import org.apache.commons.net.ftp.FTPClient
 import org.apache.commons.net.ftp.FTPClientConfig
 import org.apache.commons.net.ftp.FTPCmd
@@ -226,14 +229,16 @@ object Client {
         useClient(path.authority) { client ->
             val files = client.mlistDirCompat(path.remotePath)
                 ?: client.throwNegativeReplyCodeException()
-            return files.mapNotNull { file ->
-                if (file.name == "." || file.name == "..") {
-                    return@mapNotNull null
-                }
-                path.resolve(file.name).also { directoryFilesCache[it] = file }
-            }
+            return resolveListedFiles(path, files)
         }
     }
+
+    internal fun resolveListedFiles(path: Path, files: Array<FTPFile>): List<Path> =
+        files.asSequence()
+            .filter { it.name != "." && it.name != ".." }
+            .withValidEntryNames(path as ByteStringListPath<*>) { it.name.toByteString() }
+            .map { file -> path.resolve(file.name).also { directoryFilesCache[it] = file } }
+            .toList()
 
     @Throws(IOException::class)
     fun listFileOrNull(path: Path, noFollowLinks: Boolean): FTPFile? =
