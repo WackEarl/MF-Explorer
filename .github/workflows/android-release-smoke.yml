@@ -137,6 +137,9 @@ jobs:
     # The audio player finds two events of Player.Listener by name; R8 must not rename them.
     - name: Check that R8 kept the listener names of the audio player
       run: .github/scripts/check-r8-listener-names.sh app/build/outputs/mapping/release/mapping.txt
+    # Android's default keystore type comes from the "BC" provider, which the app replaces.
+    - name: Check that R8 kept the default keystore
+      run: .github/scripts/check-r8-keystore.sh app/build/outputs/mapping/release/mapping.txt
     # The emulator needs KVM; GitHub-hosted Linux runners provide it but with restricted rights.
     - name: Enable KVM
       run: |

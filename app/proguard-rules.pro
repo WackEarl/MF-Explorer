@@ -85,6 +85,11 @@
 -keep class org.bouncycastle.jcajce.provider.symmetric.PBEPBKDF2** { *; }
 -keep class org.bouncycastle.jcajce.provider.symmetric.OpenSSLPBKDF** { *; }
 -keep class org.bouncycastle.jcajce.provider.symmetric.SCRYPT** { *; }
+# BouncyCastleProvider replaces the "BC" provider of Android, so it must also offer the default
+# keystore type of Android (BKS). Without it no TLS context can be created.
+-keep class org.bouncycastle.jcajce.provider.keystore.BC { *; }
+-keep class org.bouncycastle.jcajce.provider.keystore.BC$* { *; }
+-keep class org.bouncycastle.jcajce.provider.keystore.bc.** { *; }
 
 # SMBJ
 -dontwarn javax.el.**
