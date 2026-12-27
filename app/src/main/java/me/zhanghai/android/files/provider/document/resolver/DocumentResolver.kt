@@ -16,12 +16,16 @@ import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import androidx.annotation.RequiresApi
 import java8.nio.file.NoSuchFileException
+import java8.nio.file.Path as Java8Path
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import me.zhanghai.android.files.app.contentResolver
 import me.zhanghai.android.files.compat.DocumentsContractCompat
 import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.provider.common.OmittedEntries
 import me.zhanghai.android.files.provider.common.copyTo
+import me.zhanghai.android.files.provider.common.isValidEntryName
+import me.zhanghai.android.files.provider.common.toByteString
 import me.zhanghai.android.files.provider.content.resolver.Resolver
 import me.zhanghai.android.files.provider.content.resolver.ResolverException
 import me.zhanghai.android.files.provider.content.resolver.getLong
@@ -39,6 +43,9 @@ import kotlin.coroutines.resume
 import me.zhanghai.android.files.util.logFailure
 
 object DocumentResolver {
+    /** DIVISION SLASH, stands for a slash in a display name. */
+    private const val DISPLAY_NAME_SLASH = '\u2215'
+
     // @see com.android.shell.BugreportStorageProvider#AUTHORITY
     private const val BUGREPORT_STORAGE_PROVIDER_AUTHORITY = "com.android.shell.documents"
     // @see com.android.mtp.MtpDocumentsProvider#AUTHORITY
@@ -405,22 +412,34 @@ object DocumentResolver {
                     cursor.waitUntilChanged()
                     return@use
                 }
-                val childrenPaths = mutableListOf<Path>()
-                while (cursor.moveToNext()) {
-                    val childDocumentId = cursor.requireString(
-                        DocumentsContract.Document.COLUMN_DOCUMENT_ID
-                    )
-                    val childDisplayName = cursor.requireString(
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME
-                    )
-                    val childPath = parentPath.resolve(childDisplayName)
-                    pathDocumentIdCache[childPath] = childDocumentId
-                    directoryCursorCache[childPath] = cursor.toRowCursor()
-                    childrenPaths += childPath
-                }
-                return childrenPaths
+                return readChildren(parentPath, cursor)
             }
         }
+    }
+
+    @Throws(ResolverException::class)
+    private fun readChildren(parentPath: Path, cursor: Cursor): List<Path> {
+        val childrenPaths = mutableListOf<Path>()
+        var hasOmitted = false
+        while (cursor.moveToNext()) {
+            val childDocumentId = cursor.requireString(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID
+            )
+            val childDisplayName = cursor.requireString(
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME
+            )
+            val childName = childDisplayName.toEntryNameOrNull()
+            if (childName == null) {
+                hasOmitted = true
+                continue
+            }
+            val childPath = parentPath.resolve(childName)
+            pathDocumentIdCache[childPath] = childDocumentId
+            directoryCursorCache[childPath] = cursor.toRowCursor()
+            childrenPaths += childPath
+        }
+        OmittedEntries.update(parentPath as Java8Path, hasOmitted)
+        return childrenPaths
     }
 
     @Throws(ResolverException::class)
@@ -553,9 +572,10 @@ object DocumentResolver {
                 val childDisplayName = cursor.requireString(
                     DocumentsContract.Document.COLUMN_DISPLAY_NAME
                 )
-                val childPath = parentPath.resolve(childDisplayName)
+                val childName = childDisplayName.toEntryNameOrNull() ?: continue
+                val childPath = parentPath.resolve(childName)
                 pathDocumentIdCache[childPath] = childDocumentId
-                if (childDisplayName == displayName) {
+                if (childName == displayName) {
                     return childDocumentId
                 }
             }
@@ -564,6 +584,13 @@ object DocumentResolver {
             FileNotFoundException("Cannot find document ID for ${parentPath.resolve(displayName)}")
         )
     }
+
+    /**
+     * The name for a document in a path. A display name is free text and may contain a slash, which
+     * is replaced by a similar character. Null when the display name cannot be used at all.
+     */
+    private fun String.toEntryNameOrNull(): String? =
+        replace('/', DISPLAY_NAME_SLASH).takeIf { it.toByteString().isValidEntryName() }
 
     @Throws(ResolverException::class)
     fun query(uri: Uri, projection: Array<out String?>?, sortOrder: String?): Cursor {

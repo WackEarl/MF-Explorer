@@ -33,9 +33,12 @@ import java.util.Collections
 import java.util.WeakHashMap
 import java8.nio.channels.SeekableByteChannel
 import me.zhanghai.android.files.app.okHttpClient
+import me.zhanghai.android.files.provider.common.ByteStringListPath
 import me.zhanghai.android.files.provider.common.LocalWatchService
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedOutputStream
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedSeekableByteChannel
+import me.zhanghai.android.files.provider.common.toByteString
+import me.zhanghai.android.files.provider.common.withValidEntryNames
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -152,25 +155,32 @@ object Client {
         }
 
     @Throws(DavException::class)
-    fun findCollectionMembers(path: Path): List<Path> =
-        buildList {
-            try {
-                DavCollection(getClient(path.authority), path.url)
-                    .propfind(1, *FILE_PROPERTIES) { response, relation ->
-                        if (relation != Response.HrefRelation.MEMBER) {
-                            return@propfind
-                        }
-                        this += path.resolve(response.hrefName())
-                            .also {
-                                if (response.isSuccess()) {
-                                    collectionMemberCache[it] = response
-                                }
-                            }
+    fun findCollectionMembers(path: Path): List<Path> {
+        val responses = mutableListOf<Response>()
+        try {
+            DavCollection(getClient(path.authority), path.url)
+                .propfind(1, *FILE_PROPERTIES) { response, relation ->
+                    if (relation == Response.HrefRelation.MEMBER) {
+                        responses += response
                     }
-            } catch (e: IOException) {
-                throw e.toDavException()
-            }
+                }
+        } catch (e: IOException) {
+            throw e.toDavException()
         }
+        return resolveListedMembers(path, responses)
+    }
+
+    internal fun resolveListedMembers(path: Path, responses: List<Response>): List<Path> =
+        responses.asSequence()
+            .withValidEntryNames(path as ByteStringListPath<*>) { it.hrefName().toByteString() }
+            .map { response ->
+                path.resolve(response.hrefName()).also {
+                    if (response.isSuccess()) {
+                        collectionMemberCache[it] = response
+                    }
+                }
+            }
+            .toList()
 
     @Throws(DavException::class)
     fun findPropertiesOrNull(path: Path, noFollowLinks: Boolean): Response? =

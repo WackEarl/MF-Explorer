@@ -210,7 +210,7 @@ class RestoreFromTrashJob(
         for (child in children) {
             restore(child, target.resolve(child.fileName.toString()))
         }
-        if (source.newDirectoryStream().use { it.toList() }.isEmpty()) {
+        if (source.isEmptyDirectory()) {
             source.delete()
         }
     }

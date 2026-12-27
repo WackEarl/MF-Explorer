@@ -6,16 +6,20 @@
 package me.zhanghai.android.files.provider.sftp.client
 
 import java8.nio.channels.SeekableByteChannel
+import me.zhanghai.android.files.provider.common.ByteStringListPath
 import me.zhanghai.android.files.provider.common.LocalWatchService
 import me.zhanghai.android.files.provider.common.ManagedConnectionCache
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedSeekableByteChannel
 import me.zhanghai.android.files.provider.common.ReleasingSeekableByteChannel
+import me.zhanghai.android.files.provider.common.toByteString
+import me.zhanghai.android.files.provider.common.withValidEntryNames
 import me.zhanghai.android.files.util.closeSafe
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.FileMode
 import net.schmizz.sshj.sftp.OpenMode
 import net.schmizz.sshj.sftp.RemoteFile
+import net.schmizz.sshj.sftp.RemoteResourceInfo
 import net.schmizz.sshj.sftp.RenameFlags
 import net.schmizz.sshj.sftp.Response
 import net.schmizz.sshj.sftp.SFTPClient
@@ -198,12 +202,18 @@ object Client {
                 throw ClientException(e)
             }
         }
-        return files.map { file ->
-            // The attributes here are from lstat().
-            // https://github.com/openssh/openssh-portable/blob/71241fc05db4bbb11bb29340b44b92e2575373d8/sftp-server.c#L1110
-            path.resolve(file.name).also { directoryFileAttributesCache[it] = file.attributes }
-        }
+        return resolveListedFiles(path, files)
     }
+
+    internal fun resolveListedFiles(path: Path, files: List<RemoteResourceInfo>): List<Path> =
+        files.asSequence()
+            .withValidEntryNames(path as ByteStringListPath<*>) { it.name.toByteString() }
+            .map { file ->
+                // The attributes here are from lstat().
+                // https://github.com/openssh/openssh-portable/blob/71241fc05db4bbb11bb29340b44b92e2575373d8/sftp-server.c#L1110
+                path.resolve(file.name).also { directoryFileAttributesCache[it] = file.attributes }
+            }
+            .toList()
 
     @Throws(ClientException::class)
     fun setstat(path: Path, attributes: FileAttributes) {

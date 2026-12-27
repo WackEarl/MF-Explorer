@@ -15,6 +15,7 @@ import me.zhanghai.android.files.debuglog.DebugLog
 import me.zhanghai.android.files.debuglog.DiagnosticLines
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.LocalWatchService
+import me.zhanghai.android.files.provider.common.withValidEntryNames
 import me.zhanghai.android.files.provider.nfs.NfsPath
 import me.zhanghai.android.files.util.LogRedaction
 import java.io.File
@@ -29,6 +30,7 @@ import java.util.concurrent.locks.ReentrantLock
  */
 internal object Client {
     private const val TAG = "NfsClient"
+    private const val LISTED_STAT_SIZE = 11
 
     private val table = MountTable<Authority, Mount>()
 
@@ -581,16 +583,8 @@ internal object Client {
                 directory.toString()
             )
             listNanos = System.nanoTime() - listStart
-            withAttributes = 0
-            names.mapIndexed { index, name ->
-                val child = directory.resolve(ByteString(name))
-                val values = stats.getOrNull(index)
-                if (values != null && values.size >= 11 && values[0] == 0L && values[1] != 0L) {
-                    child.cacheListedStat(NfsStat(values))
-                    withAttributes++
-                }
-                child
-            }
+            withAttributes = stats.count { it.hasListedAttributes() }
+            resolveListedNames(directory, names, stats)
         }
         if (logEnabled) {
             DebugLog.write(
@@ -602,6 +596,25 @@ internal object Client {
         }
         return children
     }
+
+    /** [stats] has the attributes for the name at the same index, as far as the server sent them. */
+    internal fun resolveListedNames(
+        directory: NfsPath,
+        names: List<ByteArray>,
+        stats: List<LongArray?>
+    ): List<NfsPath> =
+        names.asSequence().withIndex()
+            .withValidEntryNames(directory) { ByteString(it.value) }
+            .map { (index, name) ->
+                directory.resolve(ByteString(name)).also { child ->
+                    stats.getOrNull(index)?.takeIf { it.hasListedAttributes() }
+                        ?.let { child.cacheListedStat(NfsStat(it)) }
+                }
+            }
+            .toList()
+
+    private fun LongArray?.hasListedAttributes(): Boolean =
+        this != null && size >= LISTED_STAT_SIZE && this[0] == 0L && this[1] != 0L
 
     fun stat(path: Path, noFollowLinks: Boolean): NfsStat {
         if (noFollowLinks && path is NfsPath) {

@@ -33,6 +33,7 @@ import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.ByteStringListPath
 import me.zhanghai.android.files.provider.common.ByteStringListPathCreator
 import me.zhanghai.android.files.provider.common.toByteString
+import me.zhanghai.android.files.provider.common.withValidEntryNames
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -67,6 +68,12 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
 
     /** Whether deleting a directory deletes its content too, as WebDAV and some documents do. */
     var deletesRecursively = false
+
+    /** Names a listing returns in addition to the real children, by the path of the directory. */
+    val listedNames = mutableMapOf<String, List<String>>()
+
+    /** Whether a listing checks the names of its entries, as the network providers do. */
+    var checksEntryNames = false
 
     /** Ordered log of the operations that changed the tree, e.g. "delete /dir/file.txt". */
     val operations = mutableListOf<String>()
@@ -172,8 +179,19 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
                 .filter { k ->
                     k != "/" && k.startsWith(prefix) && '/' !in k.removePrefix(prefix)
                 }
-                .map { fileSystem.path(it) }
+                .map { it.removePrefix(prefix).toByteString() }
+                .plus(listedNames[key(directory)].orEmpty().map { it.toByteString() })
+                .asSequence()
+                .let { names ->
+                    if (checksEntryNames) {
+                        names.withValidEntryNames(directory as TestPath) { it }
+                    } else {
+                        names
+                    }
+                }
+                .map { (directory as TestPath).resolve(it) }
                 .filter { filter.accept(it) }
+                .toList()
             return object : DirectoryStream<Path> {
                 override fun iterator(): MutableIterator<Path> = children.toMutableList().iterator()
                 override fun close() {}
