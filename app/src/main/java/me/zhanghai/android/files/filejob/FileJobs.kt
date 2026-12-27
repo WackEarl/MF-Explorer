@@ -53,6 +53,7 @@ import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.ByteStringBuilder
 import me.zhanghai.android.files.provider.common.InvalidFileNameException
+import me.zhanghai.android.files.provider.common.OmittedEntries
 import me.zhanghai.android.files.provider.common.PosixFileModeBit
 import me.zhanghai.android.files.provider.common.PosixFileStore
 import me.zhanghai.android.files.provider.common.PosixGroup
@@ -1130,7 +1131,7 @@ class MoveFileJob(private val sources: List<Path>, private val targetDirectory: 
                 if (exception != null) {
                     throw exception
                 }
-                if (directory in directoriesToKeep
+                if (directory in directoriesToKeep || directory in OmittedEntries
                     || !delete(directory, null, actionAllInfo, true)) {
                     directoriesToKeep.addParentOf(directory)
                 }

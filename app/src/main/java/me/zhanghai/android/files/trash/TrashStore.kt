@@ -11,6 +11,7 @@ import java8.nio.file.LinkOption
 import java8.nio.file.Path
 import java8.nio.file.StandardCopyOption
 import java8.nio.file.attribute.BasicFileAttributes
+import me.zhanghai.android.files.provider.common.OmittedEntries
 import me.zhanghai.android.files.provider.common.createDirectory
 import me.zhanghai.android.files.provider.common.delete
 import me.zhanghai.android.files.provider.common.exists
@@ -149,7 +150,7 @@ class TrashStore(
                 if (name == ITEM_DIRECTORY_NAME &&
                     child.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
                         .isDirectory &&
-                    child.newDirectoryStream().use { it.toList() }.isEmpty()
+                    child.isEmptyDirectory()
                 ) {
                     continue
                 }
@@ -420,6 +421,11 @@ class TrashStore(
                 path.split('/').none { it.isEmpty() || it == "." || it == ".." }
     }
 }
+
+/** Whether a listing of this directory has no entries and left none out. */
+@Throws(IOException::class)
+internal fun Path.isEmptyDirectory(): Boolean =
+    newDirectoryStream().use { it.toList() }.isEmpty() && this !in OmittedEntries
 
 /** Removes a container that was not filled, with the item subfolder and metadata in it. */
 @Throws(IOException::class)
