@@ -65,6 +65,9 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
     /** Whether a move may replace an existing target, as POSIX rename does. */
     var moveReplacesExisting = true
 
+    /** Whether deleting a directory deletes its content too, as WebDAV and some documents do. */
+    var deletesRecursively = false
+
     /** Ordered log of the operations that changed the tree, e.g. "delete /dir/file.txt". */
     val operations = mutableListOf<String>()
 
@@ -191,6 +194,9 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
             onDelete?.invoke(k)
             if (nodes.remove(k) == null) {
                 throw NoSuchFileException(k)
+            }
+            if (deletesRecursively) {
+                nodes.keys.removeAll { it.startsWith("$k/") }
             }
             operations += "delete $k"
         }
