@@ -170,22 +170,22 @@ class VideoGestureLayout @JvmOverloads constructor(
 
     override fun onFinishInflate() {
         super.onFinishInflate()
-        ensureUnclippedSurfaceParent()
+        ensureUnclippedSurfaceParents()
     }
 
     /**
-     * Media3 places [videoSurface] inside an AspectRatioFrameLayout sized to the letterboxed video.
-     * Disable clipping on that parent so a zoomed surface expands across the full PlayerView
-     * instead of being cut off at the letterbox edges. PlayerView itself remains clipped to the
-     * full screen.
+     * Media3 places [videoSurface] inside an AspectRatioFrameLayout sized to the letterboxed video,
+     * and that frame inside PlayerView. A view is clipped to its own bounds when its parent clips
+     * its children, so clipping is disabled on every parent of the surface below this layout:
+     * on the frame for the surface, and on PlayerView for the frame. This layout keeps clipping
+     * its children, which limits a zoomed video to the player area.
      */
-    private fun ensureUnclippedSurfaceParent() {
-        val parent = videoSurface?.parent as? ViewGroup ?: return
-        if (parent.clipChildren) {
+    private fun ensureUnclippedSurfaceParents() {
+        var parent = videoSurface?.parent as? ViewGroup
+        while (parent != null && parent !== this) {
             parent.clipChildren = false
-        }
-        if (parent.clipToPadding) {
             parent.clipToPadding = false
+            parent = parent.parent as? ViewGroup
         }
     }
 
@@ -324,7 +324,7 @@ class VideoGestureLayout @JvmOverloads constructor(
 
     private fun applyZoom() {
         val surface = videoSurface ?: return
-        ensureUnclippedSurfaceParent()
+        ensureUnclippedSurfaceParents()
         surface.scaleX = zoom.scale
         surface.scaleY = zoom.scale
         surface.translationX = zoom.translationX

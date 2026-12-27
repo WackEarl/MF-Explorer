@@ -342,28 +342,45 @@ class VideoPlayerActivityTest {
 
     @androidx.annotation.OptIn(UnstableApi::class)
     @Test
-    fun zoomedVideoIsNotClippedToTheLetterboxFrame() {
+    fun zoomedVideoIsClippedToThePlayerAreaOnlyAndNotToTheLetterboxFrame() {
         val controller = start()
         val activity = controller.get()
-        val playerView = activity.findViewById<PlayerView>(R.id.playerView)
-        val surface = playerView.videoSurfaceView
-        assertNotNull(surface)
-        val contentFrame = surface!!.parent as ViewGroup
+        val gestureLayout = activity.findViewById<VideoGestureLayout>(R.id.gestureLayout)
+        assertOnlyTheGestureLayoutClipsTheVideo(gestureLayout)
 
-        assertFalse(
-            "exo_content_frame must not clip the zoomed surface to the letterbox bounds",
-            contentFrame.clipChildren
-        )
-        assertFalse(
-            "exo_content_frame must not clip to padding",
-            contentFrame.clipToPadding
-        )
-        assertTrue(
-            "PlayerView still clips the zoomed video to the full screen",
-            playerView.clipChildren
-        )
+        send(gestureLayout, touch(1_000L, 1_000L, MotionEvent.ACTION_DOWN, 200f))
+        send(gestureLayout, touch(1_000L, 1_010L, secondPointerDown, 200f, 300f))
+        send(gestureLayout, touch(1_000L, 1_030L, MotionEvent.ACTION_MOVE, 150f, 350f))
+        send(gestureLayout, touch(1_000L, 1_050L, MotionEvent.ACTION_MOVE, 50f, 450f))
+        send(gestureLayout, touch(1_000L, 1_070L, secondPointerUp, 50f, 450f))
+        send(gestureLayout, touch(1_000L, 1_090L, MotionEvent.ACTION_UP, 50f))
+
+        assertTrue("the pinch must zoom the video", gestureLayout.zoom.isZoomed)
+        assertOnlyTheGestureLayoutClipsTheVideo(gestureLayout)
         controller.pause().stop().destroy()
     }
+
+    /**
+     * A view is clipped to its own bounds when its parent clips its children. So the letterbox
+     * frame around the surface only stops cutting off the video when PlayerView does not clip its
+     * children either.
+     */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun assertOnlyTheGestureLayoutClipsTheVideo(gestureLayout: VideoGestureLayout) {
+        val playerView = gestureLayout.findViewById<PlayerView>(R.id.playerView)
+        val parents = generateSequence(playerView.videoSurfaceView!!.parent as ViewGroup) {
+            it.parent as ViewGroup
+        }.takeWhile { it !== gestureLayout }.toList()
+        assertTrue("PlayerView must be a parent of the surface", playerView in parents)
+        assertTrue("the letterbox frame must be a parent of the surface", parents.size >= 2)
+        for (parent in parents) {
+            val name = parent.javaClass.simpleName
+            assertFalse("$name must not clip its children", parent.clipChildren)
+            assertFalse("$name must not clip to its padding", parent.clipToPadding)
+        }
+        assertTrue("the video must stay inside the player area", gestureLayout.clipChildren)
+    }
+
     @Test
     fun globalLoopAndSpeedDefaultsAreOffAndNormal() {
         assertFalse(AppSettings.VIDEO_PLAYER_LOOP.valueCompat)
