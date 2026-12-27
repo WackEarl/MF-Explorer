@@ -1,0 +1,8 @@
+- Moving or deleting a folder keeps skipped files.
+- Moving from a document source keeps folders that could not be listed completely.
+- An FTP download aborted by the server is reported as an error.
+- Connecting to a WebDAV server no longer crashes the app.
+- Text editor saves only after the file has loaded.
+- Stricter checks of names in directory listings and of FTP commands.
+- Settings screen keeps its restart state in memory.
+- Release candidate: not a final release.
