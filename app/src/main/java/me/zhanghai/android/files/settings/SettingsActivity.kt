@@ -15,24 +15,18 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.fragment.app.add
 import androidx.fragment.app.commit
-import kotlinx.parcelize.Parcelize
-import kotlinx.parcelize.WriteWith
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.theme.custom.CustomThemeHelper.OnThemeChangedListener
 import me.zhanghai.android.files.theme.night.NightModeHelper.OnNightModeChangedListener
-import me.zhanghai.android.files.util.BundleParceler
-import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.createIntent
-import me.zhanghai.android.files.util.getArgsOrNull
-import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.startActivitySafe
 
 class SettingsActivity : AppActivity(), OnThemeChangedListener, OnNightModeChangedListener {
     private var isRestarting = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val args = intent.extras?.getArgsOrNull<Args>()
-        val savedInstanceState = savedInstanceState ?: args?.savedInstanceState
+        val savedInstanceState = savedInstanceState ?: restartState
+        restartState = null
         super.onCreate(savedInstanceState)
 
         // Calls ensureSubDecor().
@@ -64,11 +58,11 @@ class SettingsActivity : AppActivity(), OnThemeChangedListener, OnNightModeChang
     }
 
     private fun restart() {
-        val savedInstanceState = Bundle().apply {
+        restartState = Bundle().apply {
             onSaveInstanceState(this)
         }
         finish()
-        val intent = SettingsActivity::class.createIntent().putArgs(Args(savedInstanceState))
+        val intent = SettingsActivity::class.createIntent()
         startActivitySafe(intent)
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         isRestarting = true
@@ -95,6 +89,9 @@ class SettingsActivity : AppActivity(), OnThemeChangedListener, OnNightModeChang
         return isRestarting || super.dispatchGenericMotionEvent(event)
     }
 
-    @Parcelize
-    class Args(val savedInstanceState: @WriteWith<BundleParceler> Bundle?) : ParcelableArgs
+    companion object {
+        // Handed from restart() to the next onCreate(). It stays in memory, so that the screen
+        // takes no state from an intent.
+        private var restartState: Bundle? = null
+    }
 }
