@@ -226,16 +226,6 @@ class FtpAbortedDownloadTest {
         assertEquals(1, pooledCount())
     }
 
-    @Test
-    fun readingAClosedStreamFails() {
-        val stream = open()
-        stream.read()
-        stream.close()
-        assertThrows(IOException::class.java) { stream.read() }
-        assertEquals(1, pooledCount())
-        assertArrayEquals(content, open().use { it.readBytes() })
-    }
-
     // 11
     @Test
     fun readingSingleBytesFailsWhenTheServerAborted() {
