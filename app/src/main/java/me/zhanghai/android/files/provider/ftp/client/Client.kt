@@ -176,23 +176,31 @@ object Client {
 
     @Throws(IOException::class)
     fun deleteFile(path: Path) {
-        useClient(path.authority) { client ->
-            if (!client.deleteFile(path.remotePath)) {
-                client.throwNegativeReplyCodeException()
+        try {
+            useClient(path.authority) { client ->
+                if (!client.deleteFile(path.remotePath)) {
+                    client.throwNegativeReplyCodeException()
+                }
             }
+        } finally {
+            // The server may have deleted it even if the reply got lost.
+            directoryFilesCache -= path
         }
-        directoryFilesCache -= path
         LocalWatchService.onEntryDeleted(path as Java8Path)
     }
 
     @Throws(IOException::class)
     fun deleteDirectory(path: Path) {
-        useClient(path.authority) { client ->
-            if (!client.removeDirectory(path.remotePath)) {
-                client.throwNegativeReplyCodeException()
+        try {
+            useClient(path.authority) { client ->
+                if (!client.removeDirectory(path.remotePath)) {
+                    client.throwNegativeReplyCodeException()
+                }
             }
+        } finally {
+            // The server may have deleted it even if the reply got lost.
+            directoryFilesCache -= path
         }
-        directoryFilesCache -= path
         LocalWatchService.onEntryDeleted(path as Java8Path)
     }
 

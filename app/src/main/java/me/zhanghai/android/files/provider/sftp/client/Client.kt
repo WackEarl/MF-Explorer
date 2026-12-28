@@ -182,14 +182,18 @@ object Client {
 
     @Throws(ClientException::class)
     fun rmdir(path: Path) {
-        withClient(path.authority) { client ->
-            try {
-                client.rmdir(path.remotePath)
-            } catch (e: IOException) {
-                throw ClientException(e)
+        try {
+            withClient(path.authority) { client ->
+                try {
+                    client.rmdir(path.remotePath)
+                } catch (e: IOException) {
+                    throw ClientException(e)
+                }
             }
+        } finally {
+            // The server may have deleted it even if the reply got lost.
+            directoryFileAttributesCache -= path
         }
-        directoryFileAttributesCache -= path
         LocalWatchService.onEntryDeleted(path as Java8Path)
     }
 
@@ -260,14 +264,18 @@ object Client {
 
     @Throws(ClientException::class)
     fun unlink(path: Path) {
-        withClient(path.authority) { client ->
-            try {
-                client.rm(path.remotePath)
-            } catch (e: IOException) {
-                throw ClientException(e)
+        try {
+            withClient(path.authority) { client ->
+                try {
+                    client.rm(path.remotePath)
+                } catch (e: IOException) {
+                    throw ClientException(e)
+                }
             }
+        } finally {
+            // The server may have deleted it even if the reply got lost.
+            directoryFileAttributesCache -= path
         }
-        directoryFileAttributesCache -= path
         LocalWatchService.onEntryDeleted(path as Java8Path)
     }
 

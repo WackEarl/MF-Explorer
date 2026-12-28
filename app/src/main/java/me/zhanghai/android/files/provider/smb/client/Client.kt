@@ -327,27 +327,31 @@ object Client {
     @Throws(ClientException::class)
     fun delete(path: Path) {
         val sharePath = path.sharePath ?: throw ClientException("$path does not have a share path")
-        withSession(path.authority) { session ->
-            val share = getDiskShare(session, sharePath.name)
-            val diskEntry = try {
-                share.open(
-                    sharePath.path, enumSetOf(AccessMask.DELETE), null, SMB2ShareAccess.ALL,
-                    SMB2CreateDisposition.FILE_OPEN, enumSetOf(
-                        SMB2CreateOptions.FILE_DELETE_ON_CLOSE,
-                        SMB2CreateOptions.FILE_OPEN_REPARSE_POINT
+        try {
+            withSession(path.authority) { session ->
+                val share = getDiskShare(session, sharePath.name)
+                val diskEntry = try {
+                    share.open(
+                        sharePath.path, enumSetOf(AccessMask.DELETE), null, SMB2ShareAccess.ALL,
+                        SMB2CreateDisposition.FILE_OPEN, enumSetOf(
+                            SMB2CreateOptions.FILE_DELETE_ON_CLOSE,
+                            SMB2CreateOptions.FILE_OPEN_REPARSE_POINT
+                        )
                     )
-                )
-            } catch (e: SMBRuntimeException) {
-                if (e is SMBApiException && e.status == NtStatus.STATUS_DELETE_PENDING) {
-                    return
+                } catch (e: SMBRuntimeException) {
+                    if (e is SMBApiException && e.status == NtStatus.STATUS_DELETE_PENDING) {
+                        return
+                    }
+                    throw ClientException(e)
                 }
-                throw ClientException(e)
+                try {
+                    diskEntry.close()
+                } catch (e: SMBRuntimeException) {
+                    throw ClientException(e)
+                }
             }
-            try {
-                diskEntry.close()
-            } catch (e: SMBRuntimeException) {
-                throw ClientException(e)
-            }
+        } finally {
+            // The server may have deleted it even if the reply got lost.
             directoryFileInformationCache -= path
         }
     }
