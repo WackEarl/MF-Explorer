@@ -32,6 +32,8 @@ import java8.nio.file.spi.FileSystemProvider
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.ByteStringListPath
 import me.zhanghai.android.files.provider.common.ByteStringListPathCreator
+import me.zhanghai.android.files.provider.common.Searchable
+import me.zhanghai.android.files.provider.common.WalkFileTreeSearchable
 import me.zhanghai.android.files.provider.common.toByteString
 import me.zhanghai.android.files.provider.common.withValidEntryNames
 import java.io.ByteArrayOutputStream
@@ -75,6 +77,12 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
     /** Whether a listing checks the names of its entries, as the network providers do. */
     var checksEntryNames = false
 
+    /** Called before a directory is listed; may block or throw to break the listing. */
+    var onList: ((path: String) -> Unit)? = null
+
+    /** Called before attributes are read; may block or throw to break the lookup. */
+    var onReadAttributes: ((path: String) -> Unit)? = null
+
     /** Ordered log of the operations that changed the tree, e.g. "delete /dir/file.txt". */
     val operations = mutableListOf<String>()
 
@@ -104,7 +112,14 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
 
     private inner class TestFileSystemProvider(
         private val fileSystem: TestFileSystem
-    ) : FileSystemProvider() {
+    ) : FileSystemProvider(), Searchable {
+        override fun search(
+            directory: Path,
+            query: String,
+            intervalMillis: Long,
+            listener: (List<Path>) -> Unit
+        ) = WalkFileTreeSearchable.search(directory, query, intervalMillis, listener)
+
         override fun getScheme(): String = this@TestFileSystem.scheme
 
         override fun newFileSystem(uri: URI, env: Map<String, *>): FileSystem = unsupported()
@@ -170,6 +185,7 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
             filter: DirectoryStream.Filter<in Path>
         ): DirectoryStream<Path> {
             val dirKey = key(directory).trimEnd('/')
+            onList?.invoke(dirKey)
             val dirNode = node(directory)
             if (!dirNode.isDirectory) {
                 throw IOException("Not a directory: $directory")
@@ -295,6 +311,7 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
             type: Class<A>,
             vararg options: LinkOption
         ): A {
+            onReadAttributes?.invoke(key(path))
             @Suppress("UNCHECKED_CAST")
             return attributes(node(path)) as A
         }

@@ -124,7 +124,7 @@ class FakeFtpServer(
 
         private fun serveFileCommand(command: String, argument: String) {
             when (command) {
-                "MLST" -> mlstReply?.let { reply(*it.toTypedArray()) } ?: describe(argument)
+                "MLST" -> describe(argument)
                 "SIZE" -> reply(files[argument]?.let { "213 ${it.size}" } ?: NO_SUCH_FILE)
                 "MKD" -> reply("257 Created")
                 "RMD" -> reply("250 Removed")
@@ -169,6 +169,7 @@ class FakeFtpServer(
         }
 
         private fun describe(path: String) {
+            mlstReply?.let { return reply(*it.toTypedArray()) }
             val file = files[path] ?: return reply(NO_SUCH_FILE)
             reply(
                 "250-Listing", " type=file;size=${file.size};modify=20260101000000; $path",

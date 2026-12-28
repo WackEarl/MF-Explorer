@@ -10,8 +10,19 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MediatorLiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import java.io.IOException
+import java8.nio.file.LinkOption
+import java8.nio.file.NoSuchFileException
 import java8.nio.file.Path
+import java8.nio.file.attribute.BasicFileAttributes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import me.zhanghai.android.files.file.FileItem
+import me.zhanghai.android.files.provider.common.readAttributes
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.filelist.FileSortOptions.By
 import me.zhanghai.android.files.filelist.FileSortOptions.Order
@@ -21,6 +32,7 @@ import me.zhanghai.android.files.util.CloseableLiveData
 import me.zhanghai.android.files.util.Failure
 import me.zhanghai.android.files.util.Stateful
 import me.zhanghai.android.files.util.Success
+import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.valueCompat
 import java.io.Closeable
 
@@ -166,6 +178,65 @@ class FileListViewModel : ViewModel() {
         }
         removed.closeList()
         return true
+    }
+
+    private fun setCurrentPath(path: Path) {
+        // A check for a file in the folder that is being left must not count anymore.
+        if (createFileCheckDirectory.let { it != null && it != path }) {
+            cancelCreateFileTargetCheck()
+        }
+        currentPathMediator.value = path
+    }
+
+    private var createFileCheckJob: Job? = null
+    private var createFileCheckPath: Path? = null
+    private var createFileCheckDirectory: Path? = null
+
+    private val _createFileTargetLiveData = MutableLiveData<CreateFileTarget?>()
+    val createFileTargetLiveData: LiveData<CreateFileTarget?> = _createFileTargetLiveData
+
+    /**
+     * Looks up whether [path], a file to create in the current folder, is already there. The file
+     * list cannot tell: it may still be loading, have failed to load or show search results.
+     */
+    fun checkCreateFileTarget(path: Path) {
+        if (path == createFileCheckPath) {
+            return
+        }
+        cancelCreateFileTargetCheck()
+        createFileCheckPath = path
+        createFileCheckDirectory = currentPath
+        createFileCheckJob = viewModelScope.launch {
+            val mayExist = try {
+                runInterruptible(Dispatchers.IO) {
+                    path.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                }
+                true
+            } catch (ignored: NoSuchFileException) {
+                false
+            } catch (e: IOException) {
+                e.logFailure(LOG_TAG, "Cannot look up the file to create")
+                true
+            }
+            // An interrupted provider may fail with an IOException instead of being cancelled.
+            ensureActive()
+            _createFileTargetLiveData.value = CreateFileTarget(path, mayExist)
+        }
+    }
+
+    fun cancelCreateFileTargetCheck() {
+        createFileCheckJob?.cancel()
+        createFileCheckJob = null
+        createFileCheckPath = null
+        createFileCheckDirectory = null
+        _createFileTargetLiveData.value = null
+    }
+
+    /** Returns the result of the check, only once. */
+    fun takeCreateFileTarget(): CreateFileTarget? {
+        val target = _createFileTargetLiveData.value ?: return null
+        cancelCreateFileTargetCheck()
+        return target
     }
 
     private var searchSource: LiveData<SearchState>? = null
@@ -400,9 +471,9 @@ class FileListViewModel : ViewModel() {
         _fileListLiveData.suspendUpdates()
         try {
             trailSource = retarget(currentPathMediator, trailSource, tab.trailLiveData) {
-                currentPathMediator.value = it.currentPath
+                setCurrentPath(it.currentPath)
             }
-            tab.trailLiveData.value?.let { currentPathMediator.value = it.currentPath }
+            tab.trailLiveData.value?.let { setCurrentPath(it.currentPath) }
             searchSource = retarget(searchStateMediator, searchSource, tab.searchStateLiveData) {
                 searchStateMediator.value = it
             }
@@ -470,6 +541,8 @@ class FileListViewModel : ViewModel() {
 
     companion object {
         const val MAX_TABS = 10
+
+        private const val LOG_TAG = "FileListViewModel"
 
         private val _pasteStateLiveData = MutableLiveData(PasteState())
     }
@@ -553,6 +626,9 @@ class FileListViewModel : ViewModel() {
         }
     }
 }
+
+/** Whether to ask before [path] is picked as the file to create. */
+data class CreateFileTarget(val path: Path, val mayExist: Boolean)
 
 data class FileTabs(
     val ids: List<Long>,

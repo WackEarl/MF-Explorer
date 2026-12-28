@@ -505,6 +505,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
         }
         viewModel.fileListLiveData.observe(viewLifecycleOwner) { onFileListChanged(it) }
+        viewModel.createFileTargetLiveData.observe(viewLifecycleOwner) {
+            onCreateFileTargetChecked()
+        }
         Settings.FILE_LIST_SHOW_HIDDEN_FILES.observe(viewLifecycleOwner) {
             onShowHiddenFilesChanged(it)
         }
@@ -1443,19 +1446,29 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         viewModel.clearSelectedFiles()
     }
 
-    private fun confirmReplaceFile(file: FileItem, setFileName: Boolean = true) {
-        if (setFileName) {
-            val fileName = file.name
-            binding.bottomCreateFileNameEdit.setText(fileName)
-            binding.bottomCreateFileNameEdit.setSelection(
-                0, fileName.asFileName().baseName.length
-            )
-        }
-        ConfirmReplaceFileDialogFragment.show(file, this)
+    private fun confirmReplaceFile(file: FileItem) {
+        viewModel.cancelCreateFileTargetCheck()
+        val fileName = file.name
+        binding.bottomCreateFileNameEdit.setText(fileName)
+        binding.bottomCreateFileNameEdit.setSelection(0, fileName.asFileName().baseName.length)
+        ConfirmReplaceFileDialogFragment.show(file.path, this)
     }
 
-    override fun replaceFile(file: FileItem) {
-        pickFiles(fileItemSetOf(file))
+    private fun onCreateFileTargetChecked() {
+        val target = viewModel.takeCreateFileTarget() ?: return
+        // The user has typed another name since, and that one has not been checked.
+        if (target.path.name != binding.bottomCreateFileNameEdit.text.toString()) {
+            return
+        }
+        if (target.mayExist) {
+            ConfirmReplaceFileDialogFragment.show(target.path, this)
+        } else {
+            pickPaths(linkedSetOf(target.path))
+        }
+    }
+
+    override fun replaceFile(path: Path) {
+        pickPaths(linkedSetOf(path))
     }
 
     private fun cutFiles(files: FileItemSet) {
@@ -1630,13 +1643,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 } else if (fileName.asFileNameOrNull() == null) {
                     showToast(R.string.file_list_create_file_name_error_invalid)
                 } else {
-                    val file = getFileWithName(fileName)
-                    if (file != null) {
-                        confirmReplaceFile(file, false)
-                    } else {
-                        val path = viewModel.currentPath.resolve(fileName)
-                        pickPaths(linkedSetOf(path))
-                    }
+                    viewModel.checkCreateFileTarget(viewModel.currentPath.resolve(fileName))
                 }
                 true
             }
