@@ -8,6 +8,7 @@ package me.zhanghai.android.files.provider.document
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import java8.nio.channels.FileChannel
 import java8.nio.channels.SeekableByteChannel
@@ -48,6 +49,7 @@ import me.zhanghai.android.files.provider.content.resolver.ResolverException
 import me.zhanghai.android.files.provider.document.resolver.DocumentResolver
 import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
 import java.io.OutputStream
 import java.net.URI
 
@@ -327,11 +329,47 @@ object DocumentFileSystemProvider : FileSystemProvider(), PathObservableProvider
         DocumentCopyMove.move(source, target, copyOptions)
     }
 
+    @Throws(IOException::class)
     override fun isSameFile(path: Path, path2: Path): Boolean {
         path as? DocumentPath ?: throw ProviderMismatchException(path.toString())
-        // TODO: DocumentsContract.findDocumentPath()?
-        return path == path2
+        // Two trees of one document source can overlap, so compare the documents.
+        return path == path2 || (path2 is DocumentPath
+            && path.treeUri.authority == path2.treeUri.authority
+            && path.queryDocumentId() == path2.queryDocumentId())
     }
+
+    /** Whether [path] is [directory] or is inside it, also when they are in different trees. */
+    @Throws(IOException::class)
+    internal fun isInDocument(directory: Path, path: Path): Boolean =
+        isSameFile(directory, path) || (directory is DocumentPath && path is DocumentPath
+            && directory.treeUri.authority == path.treeUri.authority
+            && isChildDocument(directory, path))
+
+    // The parents of the path don't help: its tree may start below the directory.
+    @Throws(IOException::class)
+    private fun isChildDocument(directory: DocumentPath, path: DocumentPath): Boolean =
+        try {
+            DocumentResolver.isChildDocument(
+                DocumentResolver.getDocumentUri(directory), DocumentResolver.getDocumentUri(path)
+            )
+        } catch (e: ResolverException) {
+            (e.cause as? InterruptedIOException)?.let { throw it }
+            throw e.toFileSystemException(directory.toString(), path.toString())
+        }
+
+    /** Whether two paths are in different trees of one document source. */
+    internal fun isInOtherTree(path: Path, path2: Path): Boolean =
+        path is DocumentPath && path2 is DocumentPath && path.treeUri != path2.treeUri
+            && path.treeUri.authority == path2.treeUri.authority
+
+    @Throws(IOException::class)
+    private fun DocumentPath.queryDocumentId(): String =
+        try {
+            DocumentsContract.getDocumentId(DocumentResolver.getDocumentUri(this))
+        } catch (e: ResolverException) {
+            (e.cause as? InterruptedIOException)?.let { throw it }
+            throw e.toFileSystemException(toString())
+        }
 
     override fun isHidden(path: Path): Boolean {
         path as? DocumentPath ?: throw ProviderMismatchException(path.toString())

@@ -26,6 +26,7 @@ import java8.nio.file.FileVisitResult
 import java8.nio.file.FileVisitor
 import java8.nio.file.Files
 import java8.nio.file.LinkOption
+import java8.nio.file.NoSuchFileException
 import java8.nio.file.Path
 import java8.nio.file.Paths
 import java8.nio.file.SimpleFileVisitor
@@ -109,6 +110,8 @@ import me.zhanghai.android.files.util.INTERNAL_VIDEO_PLAYER_CLASS_NAME
 import me.zhanghai.android.files.util.chooserWithOwnVideoPlayer
 import me.zhanghai.android.files.util.setOwnPdfViewerComponent
 import me.zhanghai.android.files.file.isPdf
+import me.zhanghai.android.files.provider.common.isSameFile
+import me.zhanghai.android.files.provider.document.DocumentFileSystemProvider
 import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
 import me.zhanghai.android.files.util.chooserWithOwnPdfViewer
 import me.zhanghai.android.files.util.showToast
@@ -1209,7 +1212,17 @@ private fun FileJob.copyOrMove(
     actionAllInfo: ActionAllInfo
 ): Boolean {
     val targetParent = target.parent
-    if (targetParent.startsWith(source)) {
+    var isIntoItself = targetParent.startsWith(source)
+    var isOverItself = source.startsWith(target)
+    // Two trees of one document source can name the same document by different paths.
+    if (DocumentFileSystemProvider.isInOtherTree(source, target)) {
+        isOverItself = isOverItself || isDocumentQueryTrue { source.isSameFile(target) }
+        isIntoItself = isIntoItself || isDocumentQueryTrue {
+            source.isDirectory(LinkOption.NOFOLLOW_LINKS)
+                && DocumentFileSystemProvider.isInDocument(source, targetParent)
+        }
+    }
+    if (isIntoItself) {
         // Don't allow copy/move into the source itself.
         if (actionAllInfo.skipCopyMoveIntoItself) {
             transferInfo.skipFile(source)
@@ -1249,7 +1262,7 @@ private fun FileJob.copyOrMove(
             else -> throw AssertionError(result.action)
         }
     }
-    if (source.startsWith(target)) {
+    if (isOverItself) {
         // Don't allow copy/move over the source itself or its ancestors.
         if (actionAllInfo.skipCopyMoveOverItself) {
             transferInfo.skipFile(source)
@@ -1396,6 +1409,22 @@ private fun FileJob.copyOrMove(
     } while (retry)
     return true
 }
+
+/** [query], or false when it fails, e.g. because the target doesn't exist yet. */
+@Throws(InterruptedIOException::class)
+private fun isDocumentQueryTrue(query: () -> Boolean): Boolean =
+    try {
+        query()
+    } catch (e: InterruptedIOException) {
+        throw e
+    } catch (ignored: NoSuchFileException) {
+        // Usually the target, which doesn't exist yet.
+        false
+    } catch (e: IOException) {
+        // DocumentCopyMove checks again before it removes anything.
+        e.logFailure(FAILURE_LOG_TAG, "Cannot compare documents")
+        false
+    }
 
 /**
  * The path of [source] when it is copied or moved to [name] in [targetDirectory], or null when the

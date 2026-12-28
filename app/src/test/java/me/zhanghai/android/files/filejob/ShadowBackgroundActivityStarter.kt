@@ -28,10 +28,10 @@ class ShadowBackgroundActivityStarter {
             args.listener(conflictReply(args), null, answerIsAll(args))
             return
         }
-        val reply = answer
-        if (reply != null) {
+        if (answer != null || errorReply != null) {
             // Answers an error dialog like a tap on one of its buttons would.
-            intent.extras!!.getArgs<FileJobErrorDialogFragment.Args>().listener(reply, errorAnswerIsAll)
+            val args = intent.extras!!.getArgs<FileJobErrorDialogFragment.Args>()
+            args.listener(errorReply?.invoke(args) ?: answer!!, errorAnswerIsAll)
             return
         }
         throw IllegalStateException(FAILURE_MESSAGE)
@@ -46,6 +46,9 @@ class ShadowBackgroundActivityStarter {
         /** When set, an error dialog is answered with this button instead of failing. */
         var answer: FileJobErrorAction? = null
 
+        /** When set, an error dialog is answered with the button this returns. */
+        var errorReply: ((FileJobErrorDialogFragment.Args) -> FileJobErrorAction)? = null
+
         /** Whether [answer] applies to all further errors. */
         var errorAnswerIsAll = false
 
@@ -58,6 +61,7 @@ class ShadowBackgroundActivityStarter {
         fun reset() {
             beforeFailure = null
             answer = null
+            errorReply = null
             errorAnswerIsAll = false
             conflictAnswer = null
             answerIsAll = { false }
