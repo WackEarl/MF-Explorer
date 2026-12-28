@@ -1,0 +1,8 @@
+- New: audio player with queue, shuffle, repeat, playback speed and cover art.
+- PDF viewer: page indicator, go to page, remembered reading position.
+- Connecting to a WebDAV server no longer crashes; FTPS works again.
+- Moving or deleting a folder keeps skipped files.
+- An aborted FTP download is reported as an error.
+- Text editor saves only after the file has loaded.
+- FTP server needs a password unless login is anonymous.
+- Safer storage of credentials and settings import.
