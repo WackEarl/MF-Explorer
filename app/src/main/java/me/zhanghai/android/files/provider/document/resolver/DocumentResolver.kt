@@ -266,6 +266,14 @@ object DocumentResolver {
         }
     }
 
+    @Throws(ResolverException::class)
+    fun isChildDocument(parentUri: Uri, uri: Uri): Boolean =
+        try {
+            DocumentsContract.isChildDocument(contentResolver, parentUri, uri)
+        } catch (e: Exception) {
+            throw ResolverException(e)
+        }
+
     fun isLocal(path: Path): Boolean {
         val authority = path.treeUri.authority
         return authority in LOCAL_AUTHORITIES

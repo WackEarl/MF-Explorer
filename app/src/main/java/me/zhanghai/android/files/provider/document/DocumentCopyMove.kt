@@ -7,6 +7,7 @@ package me.zhanghai.android.files.provider.document
 
 import android.net.Uri
 import java8.nio.file.FileAlreadyExistsException
+import java8.nio.file.FileSystemException
 import me.zhanghai.android.files.provider.common.CopyOptions
 import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.content.resolver.ResolverException
@@ -51,9 +52,23 @@ internal object DocumentCopyMove {
             copyOptions.progressListener?.invokeWithSize(targetUri)
             return targetUri
         }
+        // An atomic move gets here before FileJob could tell that two trees overlap.
+        val targetParent = target.parent
+        if (targetParent != null && DocumentFileSystemProvider.isInOtherTree(source, target)
+            && DocumentFileSystemProvider.isInDocument(source, targetParent)) {
+            throw FileSystemException(
+                source.toString(), target.toString(), "Cannot copy or move into itself"
+            )
+        }
         if (DocumentResolver.exists(target)) {
             if (!copyOptions.replaceExisting) {
                 throw FileAlreadyExistsException(target.toString())
+            }
+            // Removing the target must never remove the source.
+            if (DocumentFileSystemProvider.isSameFile(source, target)) {
+                throw FileSystemException(
+                    source.toString(), target.toString(), "Source and target are the same file"
+                )
             }
             try {
                 DocumentResolver.remove(target)
