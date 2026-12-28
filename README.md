@@ -13,6 +13,7 @@
 </p>
 
 <p align="center">
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
   <a href="#faq">FAQ</a> ·
@@ -31,6 +32,23 @@
 
 MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/MaterialFiles) by [Hai Zhang](https://github.com/zhanghai). It keeps the Material Design file manager at its core and focuses on working with files on servers and network storage.
 
+## Screenshots
+
+<table>
+<tr>
+<td width="25%" align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Folder tabs"><br>Folder tabs</td>
+<td width="25%" align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Photo grid"><br>Photo grid</td>
+<td width="25%" align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Image viewer"><br>Image viewer</td>
+<td width="25%" align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Audio player"><br>Audio player</td>
+</tr>
+<tr>
+<td width="25%" align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Video player"><br>Video player</td>
+<td width="25%" align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" alt="PDF viewer"><br>PDF viewer</td>
+<td width="25%" align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" alt="Add a storage"><br>Add a storage</td>
+<td width="25%" align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" alt="Dark mode"><br>Dark mode</td>
+</tr>
+</table>
+
 ## Features
 
 <table>
@@ -40,8 +58,8 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 **🌐 Network storage**
 - SFTP, with password or private key
 - SMB, with discovery of SMB servers on the local network
-- FTP and FTPS
-- WebDAV
+- FTP and FTPS, with implicit or explicit TLS
+- WebDAV, with password or access token
 - NFSv3, with pipelined reads
 - Timeouts for FTP and SFTP, so a silent server does not block the others
 - Cached connections are dropped when the network or a storage changes
@@ -51,16 +69,16 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 <td width="50%" valign="top">
 
 **🎬 Viewers**
-- Video player (AndroidX Media3) for local and network files, with A-B repeat, repeat of the whole video, slow motion down to 0.25× and pinch zoom with pan
+- Video player (AndroidX Media3) for local and network files, with A-B repeat, repeat of the whole video, speed from 0.25× to 2×, pinch zoom with pan, double tap to seek, swipes for position, brightness and volume, and a remembered position for files of five minutes or more
 - Audio player (AndroidX Media3) for local and network files, with a queue from the file list, shuffle, repeat of all or one, speed from 0.25× to 2×, the cover from the tags or from the folder, playback in the background with notification and lock screen controls, and a remembered position for files of five minutes or more
-- PDF viewer (AndroidX PDF) for local and network files; with SDK extension 13 also text search, text selection and password prompts, otherwise page rendering with "Open with" as a fallback
+- PDF viewer (AndroidX PDF) for local and network files, with a page indicator, go to page and a remembered reading position; with SDK extension 13 also text search, text selection and password prompts, otherwise page rendering with "Open with" as a fallback
 - Image viewer tuned for network shares:
   - Huge photos and panoramas load in tiles and zoom to full resolution
   - Instant preview from the thumbnail or the JPEG's embedded EXIF preview
   - The visible image loads first; images you swipe past stop loading
   - Interrupted large images resume instead of starting over
   - A slow share shows an error page with retry, not an endless spinner
-- Text editor
+- Text editor with a choice of encoding
 - "Open with" still offers other apps
 
 </td>
@@ -71,7 +89,7 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 **🗂️ File operations**
 - Trash: deleted files move to a trash folder on the same storage, can be restored, and the trash can be emptied automatically after a number of days
 - Batch rename of selected files, with a pattern (`{name}`, `{ext}`, `{n}`, `{n:3}`, `{date}`) or search and replace with optional regular expressions, and a preview
-- View, extract and create common archives
+- View and extract common archives, and create ZIP (optionally with a password), 7z and TAR.XZ archives
 - Running file jobs in the toolbar
 - Symbolic links, file permissions and SELinux context
 - Root access
@@ -82,6 +100,7 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 **⚙️ App**
 - Folder tabs that survive a restart (can be turned off)
 - Breadcrumb navigation
+- List and grid view, with an optional image, video or album cover preview on folders
 - Built-in FTP server to share files from the device
 - Export and import of settings, servers, tabs and folder view
 - Opt-in debug log for image loading and video playback (first frame, buffering, decoders, errors, seeks), without paths, hosts or file names, shareable from the settings
@@ -93,7 +112,7 @@ MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/M
 </table>
 
 > [!NOTE]
-> The settings export file contains no credentials: server passwords, SFTP private keys and their passphrases, WebDAV access tokens and the FTP server password are left out. It does contain the server addresses, ports, user names and paths, and the known SFTP host keys. After an import on another device, enter the credentials again in each server's edit screen; on the same device the existing credentials are kept.
+> The settings export file contains no credentials: server passwords, SFTP private keys and their passphrases, WebDAV access tokens and the FTP server password are left out. It does contain the server addresses, ports, user names and paths, and the known SFTP host keys. After an import on another device, enter the credentials again in each server's edit screen; on the same device the existing credentials are kept. The import leaves the built-in FTP server settings and the SFTP host keys of the device as they are.
 
 ## Install
 
