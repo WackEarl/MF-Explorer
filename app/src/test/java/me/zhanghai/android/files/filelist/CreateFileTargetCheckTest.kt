@@ -239,7 +239,9 @@ class CreateFileTargetCheckTest {
     @Test
     fun tappingAFileInTheListDropsTheCheck() {
         fs.file("/d/b.txt", "b")
-        val picker = listedPicker("new.txt")
+        // The same name as the tapped file, so that only dropping the check keeps a second
+        // dialog away.
+        val picker = listedPicker("b.txt")
         val file = fs.path("/d/b.txt").loadFileItem()
         val latch = holdLookups()
 
