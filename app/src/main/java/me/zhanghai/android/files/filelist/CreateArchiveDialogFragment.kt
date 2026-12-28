@@ -37,11 +37,35 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
     override val listener: Listener
         get() = super.listener as Listener
 
+    /** Null if the process has died, in which case this dialog closes without doing anything. */
+    private var dialogFiles: FileItemSet? = null
+
+    private val files: FileItemSet
+        get() = dialogFiles!!
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        dialogFiles = listener.getDialogFiles(args.filesKey)
+        if (dialogFiles == null) {
+            showsDialog = false
+            dismissAllowingStateLoss()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+
+        // Not on a configuration change, after which the dialog comes back.
+        if (isRemoving) {
+            listener.releaseDialogFiles(args.filesKey)
+        }
+    }
+
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val dialog = super.onCreateDialog(savedInstanceState)
 
         if (savedInstanceState == null) {
-            val files = args.files
             var name: String? = null
             if (files.size == 1) {
                 name = files.single().path.fileName.toString()
@@ -98,17 +122,18 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
         } else {
             null
         }
-        listener.archive(args.files, name, format, filter, password)
+        listener.archive(files, name, format, filter, password)
     }
 
     companion object {
         fun show(files: FileItemSet, fragment: Fragment) {
-            CreateArchiveDialogFragment().putArgs(Args(files)).show(fragment)
+            val key = (fragment as Listener).putDialogFiles(files)
+            CreateArchiveDialogFragment().putArgs(Args(key)).show(fragment)
         }
     }
 
     @Parcelize
-    class Args(val files: FileItemSet) : ParcelableArgs
+    class Args(val filesKey: String) : ParcelableArgs
 
     protected class Binding private constructor(
         root: View,
@@ -131,7 +156,7 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
         }
     }
 
-    interface Listener : FileNameDialogFragment.Listener {
+    interface Listener : FileNameDialogFragment.Listener, DialogFilesOwner {
         fun archive(files: FileItemSet, name: String, format: Int, filter: Int, password: String?)
     }
 }

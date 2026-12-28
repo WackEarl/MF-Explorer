@@ -1058,6 +1058,7 @@
     <string name="audio_player_error_other">The file could not be played</string>
     <string name="audio_now_playing">Now playing</string>
     <string name="file_list_select_action_play">Play</string>
+    <string name="file_share_too_many_files">Too many files to share at once</string>
     <string name="settings_playback_title">Playback</string>
     <string name="settings_playback_remember_position_title">Remember position</string>
     <string name="settings_playback_remember_position_summary">Continue a video or an audio file of five minutes or more where you left it</string>

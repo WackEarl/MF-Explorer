@@ -920,6 +920,7 @@
     <string name="audio_player_error_other">Die Datei konnte nicht abgespielt werden</string>
     <string name="audio_now_playing">Läuft gerade</string>
     <string name="file_list_select_action_play">Abspielen</string>
+    <string name="file_share_too_many_files">Zu viele Dateien, um sie auf einmal zu teilen</string>
     <string name="settings_playback_title">Wiedergabe</string>
     <string name="settings_playback_remember_position_title">Position merken</string>
     <string name="settings_playback_remember_position_summary">Ein Video oder eine Audiodatei ab fünf Minuten Länge dort fortsetzen, wo man aufgehört hat</string>
