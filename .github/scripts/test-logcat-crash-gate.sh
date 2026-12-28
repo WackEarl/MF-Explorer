@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Local checks for the logcat crash/ANR gate, run with mawk and gawk.
+# Local checks for the logcat crash, ANR and missing class gates, run with mawk and gawk.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 awk_file="$root/.github/scripts/logcat-crash-gate.awk"
+missing_awk_file="$root/.github/scripts/logcat-missing-class-gate.awk"
 failed=0
 
 run_fatal() {
@@ -38,6 +39,23 @@ run_anr() {
         echo "ok   grep ANR   $label (exit $status)"
     else
         echo "FAIL grep ANR   $label (exit $status, expected $expect)" >&2
+        failed=1
+    fi
+}
+
+run_missing() {
+    local engine="$1"
+    local label="$2"
+    local expect="$3"
+    local log="$4"
+    set +e
+    "$engine" -f "$missing_awk_file" "$log" "$log"
+    local status=$?
+    set -e
+    if [[ "$status" -eq "$expect" ]]; then
+        echo "ok   $engine MISSING $label (exit $status)"
+    else
+        echo "FAIL $engine MISSING $label (exit $status, expected $expect)" >&2
         failed=1
     fi
 }
@@ -102,6 +120,53 @@ LOG
 write_log > "$tmp/test-anr.txt" <<'LOG'
 11-27 12:44:38.177   521  2585 E ActivityManager: ANR in com.wackearl.mfexplorer.test
 LOG
+
+# Missing class gate. 4960 is the app, 1076 is the emulator's settings app.
+start_app='11-27 13:00:00.000   521   600 I ActivityManager: Start proc 4960:com.wackearl.mfexplorer/u0a190 for top-activity'
+
+write_log > "$tmp/missing-foreign.txt" <<LOG
+$start_app
+11-27 13:00:01.000  1076  1090 W SliceDataConverter: Caused by: java.lang.ClassNotFoundException: com.android.settings.x
+LOG
+
+write_log > "$tmp/missing-own.txt" <<LOG
+$start_app
+11-27 13:00:01.000  4960  4960 E MfExplorer: java.lang.NoSuchMethodError: boom
+LOG
+
+write_log > "$tmp/missing-own-start-later.txt" <<LOG
+11-27 13:00:01.000  4960  4960 W System.err: java.lang.ClassNotFoundException: a.b
+$start_app
+LOG
+
+write_log > "$tmp/missing-second-process.txt" <<'LOG'
+11-27 13:00:00.000   521   600 I ActivityManager: Start proc 5000:com.wackearl.mfexplorer:x/u0a190 for service
+11-27 13:00:01.000  5000  5000 E MfExplorer: java.lang.NoClassDefFoundError: a.b
+LOG
+
+write_log > "$tmp/missing-foreign-names-app.txt" <<LOG
+$start_app
+11-27 13:00:01.000  1076  1090 W Other: java.lang.ClassNotFoundException: me.zhanghai.android.files.Foo
+LOG
+
+write_log > "$tmp/missing-test-package-only.txt" <<'LOG'
+11-27 13:00:00.000   521   600 I ActivityManager: Start proc 4960:com.wackearl.mfexplorer.test/u0a191 for instrumentation
+LOG
+
+write_log > "$tmp/missing-none.txt" <<LOG
+$start_app
+11-27 13:00:01.000  4960  4960 I MfExplorer: started
+LOG
+
+for engine in mawk gawk; do
+    run_missing "$engine" "foreign process" 0 "$tmp/missing-foreign.txt"
+    run_missing "$engine" "own process" 1 "$tmp/missing-own.txt"
+    run_missing "$engine" "own process, start line later" 1 "$tmp/missing-own-start-later.txt"
+    run_missing "$engine" "second process" 1 "$tmp/missing-second-process.txt"
+    run_missing "$engine" "foreign process naming the app" 1 "$tmp/missing-foreign-names-app.txt"
+    run_missing "$engine" "only test package started" 1 "$tmp/missing-test-package-only.txt"
+    run_missing "$engine" "own process without errors" 0 "$tmp/missing-none.txt"
+done
 
 for engine in mawk gawk; do
     run_fatal "$engine" "app process" 1 "$tmp/app-fatal.txt"
