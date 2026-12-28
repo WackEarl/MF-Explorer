@@ -7,8 +7,8 @@ package me.zhanghai.android.files.ftpserver
 
 object FtpServerStartCheck {
     /**
-     * Apache FtpServer lässt einen Login mit leerem Passwort zu; ohne Passwort darf der Server
-     * deshalb nur anonym laufen.
+     * Apache FtpServer accepts a login with an empty password; without a password the server may
+     * therefore only run anonymously.
      */
     fun isAllowed(anonymousLogin: Boolean, password: String): Boolean =
         anonymousLogin || password.isNotEmpty()
