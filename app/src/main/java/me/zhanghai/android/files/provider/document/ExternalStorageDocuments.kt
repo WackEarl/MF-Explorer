@@ -43,9 +43,9 @@ private fun toLocalFiles(path: Path, path2: Path): Pair<File, File>? {
     if (!isMixed) {
         return null
     }
-    val file = path.toLocalFile() ?: return null
-    val file2 = path2.toLocalFile() ?: return null
-    return file.resolved() to file2.resolved()
+    val file = path.toLocalFile()
+    val file2 = path2.toLocalFile()
+    return if (file != null && file2 != null) file.resolved() to file2.resolved() else null
 }
 
 private fun Path.toLocalFile(): File? =
@@ -57,16 +57,18 @@ private fun Path.toLocalFile(): File? =
 
 /** The file behind a document of the storage provider, or null when it cannot be told. */
 private fun DocumentPath.toExternalStorageFile(): File? {
-    if (treeUri.authority != DocumentsContractCompat.EXTERNAL_STORAGE_PROVIDER_AUTHORITY) {
+    val treeDocumentId =
+        if (treeUri.authority == DocumentsContractCompat.EXTERNAL_STORAGE_PROVIDER_AUTHORITY) {
+            DocumentsContract.getTreeDocumentId(treeUri)
+        } else {
+            null
+        }
+    if (treeDocumentId == null || ':' !in treeDocumentId) {
         return null
     }
-    val treeDocumentId = DocumentsContract.getTreeDocumentId(treeUri)
-    if (':' !in treeDocumentId) {
-        return null
-    }
-    val rootDirectory = findRootDirectory(treeDocumentId.substringBefore(':')) ?: return null
     // The display names of this provider are the file names.
-    return File(File(rootDirectory, treeDocumentId.substringAfter(':')), toString())
+    return findRootDirectory(treeDocumentId.substringBefore(':'))
+        ?.let { File(File(it, treeDocumentId.substringAfter(':')), toString()) }
 }
 
 private fun findRootDirectory(rootId: String): File? {
@@ -84,7 +86,7 @@ private fun findRootDirectory(rootId: String): File? {
 private fun File.resolved(): File =
     try {
         canonicalFile
-    } catch (e: IOException) {
+    } catch (ignored: IOException) {
         absoluteFile
     }
 
