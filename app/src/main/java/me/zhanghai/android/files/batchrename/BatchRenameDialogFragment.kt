@@ -17,6 +17,7 @@ import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.BatchRenameDialogBinding
 import me.zhanghai.android.files.databinding.BatchRenamePreviewItemBinding
+import me.zhanghai.android.files.filelist.DialogFilesOwner
 import me.zhanghai.android.files.filelist.FileItemSet
 import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.provider.common.getFileStore
@@ -39,6 +40,31 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
     private val listener: Listener
         get() = requireParentFragment() as Listener
 
+    /** Null if the process has died, in which case this dialog closes without doing anything. */
+    private var dialogFiles: FileItemSet? = null
+
+    private val files: FileItemSet
+        get() = dialogFiles!!
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        dialogFiles = listener.getDialogFiles(args.filesKey)
+        if (dialogFiles == null) {
+            showsDialog = false
+            dismissAllowingStateLoss()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+
+        // Not on a configuration change, after which the dialog comes back.
+        if (isRemoving) {
+            listener.releaseDialogFiles(args.filesKey)
+        }
+    }
+
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         binding = BatchRenameDialogBinding.inflate(LayoutInflater.from(requireContext()))
         if (savedInstanceState == null) {
@@ -60,7 +86,7 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
         }
         updateModeVisibility()
         val dialog = MaterialAlertDialogBuilder(requireContext(), theme)
-            .setTitle(getString(R.string.batch_rename_title_format, args.files.size))
+            .setTitle(getString(R.string.batch_rename_title_format, files.size))
             .setView(binding.root)
             .setPositiveButton(R.string.rename, null)
             .setNegativeButton(android.R.string.cancel, null)
@@ -100,7 +126,7 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
         )
 
     private fun updatePreview() {
-        val files = args.files.toList()
+        val files = files.toList()
         val items = files.map {
             BatchRenameItem(
                 it.name, it.attributesNoFollowLinks.isDirectory,
@@ -185,7 +211,7 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
         if (previews.any { it.problem != null } || previews.none { it.isChanged }) {
             return
         }
-        val files = args.files.toList()
+        val files = files.toList()
         listener.batchRenameFiles(files.map { it.path }, previews.map { it.newName })
         dismiss()
     }
@@ -194,14 +220,15 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
         const val DEFAULT_PATTERN = "{name}.{ext}"
 
         fun show(files: FileItemSet, fragment: Fragment) {
-            BatchRenameDialogFragment().putArgs(Args(files)).show(fragment)
+            val key = (fragment as Listener).putDialogFiles(files)
+            BatchRenameDialogFragment().putArgs(Args(key)).show(fragment)
         }
     }
 
     @Parcelize
-    class Args(val files: FileItemSet) : ParcelableArgs
+    class Args(val filesKey: String) : ParcelableArgs
 
-    interface Listener {
+    interface Listener : DialogFilesOwner {
         fun batchRenameFiles(paths: List<java8.nio.file.Path>, newNames: List<String>)
     }
 }

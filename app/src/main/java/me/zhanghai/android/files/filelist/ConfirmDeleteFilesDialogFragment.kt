@@ -27,8 +27,33 @@ class ConfirmDeleteFilesDialogFragment : AppCompatDialogFragment() {
 
     private lateinit var trashOption: TrashDeleteOption
 
+    /** Null if the process has died, in which case this dialog closes without doing anything. */
+    private var dialogFiles: FileItemSet? = null
+
+    private val files: FileItemSet
+        get() = dialogFiles!!
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        dialogFiles = listener.getDialogFiles(args.filesKey)
+        if (dialogFiles == null) {
+            showsDialog = false
+            dismissAllowingStateLoss()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+
+        // Not on a configuration change, after which the dialog comes back.
+        if (isRemoving) {
+            listener.releaseDialogFiles(args.filesKey)
+        }
+    }
+
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val files = args.files
+        val files = files
         val message = if (files.size == 1) {
             val file = files.single()
             val messageRes = if (file.attributesNoFollowLinks.isDirectory) {
@@ -65,21 +90,25 @@ class ConfirmDeleteFilesDialogFragment : AppCompatDialogFragment() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
 
-        outState.putBoolean(STATE_DELETE_PERMANENTLY, trashOption.saveState())
+        // Not initialized if the dialog was not created because its files are gone.
+        if (::trashOption.isInitialized) {
+            outState.putBoolean(STATE_DELETE_PERMANENTLY, trashOption.saveState())
+        }
     }
 
     companion object {
         private const val STATE_DELETE_PERMANENTLY = "deletePermanently"
 
         fun show(files: FileItemSet, fragment: Fragment) {
-            ConfirmDeleteFilesDialogFragment().putArgs(Args(files)).show(fragment)
+            val key = (fragment as Listener).putDialogFiles(files)
+            ConfirmDeleteFilesDialogFragment().putArgs(Args(key)).show(fragment)
         }
     }
 
     @Parcelize
-    class Args(val files: FileItemSet) : ParcelableArgs
+    class Args(val filesKey: String) : ParcelableArgs
 
-    interface Listener {
+    interface Listener : DialogFilesOwner {
         /** [permanently] is false when the files should go to the trash. */
         fun deleteFiles(files: FileItemSet, permanently: Boolean)
     }

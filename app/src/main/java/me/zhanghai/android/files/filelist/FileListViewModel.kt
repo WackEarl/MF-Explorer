@@ -35,6 +35,7 @@ import me.zhanghai.android.files.util.Success
 import me.zhanghai.android.files.util.logFailure
 import me.zhanghai.android.files.util.valueCompat
 import java.io.Closeable
+import java.util.UUID
 
 // TODO: Use SavedStateHandle to save state.
 class FileListViewModel : ViewModel() {
@@ -416,6 +417,23 @@ class FileListViewModel : ViewModel() {
         }
         selectedFileSet.clear()
         selectedFiles.value = selectedFileSet
+    }
+
+    private val dialogFiles = mutableMapOf<String, FileItemSet>()
+    val dialogFilesCount: Int
+        get() = dialogFiles.size
+
+    fun putDialogFiles(files: FileItemSet): String {
+        // Random, so that a key saved before process death never matches files put afterwards.
+        val key = UUID.randomUUID().toString()
+        dialogFiles[key] = fileItemSetOf().apply { addAll(files) }
+        return key
+    }
+
+    fun getDialogFiles(key: String): FileItemSet? = dialogFiles[key]
+
+    fun releaseDialogFiles(key: String) {
+        dialogFiles.remove(key)
     }
 
     val pasteStateLiveData: LiveData<PasteState> = _pasteStateLiveData

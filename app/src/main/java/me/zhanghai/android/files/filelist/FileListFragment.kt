@@ -15,6 +15,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.TransactionTooLargeException
 import android.text.TextUtils
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -1481,6 +1482,14 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         viewModel.selectFiles(files, false)
     }
 
+    override fun putDialogFiles(files: FileItemSet): String = viewModel.putDialogFiles(files)
+
+    override fun getDialogFiles(key: String): FileItemSet? = viewModel.getDialogFiles(key)
+
+    override fun releaseDialogFiles(key: String) {
+        viewModel.releaseDialogFiles(key)
+    }
+
     private fun confirmDeleteFiles(files: FileItemSet) {
         ConfirmDeleteFilesDialogFragment.show(files, this)
     }
@@ -1519,8 +1528,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun shareFiles(files: FileItemSet) {
-        shareFiles(files.map { it.path }, files.map { it.mimeType })
-        viewModel.selectFiles(files, false)
+        // The selection stays if sharing failed, so that some files can be deselected.
+        if (shareFiles(files.map { it.path }, files.map { it.mimeType })) {
+            viewModel.selectFiles(files, false)
+        }
     }
 
     private fun selectAllFiles() {
@@ -1909,11 +1920,23 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         shareFiles(listOf(path), listOf(mimeType))
     }
 
-    private fun shareFiles(paths: List<Path>, mimeTypes: List<MimeType>) {
+    /** Returns false if there are too many files to share at once. */
+    // The system reports that as a plain RuntimeException, only its cause tells.
+    @Suppress("TooGenericExceptionCaught")
+    private fun shareFiles(paths: List<Path>, mimeTypes: List<MimeType>): Boolean {
         val uris = paths.map { it.fileProviderUri }
         val intent = uris.createSendStreamIntent(mimeTypes)
             .withChooser()
-        startActivitySafe(intent)
+        try {
+            startActivitySafe(intent)
+        } catch (e: RuntimeException) {
+            if (e.cause !is TransactionTooLargeException) {
+                throw e
+            }
+            showToast(R.string.file_share_too_many_files)
+            return false
+        }
+        return true
     }
 
     override fun copyPath(file: FileItem) {
