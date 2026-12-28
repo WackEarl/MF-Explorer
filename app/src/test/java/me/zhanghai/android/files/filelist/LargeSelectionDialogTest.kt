@@ -71,6 +71,9 @@ class LargeSelectionDialogTest {
     private val controllers = mutableListOf<ActivityController<FileListActivity>>()
 
     private lateinit var fs: TestFileSystem
+    private var previousService: Any? = null
+    private val serviceInstance = FileJobService::class.java.getDeclaredField("instance")
+        .apply { isAccessible = true }
 
     private enum class Kind { DELETE, ARCHIVE, BATCH_RENAME }
 
@@ -88,6 +91,9 @@ class LargeSelectionDialogTest {
         fs = TestFileSystem("large${System.nanoTime()}")
         FileSystemProvider.installProvider(fs.path("/").fileSystem.provider())
         fs.directory("/d")
+        // A service left over by another test would take the jobs instead of leaving them pending.
+        previousService = serviceInstance.get(null)
+        serviceInstance.set(null, null)
         pendingJobs().clear()
         StartActivityShadow.failure = null
     }
@@ -97,6 +103,7 @@ class LargeSelectionDialogTest {
         controllers.forEach { it.pause().stop().destroy() }
         settle()
         pendingJobs().clear()
+        serviceInstance.set(null, previousService)
         StartActivityShadow.failure = null
     }
 
