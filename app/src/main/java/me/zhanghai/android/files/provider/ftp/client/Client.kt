@@ -280,42 +280,41 @@ object Client {
             }
         }
         useClient(path.authority) { client ->
-            client.mlistFileCompat(path.remotePath)?.let { return it }
-            // Without MLST the parent is listed, which succeeds when the name is not in it.
-            if (!client.hasFeature(FTPCmd.MLST) &&
-                FTPReply.isPositiveCompletion(client.replyCode)
-            ) {
-                throw NegativeReplyCodeException(FTPReply.FILE_UNAVAILABLE, client.replyString)
-            }
-            // Some servers, such as Apache FtpServer, answer MLST for a missing file with 501.
-            if (lookUpInParent && client.hasFeature(FTPCmd.MLST) &&
-                client.replyCode == FTPReply.SYNTAX_ERROR_IN_ARGUMENTS
-            ) {
-                return client.findInParentListing(path.remotePath)
-            }
-            client.throwNegativeReplyCodeException()
+            return client.mlistFileCompat(path.remotePath)
+                ?: client.findUnfoundFile(path.remotePath, lookUpInParent)
         }
     }
 
     /**
-     * Looks up [pathname] in the listing of its parent after MLST refused it. It only counts as
-     * missing if that listing succeeds without it, and not for a name with a leading dot, which
-     * servers may hide.
+     * Decides what it means that [pathname] could not be looked up, and returns it if the listing
+     * of its parent has it after all.
+     *
+     * Without MLST the parent has been listed already, which succeeds when the name is not in it.
+     * Some servers, such as Apache FtpServer, answer MLST for a missing file with 501. Then the
+     * file only counts as missing if the listing of its parent succeeds without it, and not for a
+     * name with a leading dot, which servers may hide.
      */
     @Throws(IOException::class)
-    private fun FTPClient.findInParentListing(pathname: String): FTPFile {
+    private fun FTPClient.findUnfoundFile(pathname: String, lookUpInParent: Boolean): FTPFile {
         val refusal = createNegativeReplyCodeException()
-        val file = File(pathname)
-        val parent = file.parent ?: throw refusal
-        val files = mlistDir(parent)
-        if (!FTPReply.isPositiveCompletion(replyCode)) {
-            throw refusal
+        val isMissing = if (!hasFeature(FTPCmd.MLST)) {
+            FTPReply.isPositiveCompletion(replyCode)
+        } else if (lookUpInParent && replyCode == FTPReply.SYNTAX_ERROR_IN_ARGUMENTS) {
+            val file = File(pathname)
+            val files = file.parent?.let { mlistDir(it) }
+                ?.takeIf { FTPReply.isPositiveCompletion(replyCode) }
+            val listed = files?.firstOrNull { it != null && it.name == file.name }
+            if (listed != null) {
+                return listed
+            }
+            files != null && !file.name.startsWith(".")
+        } else {
+            false
         }
-        files.firstOrNull { it != null && it.name == file.name }?.let { return it }
-        if (file.name.startsWith(".")) {
-            throw refusal
+        if (isMissing) {
+            throw NegativeReplyCodeException(FTPReply.FILE_UNAVAILABLE, refusal.message.orEmpty())
         }
-        throw NegativeReplyCodeException(FTPReply.FILE_UNAVAILABLE, refusal.message.orEmpty())
+        throw refusal
     }
 
     @Throws(IOException::class)
