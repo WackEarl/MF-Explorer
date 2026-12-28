@@ -166,18 +166,23 @@ object DocumentResolver {
                 }
             }
         } catch (e: IOException) {
-            val targetParentPath = targetPath.parent
-            if (targetParentPath != null) {
-                try {
-                    val targetParentUri = getDocumentUri(targetParentPath)
-                    remove(targetUri, targetParentUri)
-                } catch (e2: ResolverException) {
-                    e.addSuppressed(e2)
-                }
-            }
+            removeFailedCopy(targetPath, targetUri, e)
             throw ResolverException(e)
+        } catch (e: ResolverException) {
+            // Opening the source or the target failed.
+            removeFailedCopy(targetPath, targetUri, e)
+            throw e
         }
         return targetUri
+    }
+
+    private fun removeFailedCopy(targetPath: Path, targetUri: Uri, failure: Exception) {
+        val targetParentPath = targetPath.parent ?: return
+        try {
+            remove(targetUri, getDocumentUri(targetParentPath))
+        } catch (e: ResolverException) {
+            failure.addSuppressed(e)
+        }
     }
 
     @Throws(ResolverException::class)
@@ -253,6 +258,23 @@ object DocumentResolver {
             cursor.moveToFirstOrThrow()
             cursor.getLong(DocumentsContract.Document.COLUMN_SIZE)
         }
+
+    @Throws(ResolverException::class)
+    fun getDisplayName(uri: Uri): String? =
+        query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null).use { cursor ->
+            cursor.moveToFirstOrThrow()
+            cursor.getString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        }?.takeIf { it.isNotEmpty() }
+
+    @Throws(ResolverException::class)
+    fun isRenameSupported(uri: Uri): Boolean {
+        val flags = query(uri, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null)
+            .use { cursor ->
+                cursor.moveToFirstOrThrow()
+                cursor.getLong(DocumentsContract.Document.COLUMN_FLAGS)
+            } ?: return false
+        return flags.toInt() and DocumentsContract.Document.FLAG_SUPPORTS_RENAME != 0
+    }
 
     @Throws(ResolverException::class)
     fun getThumbnail(path: Path, width: Int, height: Int, signal: CancellationSignal): Bitmap? {
