@@ -48,6 +48,18 @@ class FakeFtpServer(
     @Volatile
     var uploadReply = TRANSFER_COMPLETE
 
+    /** Whether the server offers MLST; without it a file is looked up in its parent's LIST. */
+    @Volatile
+    var hasMlst = true
+
+    /** Answers MLST instead of the description of the file, if set. */
+    @Volatile
+    var mlstReply: List<String>? = null
+
+    /** Answers LIST instead of the listing, if set. */
+    @Volatile
+    var listReply: String? = null
+
     /** How many control connections were opened so far. */
     val connectionCount: Int
         get() = connections.get()
@@ -93,9 +105,12 @@ class FakeFtpServer(
                     "USER" -> reply("331 Password required")
                     "PASS" -> reply("230 Logged in")
                     "FEAT" -> reply(
-                        "211-Features", " MLST type*;size*;modify*;", " REST STREAM", " MFMT",
-                        "211 End"
+                        *listOfNotNull(
+                            "211-Features", " MLST type*;size*;modify*;".takeIf { hasMlst },
+                            " REST STREAM", " MFMT", "211 End"
+                        ).toTypedArray()
                     )
+                    "SYST" -> reply("215 UNIX Type: L8")
                     "TYPE", "NOOP", "PBSZ", "PROT" -> reply("200 OK")
                     "MFMT" -> reply("213 OK")
                     "QUIT" -> {
@@ -109,7 +124,7 @@ class FakeFtpServer(
 
         private fun serveFileCommand(command: String, argument: String) {
             when (command) {
-                "MLST" -> describe(argument)
+                "MLST" -> mlstReply?.let { reply(*it.toTypedArray()) } ?: describe(argument)
                 "SIZE" -> reply(files[argument]?.let { "213 ${it.size}" } ?: NO_SUCH_FILE)
                 "MKD" -> reply("257 Created")
                 "RMD" -> reply("250 Removed")
@@ -132,6 +147,7 @@ class FakeFtpServer(
                     reply("350 Restarting")
                 }
                 "MLSD" -> listDirectory(argument)
+                "LIST" -> listUnix(argument.removePrefix("-a "))
                 "RETR" -> sendFile(argument)
                 "STOR" -> receiveFile(argument)
                 "APPE" -> receiveFile(argument, files[argument] ?: byteArrayOf())
@@ -166,6 +182,19 @@ class FakeFtpServer(
                 .map { (file, content) ->
                     val name = file.removePrefix(prefix)
                     "type=file;size=${content.size};modify=20260101000000; $name\r\n"
+                }
+            reply("150 Opening data connection")
+            transfer { it.getOutputStream().write(lines.joinToString("").toByteArray()) }
+            reply(TRANSFER_COMPLETE)
+        }
+
+        private fun listUnix(path: String) {
+            listReply?.let { return reply(it) }
+            val prefix = "${path.trimEnd('/')}/"
+            val lines = files.filterKeys { it.substringBeforeLast('/') + "/" == prefix }
+                .map { (file, content) ->
+                    val name = file.removePrefix(prefix)
+                    "-rw-r--r-- 1 user group ${content.size} Jan 01 2026 $name\r\n"
                 }
             reply("150 Opening data connection")
             transfer { it.getOutputStream().write(lines.joinToString("").toByteArray()) }

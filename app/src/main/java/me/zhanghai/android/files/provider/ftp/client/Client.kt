@@ -270,8 +270,14 @@ object Client {
             }
         }
         useClient(path.authority) { client ->
-            return client.mlistFileCompat(path.remotePath)
-                ?: client.throwNegativeReplyCodeException()
+            client.mlistFileCompat(path.remotePath)?.let { return it }
+            // Without MLST the parent is listed, which succeeds when the name is not in it.
+            if (!client.hasFeature(FTPCmd.MLST) &&
+                FTPReply.isPositiveCompletion(client.replyCode)
+            ) {
+                throw NegativeReplyCodeException(FTPReply.FILE_UNAVAILABLE, client.replyString)
+            }
+            client.throwNegativeReplyCodeException()
         }
     }
 
