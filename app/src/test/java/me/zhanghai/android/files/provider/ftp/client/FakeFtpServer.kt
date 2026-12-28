@@ -56,7 +56,7 @@ class FakeFtpServer(
     @Volatile
     var mlstReply: List<String>? = null
 
-    /** Answers LIST instead of the listing, if set. */
+    /** Answers LIST and MLSD instead of the listing, if set. */
     @Volatile
     var listReply: String? = null
 
@@ -178,6 +178,7 @@ class FakeFtpServer(
         }
 
         private fun listDirectory(path: String) {
+            listReply?.let { return reply(it) }
             val prefix = "${path.trimEnd('/')}/"
             val lines = files.filterKeys { it.substringBeforeLast('/') + "/" == prefix }
                 .map { (file, content) ->
