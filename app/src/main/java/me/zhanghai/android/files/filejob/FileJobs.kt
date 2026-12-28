@@ -1417,11 +1417,12 @@ private fun isDocumentQueryTrue(query: () -> Boolean): Boolean =
         query()
     } catch (e: InterruptedIOException) {
         throw e
+    } catch (ignored: NoSuchFileException) {
+        // Usually the target, which doesn't exist yet.
+        false
     } catch (e: IOException) {
         // DocumentCopyMove checks again before it removes anything.
-        if (e !is NoSuchFileException) {
-            e.logFailure(FAILURE_LOG_TAG, "Cannot compare documents")
-        }
+        e.logFailure(FAILURE_LOG_TAG, "Cannot compare documents")
         false
     }
 

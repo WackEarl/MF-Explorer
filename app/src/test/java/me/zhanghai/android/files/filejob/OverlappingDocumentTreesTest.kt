@@ -8,7 +8,6 @@ package me.zhanghai.android.files.filejob
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -26,7 +25,6 @@ import java8.nio.file.FileSystemException
 import java8.nio.file.Path
 import java8.nio.file.StandardCopyOption
 import me.zhanghai.android.files.R
-import me.zhanghai.android.files.app.BackgroundActivityStarter
 import me.zhanghai.android.files.provider.common.toCopyOptions
 import me.zhanghai.android.files.provider.document.DocumentCopyMove
 import me.zhanghai.android.files.provider.document.DocumentPath
@@ -42,15 +40,13 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.Implementation
-import org.robolectric.annotation.Implements
 
 /**
  * Two added trees of one document source can overlap, so that two different paths name the same
  * document. Replacing or moving must then not remove the source.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], shadows = [OverlappingDocumentTreesTest.DialogShadow::class])
+@Config(sdk = [35], shadows = [ShadowBackgroundActivityStarter::class])
 class OverlappingDocumentTreesTest {
     private lateinit var harness: FileJobTestHarness
     private lateinit var docs: TreeProvider
@@ -64,9 +60,25 @@ class OverlappingDocumentTreesTest {
     /** The second tree, which is the folder `d` itself. */
     private lateinit var tree2: Path
 
+    private val errorTitles = mutableListOf<String>()
+    private var conflicts = 0
+
     @Before
     fun setUp() {
-        DialogShadow.reset()
+        ShadowBackgroundActivityStarter.reset()
+        ShadowBackgroundActivityStarter.errorReply = { args ->
+            errorTitles += args.title.toString()
+            // "Skip" is the first button, except on the error dialog, where that one is "Retry".
+            if (args.neutralButtonText == null) {
+                FileJobErrorAction.POSITIVE
+            } else {
+                FileJobErrorAction.NEGATIVE
+            }
+        }
+        ShadowBackgroundActivityStarter.conflictAnswer = {
+            conflicts++
+            FileJobConflictAction.MERGE_OR_REPLACE
+        }
         harness = FileJobTestHarness()
         docs = createProvider()
         docs.directory(id("root"), "root", null)
@@ -80,7 +92,7 @@ class OverlappingDocumentTreesTest {
 
     @After
     fun tearDown() {
-        DialogShadow.reset()
+        ShadowBackgroundActivityStarter.reset()
     }
 
     @Test
@@ -124,8 +136,8 @@ class OverlappingDocumentTreesTest {
 
         copy(tree1.resolve("a.txt"), tree2)
 
-        assertEquals(emptyList<String>(), DialogShadow.errorTitles)
-        assertEquals(1, DialogShadow.conflicts)
+        assertEquals(emptyList<String>(), errorTitles)
+        assertEquals(1, conflicts)
         assertEquals(listOf("other"), docs.contents(id("d"), "a.txt"))
         assertEquals(listOf(id("a")), docs.removed)
     }
@@ -136,8 +148,8 @@ class OverlappingDocumentTreesTest {
 
         copy(tree1.resolve("new.txt"), tree2)
 
-        assertEquals(emptyList<String>(), DialogShadow.errorTitles)
-        assertEquals(0, DialogShadow.conflicts)
+        assertEquals(emptyList<String>(), errorTitles)
+        assertEquals(0, conflicts)
         assertEquals(listOf("new"), docs.contents(id("d"), "new.txt"))
         assertEquals(emptyList<String>(), docs.removed)
     }
@@ -172,8 +184,8 @@ class OverlappingDocumentTreesTest {
 
     private fun assertOverItself(title: Int) {
         val expected = RuntimeEnvironment.getApplication().getString(title)
-        assertEquals(listOf(expected), DialogShadow.errorTitles)
-        assertEquals(0, DialogShadow.conflicts)
+        assertEquals(listOf(expected), errorTitles)
+        assertEquals(0, conflicts)
         assertUntouched()
     }
 
@@ -351,44 +363,6 @@ class OverlappingDocumentTreesTest {
 
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? =
             documents.openFile(uri, mode)
-    }
-
-    /** Skips every error dialog and replaces on every conflict, recording which were shown. */
-    @Implements(BackgroundActivityStarter::class)
-    class DialogShadow {
-        @Implementation
-        fun startActivity(
-            intent: Intent,
-            title: CharSequence,
-            text: CharSequence?,
-            context: Context
-        ) {
-            if (intent.component?.className == FileJobConflictDialogActivity::class.java.name) {
-                conflicts++
-                intent.extras!!.getArgs<FileJobConflictDialogFragment.Args>()
-                    .listener(FileJobConflictAction.MERGE_OR_REPLACE, null, false)
-                return
-            }
-            val args = intent.extras!!.getArgs<FileJobErrorDialogFragment.Args>()
-            errorTitles += args.title.toString()
-            // "Skip" is the first button, except on the error dialog, where that one is "Retry".
-            val skip = if (args.neutralButtonText == null) {
-                FileJobErrorAction.POSITIVE
-            } else {
-                FileJobErrorAction.NEGATIVE
-            }
-            args.listener(skip, false)
-        }
-
-        companion object {
-            val errorTitles = mutableListOf<String>()
-            var conflicts = 0
-
-            fun reset() {
-                errorTitles.clear()
-                conflicts = 0
-            }
-        }
     }
 
     private companion object {
