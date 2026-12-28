@@ -286,13 +286,13 @@ internal object SftpCopyMove {
 
                 override fun sourceExists(): Boolean =
                     try {
-                        Client.lstat(source)
-                        true
-                    } catch (e: ClientException) {
-                        val exception = e.toFileSystemException(source.toString())
-                        if (exception !is NoSuchFileException) {
-                            throw exception
+                        try {
+                            Client.lstat(source)
+                            true
+                        } catch (e: ClientException) {
+                            throw e.toFileSystemException(source.toString())
                         }
+                    } catch (expected: NoSuchFileException) {
                         false
                     }
 

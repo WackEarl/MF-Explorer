@@ -157,13 +157,13 @@ internal object FtpCopyMove {
 
                 override fun sourceExists(): Boolean =
                     try {
-                        Client.listFile(source, true)
-                        true
-                    } catch (e: IOException) {
-                        val exception = e.toFileSystemExceptionForFtp(source.toString())
-                        if (exception !is NoSuchFileException) {
-                            throw exception
+                        try {
+                            Client.listFile(source, true)
+                            true
+                        } catch (e: IOException) {
+                            throw e.toFileSystemExceptionForFtp(source.toString())
                         }
+                    } catch (expected: NoSuchFileException) {
                         false
                     }
 

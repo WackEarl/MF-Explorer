@@ -324,13 +324,13 @@ internal object NfsCopyMove {
 
                 override fun sourceExists(): Boolean =
                     try {
-                        Client.stat(source, true)
-                        true
-                    } catch (e: ClientException) {
-                        val exception = e.toFileSystemException(source.toString())
-                        if (exception !is NoSuchFileException) {
-                            throw exception
+                        try {
+                            Client.stat(source, true)
+                            true
+                        } catch (e: ClientException) {
+                            throw e.toFileSystemException(source.toString())
                         }
+                    } catch (expected: NoSuchFileException) {
                         false
                     }
 

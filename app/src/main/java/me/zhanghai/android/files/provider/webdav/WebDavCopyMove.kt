@@ -185,12 +185,12 @@ internal object WebDavCopyMove {
 
                 override fun sourceExists(): Boolean =
                     try {
-                        Client.findPropertiesOrNull(source, true) != null
-                    } catch (e: DavException) {
-                        val exception = e.toFileSystemException(source.toString())
-                        if (exception !is NoSuchFileException) {
-                            throw exception
+                        try {
+                            Client.findPropertiesOrNull(source, true) != null
+                        } catch (e: DavException) {
+                            throw e.toFileSystemException(source.toString())
                         }
+                    } catch (expected: NoSuchFileException) {
                         false
                     }
 

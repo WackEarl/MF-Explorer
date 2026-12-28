@@ -321,13 +321,13 @@ internal object LinuxCopyMove {
 
         override fun sourceExists(): Boolean =
             try {
-                Syscall.lstat(source)
-                true
-            } catch (e: SyscallException) {
-                val exception = e.toFileSystemException(source.toString())
-                if (exception !is NoSuchFileException) {
-                    throw exception
+                try {
+                    Syscall.lstat(source)
+                    true
+                } catch (e: SyscallException) {
+                    throw e.toFileSystemException(source.toString())
                 }
+            } catch (expected: NoSuchFileException) {
                 false
             }
 

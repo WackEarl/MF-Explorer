@@ -198,7 +198,7 @@ internal object ForeignCopyMove {
             try {
                 source.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
                 true
-            } catch (e: NoSuchFileException) {
+            } catch (expected: NoSuchFileException) {
                 false
             }
 
