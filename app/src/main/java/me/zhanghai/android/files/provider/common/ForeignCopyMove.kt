@@ -9,6 +9,7 @@ import java8.nio.file.AtomicMoveNotSupportedException
 import java8.nio.file.CopyOption
 import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.LinkOption
+import java8.nio.file.NoSuchFileException
 import java8.nio.file.OpenOption
 import java8.nio.file.Path
 import java8.nio.file.StandardCopyOption
@@ -191,6 +192,15 @@ internal object ForeignCopyMove {
         override fun deleteSource() {
             source.delete()
         }
+
+        // Not exists(), which also returns false when the lookup fails.
+        override fun sourceExists(): Boolean =
+            try {
+                source.readAttributes(BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                true
+            } catch (expected: NoSuchFileException) {
+                false
+            }
 
         override fun deleteTarget() {
             target.delete()

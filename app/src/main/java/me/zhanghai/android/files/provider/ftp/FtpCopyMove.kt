@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.provider.ftp
 
+import java8.nio.file.NoSuchFileException
 import me.zhanghai.android.files.provider.common.CopyOptions
 import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
@@ -153,6 +154,18 @@ internal object FtpCopyMove {
                         throw e.toFileSystemExceptionForFtp(source.toString())
                     }
                 }
+
+                override fun sourceExists(): Boolean =
+                    try {
+                        try {
+                            Client.listFile(source, true)
+                            true
+                        } catch (e: IOException) {
+                            throw e.toFileSystemExceptionForFtp(source.toString())
+                        }
+                    } catch (expected: NoSuchFileException) {
+                        false
+                    }
 
                 override fun deleteTarget() {
                     try {

@@ -284,6 +284,18 @@ internal object SftpCopyMove {
                     }
                 }
 
+                override fun sourceExists(): Boolean =
+                    try {
+                        try {
+                            Client.lstat(source)
+                            true
+                        } catch (e: ClientException) {
+                            throw e.toFileSystemException(source.toString())
+                        }
+                    } catch (expected: NoSuchFileException) {
+                        false
+                    }
+
                 override fun deleteTarget() {
                     try {
                         Client.remove(target)

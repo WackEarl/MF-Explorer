@@ -119,8 +119,10 @@ object Client {
             DavResource(getClient(path.authority), path.url(isDirectory)).delete {}
         } catch (e: IOException) {
             throw e.toDavException()
+        } finally {
+            // The server may have deleted it even if the reply got lost.
+            collectionMemberCache -= path
         }
-        collectionMemberCache -= path
         LocalWatchService.onEntryDeleted(path as Java8Path)
     }
 

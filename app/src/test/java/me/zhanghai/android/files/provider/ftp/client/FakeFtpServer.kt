@@ -60,6 +60,14 @@ class FakeFtpServer(
     @Volatile
     var listReply: String? = null
 
+    /** Called when a file is about to be deleted. */
+    @Volatile
+    var onDelete: (() -> Unit)? = null
+
+    /** Whether the connection is closed instead of replying to a delete that was carried out. */
+    @Volatile
+    var dropDeleteReply = false
+
     /** How many control connections were opened so far. */
     val connectionCount: Int
         get() = connections.get()
@@ -133,8 +141,7 @@ class FakeFtpServer(
                     reply(if (argument in files) "350 Ready for the new name" else NO_SUCH_FILE)
                 }
                 "RNTO" -> renameTo(argument)
-                "DELE" ->
-                    reply(if (files.remove(argument) != null) "250 Deleted" else NO_SUCH_FILE)
+                "DELE" -> delete(argument)
                 else -> serveTransferCommand(command, argument)
             }
         }
@@ -201,6 +208,16 @@ class FakeFtpServer(
             reply("150 Opening data connection")
             transfer { it.getOutputStream().write(lines.joinToString("").toByteArray()) }
             reply(TRANSFER_COMPLETE)
+        }
+
+        private fun delete(path: String) {
+            onDelete?.invoke()
+            val isDeleted = files.remove(path) != null
+            if (isDeleted && dropDeleteReply) {
+                control.close()
+            } else {
+                reply(if (isDeleted) "250 Deleted" else NO_SUCH_FILE)
+            }
         }
 
         private fun renameTo(target: String) {

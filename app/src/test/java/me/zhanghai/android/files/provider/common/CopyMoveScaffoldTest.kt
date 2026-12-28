@@ -16,6 +16,9 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -23,6 +26,8 @@ import java.io.InputStream
 import java.io.InterruptedIOException
 import java.io.OutputStream
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class CopyMoveScaffoldTest {
     @After
     fun clearInterrupt() {
@@ -398,7 +403,9 @@ class CopyMoveScaffoldTest {
         private val renameResult: Boolean = true,
         private val renameFailure: IOException? = null,
         private val deleteSourceFailure: Exception? = null,
-        private val deleteTargetFailure: Exception? = null
+        private val deleteTargetFailure: Exception? = null,
+        private val sourceExistsResult: Boolean = true,
+        private val sourceExistsFailure: Exception? = null
     ) : Move {
         val events = mutableListOf<String>()
         var copyOptions: CopyOptions? = null
@@ -417,6 +424,12 @@ class CopyMoveScaffoldTest {
         override fun deleteSource() {
             events += "deleteSource"
             deleteSourceFailure?.let { throw it }
+        }
+
+        override fun sourceExists(): Boolean {
+            events += "sourceExists"
+            sourceExistsFailure?.let { throw it }
+            return sourceExistsResult
         }
 
         override fun deleteTarget() {
@@ -514,7 +527,45 @@ class CopyMoveScaffoldTest {
         } catch (e: IOException) {
             assertSame(failure, e)
         }
-        assertEquals(listOf("rename", "copy", "deleteSource", "deleteTarget"), move.events)
+        assertEquals(
+            listOf("rename", "copy", "deleteSource", "sourceExists", "deleteTarget"), move.events
+        )
+    }
+
+    @Test
+    fun aSourceThatIsGoneAfterAFailedDeleteCountsAsMoved() {
+        val move = FakeMove(
+            renameResult = false, deleteSourceFailure = IOException("reply lost"),
+            sourceExistsResult = false
+        )
+
+        moveByRenameOrCopy(move, options(), 1)
+
+        assertEquals(listOf("rename", "copy", "deleteSource", "sourceExists"), move.events)
+    }
+
+    @Test
+    fun aFailedSourceLookupKeepsTheCopy() {
+        assertFailedSourceLookupKeepsTheCopy(IOException("lookup failed"))
+    }
+
+    @Test
+    fun anUnsupportedSourceLookupKeepsTheCopy() {
+        assertFailedSourceLookupKeepsTheCopy(UnsupportedOperationException("no lookup"))
+    }
+
+    private fun assertFailedSourceLookupKeepsTheCopy(lookupFailure: Exception) {
+        val failure = IOException("delete failed")
+        val move = FakeMove(
+            renameResult = false, deleteSourceFailure = failure,
+            sourceExistsFailure = lookupFailure
+        )
+
+        val thrown = runCatching { moveByRenameOrCopy(move, options(), 10) }.exceptionOrNull()
+
+        assertSame(failure, thrown)
+        assertEquals(listOf<Throwable>(lookupFailure), failure.suppressed.toList())
+        assertEquals(listOf("rename", "copy", "deleteSource", "sourceExists"), move.events)
     }
 
     @Test

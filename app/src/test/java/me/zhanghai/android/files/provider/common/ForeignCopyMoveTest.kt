@@ -13,12 +13,17 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.IOException
 
 /**
  * Copies and moves between two providers (e.g. local and NFS) must not lose an existing target
  * when the copy fails, like the temp-file commit of the remote providers (#136).
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class ForeignCopyMoveTest {
     private val local = TestFileSystem("test-local")
     private val remote = TestFileSystem("test-remote")
@@ -96,6 +101,49 @@ class ForeignCopyMoveTest {
         assertEquals(sourceContent, remote.content("/dst/photo.jpg"))
         assertFalse(local.exists("/src/photo.jpg"))
         assertEquals(emptyList<String>(), leftovers(remote))
+    }
+
+    @Test
+    fun moveKeepsTheCopyWhenDeletingRemovedTheSourceAndThenFailed() {
+        val source = local.file("/src/photo.jpg", sourceContent)
+        remote.directory("/dst")
+        local.onDelete = { path ->
+            local.onDelete = null
+            local.path(path).delete()
+            throw IOException("reply lost")
+        }
+
+        source.moveTo(remote.path("/dst/photo.jpg"))
+
+        assertEquals(sourceContent, remote.content("/dst/photo.jpg"))
+        assertFalse(local.exists("/src/photo.jpg"))
+    }
+
+    @Test
+    fun moveRemovesTheCopyWhenTheSourceCouldNotBeDeleted() {
+        val source = local.file("/src/photo.jpg", sourceContent)
+        remote.directory("/dst")
+        local.onDelete = { throw IOException("delete failed") }
+
+        assertFails { source.moveTo(remote.path("/dst/photo.jpg")) }
+
+        assertFalse(remote.exists("/dst/photo.jpg"))
+        assertEquals(sourceContent, local.content("/src/photo.jpg"))
+    }
+
+    @Test
+    fun moveKeepsBothWhenItCannotTellWhetherTheSourceIsStillThere() {
+        val source = local.file("/src/photo.jpg", sourceContent)
+        remote.directory("/dst")
+        local.onDelete = {
+            local.onReadAttributes = { throw IOException("lookup failed") }
+            throw IOException("delete failed")
+        }
+
+        assertFails { source.moveTo(remote.path("/dst/photo.jpg")) }
+
+        assertEquals(sourceContent, remote.content("/dst/photo.jpg"))
+        assertEquals(sourceContent, local.content("/src/photo.jpg"))
     }
 
     @Test

@@ -7,6 +7,7 @@ package me.zhanghai.android.files.provider.webdav
 
 import at.bitfire.dav4jvm.exception.DavException
 import java8.nio.file.FileAlreadyExistsException
+import java8.nio.file.NoSuchFileException
 import me.zhanghai.android.files.provider.common.CopyOptions
 import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
@@ -181,6 +182,17 @@ internal object WebDavCopyMove {
                         throw e.toFileSystemException(source.toString())
                     }
                 }
+
+                override fun sourceExists(): Boolean =
+                    try {
+                        try {
+                            Client.findPropertiesOrNull(source, true) != null
+                        } catch (e: DavException) {
+                            throw e.toFileSystemException(source.toString())
+                        }
+                    } catch (expected: NoSuchFileException) {
+                        false
+                    }
 
                 override fun deleteTarget() {
                     // Replacing a directory with a directory merged into it, so there is nothing to

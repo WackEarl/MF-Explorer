@@ -257,6 +257,18 @@ internal object SmbCopyMove {
                     }
                 }
 
+                override fun sourceExists(): Boolean =
+                    try {
+                        try {
+                            Client.getPathInformation(source, true)
+                            true
+                        } catch (e: ClientException) {
+                            throw e.toFileSystemException(source.toString())
+                        }
+                    } catch (expected: NoSuchFileException) {
+                        false
+                    }
+
                 override fun deleteTarget() {
                     try {
                         Client.delete(target)

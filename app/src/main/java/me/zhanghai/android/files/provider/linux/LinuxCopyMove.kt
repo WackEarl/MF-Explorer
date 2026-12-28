@@ -7,6 +7,7 @@ package me.zhanghai.android.files.provider.linux
 
 import android.system.OsConstants
 import java8.nio.file.FileSystemException
+import java8.nio.file.NoSuchFileException
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.CopyOptions
 import me.zhanghai.android.files.provider.common.requireNotAtomicMove
@@ -317,6 +318,18 @@ internal object LinuxCopyMove {
                 throw e.toFileSystemException(source.toString())
             }
         }
+
+        override fun sourceExists(): Boolean =
+            try {
+                try {
+                    Syscall.lstat(source)
+                    true
+                } catch (e: SyscallException) {
+                    throw e.toFileSystemException(source.toString())
+                }
+            } catch (expected: NoSuchFileException) {
+                false
+            }
 
         override fun deleteTarget() {
             try {

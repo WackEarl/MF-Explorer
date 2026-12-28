@@ -11,6 +11,7 @@ import java8.nio.file.NoSuchFileException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import me.zhanghai.android.files.util.logFailure
 
 /*
  * The control flow that every remote provider's copy and move shares. A provider only supplies the
@@ -180,8 +181,8 @@ private class CountingOutputStream(private val outputStream: OutputStream) : Out
 
 /**
  * The provider specific steps of [moveByRenameOrCopy]. Every failure must be an [IOException],
- * except that [deleteSource] and [deleteTarget] may also throw an [UnsupportedOperationException]
- * for a provider that cannot delete.
+ * except that [deleteSource], [sourceExists] and [deleteTarget] may also throw an
+ * [UnsupportedOperationException] for a provider that cannot delete or look up.
  */
 internal interface Move {
     /**
@@ -197,15 +198,26 @@ internal interface Move {
 
     fun deleteSource()
 
-    /** Called to roll back the copy when [deleteSource] failed. */
+    /**
+     * Asks the provider again whether the source is still there, after [deleteSource] failed.
+     * Must not follow links.
+     *
+     * @return false only if the provider says that the source was not found; every other failure
+     * must be thrown.
+     */
+    fun sourceExists(): Boolean
+
+    /** Called to roll back the copy when [deleteSource] failed and the source is still there. */
     fun deleteTarget()
 }
 
 /**
  * Moves by [Move.rename], or else by copying and then deleting the source.
  *
- * If the source cannot be deleted the copy is rolled back and the failure is thrown. A source that
- * is already gone after the copy counts as moved, and the copy is kept.
+ * A source that is gone after the copy counts as moved and the copy is kept, also when deleting it
+ * failed, e.g. because the server deleted it but its reply got lost. The copy is only rolled back,
+ * and the failure thrown, when the source is known to be still there. If that cannot be found out,
+ * the copy is kept and the failure thrown.
  *
  * @param fallbackReplaceExisting whether the fallback copy may replace the target
  */
@@ -232,11 +244,27 @@ internal fun moveByRenameOrCopy(
     } catch (e: NoSuchFileException) {
         return
     } catch (e: IOException) {
-        throw rollBackCopy(move, e)
+        if (sourceExistsAfter(move, e)) {
+            throw rollBackCopy(move, e)
+        }
+        e.logFailure(FAILURE_LOG_TAG, "The source is gone although deleting it failed")
     } catch (e: UnsupportedOperationException) {
+        // Nothing was sent, so the source is still there.
         throw rollBackCopy(move, e)
     }
 }
+
+/** [Move.sourceExists], or else throws [failure] with the reason why it cannot be told. */
+private fun sourceExistsAfter(move: Move, failure: IOException): Boolean =
+    try {
+        move.sourceExists()
+    } catch (e: IOException) {
+        failure.addSuppressed(e)
+        throw failure
+    } catch (e: UnsupportedOperationException) {
+        failure.addSuppressed(e)
+        throw failure
+    }
 
 /** Deletes the copy of a move whose source could not be deleted, and returns [failure]. */
 private fun <E : Exception> rollBackCopy(move: Move, failure: E): E {
@@ -249,3 +277,5 @@ private fun <E : Exception> rollBackCopy(move: Move, failure: E): E {
     }
     return failure
 }
+
+private const val FAILURE_LOG_TAG = "CopyMoveScaffold"
