@@ -1921,6 +1921,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     /** Returns false if there are too many files to share at once. */
+    // The system reports that as a plain RuntimeException, only its cause tells.
+    @Suppress("TooGenericExceptionCaught")
     private fun shareFiles(paths: List<Path>, mimeTypes: List<MimeType>): Boolean {
         val uris = paths.map { it.fileProviderUri }
         val intent = uris.createSendStreamIntent(mimeTypes)

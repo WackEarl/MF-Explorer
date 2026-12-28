@@ -271,7 +271,8 @@ class LargeSelectionDialogTest {
                 )
                 add(
                     FileItem(
-                        path, collator.getCollationKey(path.fileName.toString()), attributes, null,
+                        path, collator.getCollationKeyForFileName(path.fileName.toString()),
+                        attributes, null,
                         null, false, MimeType.TEXT_PLAIN
                     )
                 )
@@ -381,6 +382,7 @@ class LargeSelectionDialogTest {
     @Implements(Activity::class)
     class StartActivityShadow : ShadowActivity() {
         @Implementation
+        @Suppress("ProtectedMemberInFinalClass") // As protected as the method it replaces.
         protected fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
             failure?.let { throw it }
         }
