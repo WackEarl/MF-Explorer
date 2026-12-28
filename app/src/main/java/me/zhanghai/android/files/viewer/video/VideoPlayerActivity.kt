@@ -987,11 +987,15 @@ internal fun isVideoUriAllowedFromOtherApp(uri: Uri): Boolean = isMediaUriAllowe
  * The file name in a URI of this app's file provider, read from the URI itself without resolving
  * the path, which can touch the file system.
  */
-private fun fileProviderDisplayName(uri: Uri): String? {
+internal fun fileProviderDisplayName(uri: Uri): String? {
     val path = uri.path ?: return null
-    val decoded = Uri.decode(path).removePrefix("/")
-    val name = decoded.substringAfterLast('/')
-    return name.takeIf { it.isNotEmpty() }
+    val address = Uri.parse(Uri.decode(path).removePrefix("/"))
+    val name = when (address.scheme) {
+        // The path inside an archive or a document tree is carried in the query.
+        "archive", "document" -> address.encodedQuery?.substringAfterLast('/')?.let(Uri::decode)
+        else -> address.lastPathSegment
+    }
+    return name?.takeIf { it.isNotEmpty() }
 }
 
 private fun savePlaybackPosition(
