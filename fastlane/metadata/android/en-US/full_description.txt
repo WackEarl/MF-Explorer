@@ -15,7 +15,7 @@ Added in this fork:
 Viewers and player:
 - Video player for local and network files, with A-B repeat, slow motion and pinch zoom
 - Audio player with a queue from the file list, shuffle, repeat, speed, covers and background playback
-- PDF viewer for local and network files
+- PDF viewer for local and network files, with go to page and a remembered reading position
 - Image viewer tuned for network shares: huge photos load in tiles, and a slow share shows an error page with retry
 - Text editor
 
