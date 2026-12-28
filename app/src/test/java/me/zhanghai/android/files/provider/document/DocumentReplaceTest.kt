@@ -39,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** Replacing a document must keep the old one until the new one is complete. */
@@ -55,6 +56,11 @@ class DocumentReplaceTest {
 
     @Before
     fun setUp() {
+        // The resolver needs the global application, which AppProvider sets at startup.
+        Class.forName("me.zhanghai.android.files.app.AppProviderKt")
+            .getDeclaredField("application")
+            .apply { isAccessible = true }
+            .set(null, RuntimeEnvironment.getApplication())
         val info = ProviderInfo().apply {
             authority = AUTHORITY
             exported = true
@@ -380,13 +386,14 @@ class DocumentReplaceTest {
         override fun renameDocument(documentId: String, displayName: String): String {
             val entry = entries[documentId] ?: throw FileNotFoundException(documentId)
             val isBackup = ".mftmp" in displayName
-            when {
-                failure == Failure.RENAME_UNSUPPORTED -> throw UnsupportedOperationException()
-                failure == Failure.RENAME -> throw IllegalStateException("Cannot rename")
-                failure == Failure.RENAME_OF_SOURCE && documentId == failingId ->
-                    throw IllegalStateException("Cannot rename")
-                failsRestore && !isBackup -> throw IllegalStateException("Cannot restore")
+            if (failure == Failure.RENAME_UNSUPPORTED) {
+                throw UnsupportedOperationException()
             }
+            check(failure != Failure.RENAME) { "Cannot rename" }
+            check(failure != Failure.RENAME_OF_SOURCE || documentId != failingId) {
+                "Cannot rename"
+            }
+            check(!failsRestore || isBackup) { "Cannot restore" }
             entry.name = if (isBackup && changesBackupName) "changed$displayName" else displayName
             val newId = "$documentId~${++renames}"
             entries.remove(documentId)
