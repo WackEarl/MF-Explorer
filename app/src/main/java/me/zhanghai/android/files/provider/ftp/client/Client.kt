@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.provider.ftp.client
 
 import java8.nio.file.Path as Java8Path
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -243,24 +244,33 @@ object Client {
     @Throws(IOException::class)
     fun listFileOrNull(path: Path, noFollowLinks: Boolean): FTPFile? =
         try {
-            listFile(path, noFollowLinks)
+            // Called for every file of a job and turns any refusal into null anyway.
+            listFile(path, noFollowLinks, false)
         } catch (e: NegativeReplyCodeException) {
             null
         }
 
     @Throws(IOException::class)
-    fun listFile(path: Path, noFollowLinks: Boolean): FTPFile {
-        val file = listFileNoFollowLinks(path, noFollowLinks)
+    fun listFile(path: Path, noFollowLinks: Boolean): FTPFile =
+        listFile(path, noFollowLinks, true)
+
+    @Throws(IOException::class)
+    private fun listFile(path: Path, noFollowLinks: Boolean, lookUpInParent: Boolean): FTPFile {
+        val file = listFileNoFollowLinks(path, noFollowLinks, lookUpInParent)
         if (!file.isSymbolicLink || noFollowLinks) {
             return file
         }
         val targetString = file.link ?: throw IOException("FTPFile.getLink() returned null: $file")
         val target = path.resolve(targetString)
-        return listFileNoFollowLinks(target, false)
+        return listFileNoFollowLinks(target, false, lookUpInParent)
     }
 
     @Throws(IOException::class)
-    private fun listFileNoFollowLinks(path: Path, preserveCacheForSymbolicLink: Boolean): FTPFile {
+    private fun listFileNoFollowLinks(
+        path: Path,
+        preserveCacheForSymbolicLink: Boolean,
+        lookUpInParent: Boolean
+    ): FTPFile {
         synchronized(directoryFilesCache) {
             directoryFilesCache[path]?.let {
                 if (!(it.isSymbolicLink && preserveCacheForSymbolicLink)) {
@@ -271,8 +281,40 @@ object Client {
         }
         useClient(path.authority) { client ->
             return client.mlistFileCompat(path.remotePath)
-                ?: client.throwNegativeReplyCodeException()
+                ?: client.findUnfoundFile(path.remotePath, lookUpInParent)
         }
+    }
+
+    /**
+     * Decides what it means that [pathname] could not be looked up, and returns it if the listing
+     * of its parent has it after all.
+     *
+     * Without MLST the parent has been listed already, which succeeds when the name is not in it.
+     * Some servers, such as Apache FtpServer, answer MLST for a missing file with 501. Then the
+     * file only counts as missing if the listing of its parent succeeds without it, and not for a
+     * name with a leading dot, which servers may hide.
+     */
+    @Throws(IOException::class)
+    private fun FTPClient.findUnfoundFile(pathname: String, lookUpInParent: Boolean): FTPFile {
+        val refusal = createNegativeReplyCodeException()
+        val isMissing = if (!hasFeature(FTPCmd.MLST)) {
+            FTPReply.isPositiveCompletion(replyCode)
+        } else if (lookUpInParent && replyCode == FTPReply.SYNTAX_ERROR_IN_ARGUMENTS) {
+            val file = File(pathname)
+            val files = file.parent?.let { mlistDir(it) }
+                ?.takeIf { FTPReply.isPositiveCompletion(replyCode) }
+            val listed = files?.firstOrNull { it != null && it.name == file.name }
+            if (listed != null) {
+                return listed
+            }
+            files != null && !file.name.startsWith(".")
+        } else {
+            false
+        }
+        if (isMissing) {
+            throw NegativeReplyCodeException(FTPReply.FILE_UNAVAILABLE, refusal.message.orEmpty())
+        }
+        throw refusal
     }
 
     @Throws(IOException::class)
