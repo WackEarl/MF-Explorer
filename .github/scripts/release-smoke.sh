@@ -54,8 +54,8 @@ if ! awk -f .github/scripts/logcat-crash-gate.awk "$out/logcat.txt"; then
     status=1
 fi
 
-missing=$(grep -E "ClassNotFoundException|NoSuchMethodError|NoSuchAlgorithmException|NoClassDefFoundError" "$out/logcat.txt")
-if [[ -n "$missing" ]]; then
+# Only the app's own processes count; the file is read twice to learn their pids first.
+if ! missing=$(awk -f .github/scripts/logcat-missing-class-gate.awk "$out/logcat.txt" "$out/logcat.txt"); then
     echo "release-smoke: missing classes or methods in logcat:" >&2
     echo "$missing" >&2
     status=1
