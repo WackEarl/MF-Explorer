@@ -8,6 +8,7 @@ package me.zhanghai.android.files.provider.common
 import java8.nio.file.AtomicMoveNotSupportedException
 import java8.nio.file.CopyOption
 import java8.nio.file.FileAlreadyExistsException
+import java8.nio.file.FileSystemException
 import java8.nio.file.LinkOption
 import java8.nio.file.NoSuchFileException
 import java8.nio.file.OpenOption
@@ -20,6 +21,7 @@ import java8.nio.file.attribute.FileTime
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import me.zhanghai.android.files.provider.document.isSameLocation
 import me.zhanghai.android.files.util.logFailure
 
 internal object ForeignCopyMove {
@@ -27,6 +29,12 @@ internal object ForeignCopyMove {
     fun copy(source: Path, target: Path, vararg options: CopyOption) {
         val copyOptions = options.toCopyOptions()
         requireNotAtomicMove(copyOptions)
+        // Replacing would remove the source. Not returning, or a move would then delete it.
+        if (copyOptions.replaceExisting && isSameLocation(source, target)) {
+            throw FileSystemException(
+                source.toString(), target.toString(), "Source and target are the same file"
+            )
+        }
         val linkOptions = if (copyOptions.noFollowLinks) {
             arrayOf(LinkOption.NOFOLLOW_LINKS)
         } else {
@@ -37,7 +45,7 @@ internal object ForeignCopyMove {
                 || sourceAttributes.isSymbolicLink)) {
             throw IOException("Cannot copy special file to foreign provider")
         }
-        // Paths of two providers are never the same file.
+        // A local path and a document can be the same file, but only replacing it loses data.
         val targetExists = target.exists(LinkOption.NOFOLLOW_LINKS)
         checkExistingTarget(
             source, target, targetExists, sourceAttributes.size(), copyOptions
