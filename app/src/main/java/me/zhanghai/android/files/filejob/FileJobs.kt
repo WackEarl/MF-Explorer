@@ -112,6 +112,8 @@ import me.zhanghai.android.files.util.setOwnPdfViewerComponent
 import me.zhanghai.android.files.file.isPdf
 import me.zhanghai.android.files.provider.common.isSameFile
 import me.zhanghai.android.files.provider.document.DocumentFileSystemProvider
+import me.zhanghai.android.files.provider.document.isInLocation
+import me.zhanghai.android.files.provider.document.isSameLocation
 import me.zhanghai.android.files.util.INTERNAL_PDF_VIEWER_CLASS_NAME
 import me.zhanghai.android.files.util.chooserWithOwnPdfViewer
 import me.zhanghai.android.files.util.showToast
@@ -1212,8 +1214,9 @@ private fun FileJob.copyOrMove(
     actionAllInfo: ActionAllInfo
 ): Boolean {
     val targetParent = target.parent
-    var isIntoItself = targetParent.startsWith(source)
-    var isOverItself = source.startsWith(target)
+    // A local path and a document folder can name the same place.
+    var isIntoItself = targetParent.startsWith(source) || isInLocation(source, targetParent)
+    var isOverItself = source.startsWith(target) || isSameLocation(source, target)
     // Two trees of one document source can name the same document by different paths.
     if (DocumentFileSystemProvider.isInOtherTree(source, target)) {
         isOverItself = isOverItself || isDocumentQueryTrue { source.isSameFile(target) }
