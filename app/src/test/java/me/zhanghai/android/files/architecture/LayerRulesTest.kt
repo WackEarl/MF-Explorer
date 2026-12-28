@@ -44,8 +44,8 @@ class LayerRulesTest {
         val found = violations.map { (file, name) -> "$file -> $name" }.toSortedSet()
         val unlisted = found - allowed.keys
         val stale = allowed.keys - found
-        val problems = unlisted.map { "Neue Verletzung (Regel $rule): $it" } +
-            stale.map { "Eintrag streichen (Regel $rule, kommt nicht mehr vor): $it" }
+        val problems = unlisted.map { "New violation (rule $rule): $it" } +
+            stale.map { "Remove entry (rule $rule, no longer occurs): $it" }
         assertTrue(problems.joinToString("\n", prefix = "\n"), problems.isEmpty())
     }
 
