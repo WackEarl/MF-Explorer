@@ -84,6 +84,7 @@ object Client {
                     // Turn off follow redirects for PROPFIND.
                     .followRedirects(false)
                     .cookieJar(MemoryCookieJar())
+                    .addInterceptor(SlowWriteInterceptor())
                     .addNetworkInterceptor(authenticatorInterceptor)
                     .authenticator(authenticatorInterceptor)
                     .build()
@@ -108,10 +109,14 @@ object Client {
         try {
             put(path).close()
         } catch (e: IOException) {
-            throw e.toDavException()
+            // The status of a refused upload, e.g. 403, comes as the cause.
+            throw unwrapDavException(e)
         }
         LocalWatchService.onEntryCreated(path as Java8Path)
     }
+
+    private fun unwrapDavException(exception: IOException): DavException =
+        exception.cause as? DavException ?: exception.toDavException()
 
     @Throws(DavException::class)
     fun delete(path: Path, isDirectory: Boolean = false) {

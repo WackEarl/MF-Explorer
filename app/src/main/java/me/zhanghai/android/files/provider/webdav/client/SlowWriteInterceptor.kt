@@ -1,0 +1,69 @@
+/*
+ * Copyright (c) 2026 Hai Zhang <dreaming.in.code.zh@gmail.com>
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.provider.webdav.client
+
+import okhttp3.Interceptor
+import okhttp3.Response
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * Waits up to 10 minutes for the reply to a request that changes files, because moving a large
+ * folder or finishing a large upload can take much longer than the default 10 seconds. Such a
+ * request runs on its own thread so that interrupting the caller still cancels it at once.
+ */
+internal class SlowWriteInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        if (request.method !in SLOW_METHODS) {
+            return chain.proceed(request)
+        }
+        val slowChain = chain.withReadTimeout(READ_TIMEOUT_MINUTES, TimeUnit.MINUTES)
+        val task = ProceedTask { slowChain.proceed(request) }
+        thread(name = "WebDavRequest") { task.run() }
+        return try {
+            task.get()
+        } catch (e: InterruptedException) {
+            chain.call().cancel()
+            if (!task.cancel(false)) {
+                closeResult(task)
+            }
+            // Set again because a failed rename is swallowed and must not be followed by a copy.
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("Request was interrupted").apply { initCause(e) }
+        } catch (e: ExecutionException) {
+            throw e.cause ?: IOException(e)
+        }
+    }
+
+    private fun closeResult(task: ProceedTask) {
+        try {
+            task.get().close()
+        } catch (ignored: ExecutionException) {
+            // There is no response to close.
+        }
+    }
+
+    /** Closes a response that arrives after the task was cancelled. */
+    private class ProceedTask(proceed: () -> Response) : FutureTask<Response>(proceed) {
+        override fun set(response: Response) {
+            super.set(response)
+            if (isCancelled) {
+                response.close()
+            }
+        }
+    }
+
+    private companion object {
+        val SLOW_METHODS = setOf("PUT", "PATCH", "MOVE", "DELETE")
+
+        const val READ_TIMEOUT_MINUTES = 10
+    }
+}

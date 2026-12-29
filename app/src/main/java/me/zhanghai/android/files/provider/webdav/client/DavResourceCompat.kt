@@ -25,14 +25,17 @@ import okio.Pipe
 import okio.buffer
 import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 @Throws(DavException::class, IOException::class)
 fun DavResource.getCompat(accept: String, headers: Headers?): InputStream =
-    get(accept, headers).also { checkStatus(it) }.body!!.byteStream()
+    get(accept, headers).closeIfRefused { checkStatus(it) }.body!!.byteStream()
 
 @Throws(DavException::class, IOException::class)
 fun DavResource.getRangeCompat(
@@ -51,7 +54,7 @@ fun DavResource.getRangeCompat(
         request.header("Range", "bytes=$offset-$lastIndex")
         httpClient.newCall(request.build()).execute()
     }
-        .also {
+        .closeIfRefused {
             checkStatus(it)
             if (it.code != HttpURLConnection.HTTP_PARTIAL) {
                 throw HttpException(it)
@@ -68,11 +71,14 @@ fun DavResource.putCompat(
     headers: Map<String, String> = emptyMap(),
 ): OutputStream {
     val pipe = Pipe(DEFAULT_BUFFER_SIZE.toLong())
+    val isBodySent = AtomicBoolean()
     val body = object : RequestBody() {
         override fun contentType(): MediaType? = null
         override fun isOneShot() = true
         override fun writeTo(sink: BufferedSink) {
             sink.writeAll(pipe.source)
+            sink.flush()
+            isBodySent.set(true)
         }
     }
     val builder = Request.Builder().put(body).url(location)
@@ -92,30 +98,140 @@ fun DavResource.putCompat(
     for ((key, value) in headers) {
         builder.header(key, value)
     }
-    var exceptionRef: IOException? = null
-    var responseRef: Response? = null
+    val failureRef = AtomicReference<Exception?>()
     val callbackLatch = CountDownLatch(1)
-    httpClient.newCall(builder.build()).enqueue(
+    // Nobody reads from the pipe anymore once the call has ended, so cancel it to release a
+    // blocked writer, after the result that the writer is going to throw has been stored.
+    fun finish(failure: Exception?) {
+        failureRef.set(failure)
+        pipe.cancel()
+        callbackLatch.countDown()
+    }
+    val call = httpClient.newCall(builder.build())
+    call.enqueue(
         object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                exceptionRef = e
-                callbackLatch.countDown()
+                finish(e)
             }
 
             override fun onResponse(call: Call, response: Response) {
-                responseRef = response
-                callbackLatch.countDown()
+                var failure: Exception? = IOException("Upload failed")
+                try {
+                    response.use { checkStatus(it) }
+                    failure = if (isBodySent.get()) {
+                        null
+                    } else {
+                        IOException("HTTP ${response.code} before all content was sent")
+                    }
+                } catch (e: DavException) {
+                    failure = e
+                } catch (e: IOException) {
+                    failure = e
+                } finally {
+                    finish(failure)
+                }
             }
         }
     )
-    return object : DelegateOutputStream(pipe.sink.buffer().outputStream()) {
-        override fun close() {
-            super.close()
-            callbackLatch.await()
-            exceptionRef?.let { throw it }
-            checkStatus(responseRef!!)
+    return PutOutputStream(pipe, call, callbackLatch, failureRef)
+}
+
+/**
+ * Writes into the request body of [call]. A failure of the upload is thrown as a plain and new
+ * [IOException]: a socket timeout must not look like an interruption, and write() and close()
+ * must not throw the same instance, which could then not be added as suppressed to itself.
+ */
+private class PutOutputStream(
+    private val pipe: Pipe,
+    private val call: Call,
+    private val callbackLatch: CountDownLatch,
+    private val failureRef: AtomicReference<Exception?>
+) : DelegateOutputStream(pipe.sink.buffer().outputStream()) {
+    private var isAborted = false
+
+    override fun write(b: Int) {
+        transfer { super.write(b) }
+    }
+
+    override fun write(b: ByteArray) {
+        transfer { super.write(b) }
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        transfer { super.write(b, off, len) }
+    }
+
+    override fun flush() {
+        transfer { super.flush() }
+    }
+
+    override fun close() {
+        try {
+            // Closing the sink marks the body as complete even if flushing it failed, so only
+            // close after a successful flush.
+            transfer {
+                super.flush()
+                super.close()
+            }
+        } catch (e: IOException) {
+            if (!isAborted) {
+                awaitResult()
+            }
+            throw e
+        }
+        awaitResult()
+    }
+
+    private fun transfer(block: () -> Unit) {
+        checkNotAborted()
+        try {
+            block()
+        } catch (e: InterruptedIOException) {
+            throw failureRef.get()?.toUploadException() ?: abort(e)
+        } catch (e: IOException) {
+            throw failureRef.get()?.toUploadException() ?: e
         }
     }
+
+    private fun checkNotAborted() {
+        if (isAborted) {
+            throw InterruptedIOException("Upload was aborted")
+        }
+    }
+
+    private fun awaitResult() {
+        try {
+            callbackLatch.await()
+        } catch (e: InterruptedException) {
+            throw abort(e)
+        }
+        failureRef.get()?.let { throw it.toUploadException() }
+    }
+
+    // Cancelling the pipe first keeps the body from being completed. The interrupt status is
+    // cleared so that the caller can still delete the incomplete file.
+    private fun abort(cause: Exception): InterruptedIOException {
+        isAborted = true
+        pipe.cancel()
+        call.cancel()
+        Thread.interrupted()
+        return InterruptedIOException("Upload was interrupted").apply { initCause(cause) }
+    }
+
+    private fun Exception.toUploadException(): IOException = IOException(message, this)
+}
+
+private inline fun Response.closeIfRefused(check: (Response) -> Unit): Response {
+    var isAccepted = false
+    try {
+        check(this)
+        isAccepted = true
+    } finally {
+        if (!isAccepted) {
+            close()
+        }
+    }
+    return this
 }
 
 enum class PatchSupport {
