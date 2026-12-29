@@ -5,6 +5,8 @@
 
 package me.zhanghai.android.files.provider.nfs.client
 
+import android.net.Uri
+import androidx.media3.datasource.DataSpec
 import java8.nio.file.OpenOption
 import java8.nio.file.Path
 import me.zhanghai.android.files.provider.common.newByteChannel
@@ -14,6 +16,7 @@ import me.zhanghai.android.files.provider.nfs.createNfsRootPath
 import me.zhanghai.android.files.provider.nfs.thumbnailOpenOptions
 import me.zhanghai.android.files.provider.nfs.viewerOpenOptions
 import me.zhanghai.android.files.viewer.image.newInputStreamAt
+import me.zhanghai.android.files.viewer.media.PathDataSource
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -110,6 +113,19 @@ class NfsReadModeTest {
         val (mode, length) = nfs.reads.first()
         assertEquals(2, mode)
         assertTrue("$length", length <= BLOCK)
+    }
+
+    @Test
+    fun playerDataSourceReadsInViewerMode() {
+        // open() asks for the size: status, mode, size and the other fields of NfsStat.
+        nfs.fstatValues = LongArray(11).also { it[2] = MIB.toLong() }
+        onIo {
+            val dataSource = PathDataSource.Factory(file).createDataSource()
+            dataSource.open(DataSpec(Uri.EMPTY))
+            dataSource.read(ByteArray(16), 0, 16)
+            dataSource.close()
+        }
+        assertEquals(2 to BLOCK, nfs.reads.first())
     }
 
     @Test

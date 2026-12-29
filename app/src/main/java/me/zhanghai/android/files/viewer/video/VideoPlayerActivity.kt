@@ -46,7 +46,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.databinding.VideoPlayerActivityBinding
 import me.zhanghai.android.files.file.fileProviderPath
-import me.zhanghai.android.files.provider.common.newByteChannel
+import me.zhanghai.android.files.provider.nfs.newViewerByteChannel
 import me.zhanghai.android.files.file.isFileProviderUri
 import me.zhanghai.android.files.settings.Settings as AppSettings
 import me.zhanghai.android.files.ui.ImmersiveSystemUi
@@ -926,8 +926,9 @@ class VideoSource private constructor(
             .build()
 
     fun dataSourceFactory(context: Context): DataSource.Factory =
-        resolvePath?.let { resolve -> PathDataSource.Factory { resolve().newByteChannel() } }
-            ?: DefaultDataSource.Factory(context)
+        resolvePath?.let { resolve ->
+            PathDataSource.Factory { resolve().newViewerByteChannel() }
+        } ?: DefaultDataSource.Factory(context)
 
     fun title(context: Context): String? =
         resolvePath?.let { fileProviderDisplayName(uri) } ?: queryDisplayName(context)
