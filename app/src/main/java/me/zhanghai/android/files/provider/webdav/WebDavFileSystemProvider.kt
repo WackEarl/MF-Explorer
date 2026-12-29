@@ -34,6 +34,7 @@ import me.zhanghai.android.files.provider.common.DelegateSchemeFileSystemProvide
 import me.zhanghai.android.files.provider.common.PathListDirectoryStream
 import me.zhanghai.android.files.provider.common.PathObservable
 import me.zhanghai.android.files.provider.common.PathObservableProvider
+import me.zhanghai.android.files.provider.common.RecursiveDeleteProvider
 import me.zhanghai.android.files.provider.common.Searchable
 import me.zhanghai.android.files.provider.common.WalkFileTreeSearchable
 import me.zhanghai.android.files.provider.common.WatchServicePathObservable
@@ -53,7 +54,10 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.URI
 
-object WebDavFileSystemProvider : FileSystemProvider(), PathObservableProvider, Searchable {
+object WebDavFileSystemProvider : FileSystemProvider(), PathObservableProvider, Searchable,
+    RecursiveDeleteProvider {
+    override val deletesRecursively: Boolean = true
+
     private val HIDDEN_FILE_NAME_PREFIX = ".".toByteString()
 
     private val fileSystems = mutableMapOf<Authority, WebDavFileSystem>()
