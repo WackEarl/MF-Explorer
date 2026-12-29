@@ -7,6 +7,7 @@ package me.zhanghai.android.files.viewer.text
 
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputFilter
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuInflater
@@ -38,6 +39,7 @@ import me.zhanghai.android.files.util.isReady
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.viewModels
 import java.nio.charset.Charset
+import java.nio.charset.StandardCharsets
 import java.util.UUID
 import me.zhanghai.android.files.util.logFailure
 
@@ -55,6 +57,11 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     private lateinit var onBackPressedCallback: OnBackPressedCallback
 
     private var isSettingText = false
+
+    // Rejects every edit, while text can still be selected and copied.
+    private val readOnlyFilter = InputFilter { _, _, _, dest, dstart, dend ->
+        dest.subSequence(dstart, dend)
+    }
 
     private val draftStore by lazy { TextEditorDraftStore(requireContext()) }
     private lateinit var draftId: String
@@ -128,6 +135,10 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             if (isSettingText) {
                 return@doAfterTextChanged
             }
+            // A rejected deletion still notifies, with the text unchanged.
+            if (isReadOnly) {
+                return@doAfterTextChanged
+            }
             // Might happen if the animation is running and user is quick enough.
             if (viewModel.textState.value !is DataState.Success) {
                 return@doAfterTextChanged
@@ -145,6 +156,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         // Never the text itself, the saved instance state has a size limit.
         outState.putString(STATE_DRAFT_ID, draftId)
         outState.putString(STATE_ENCODING, viewModel.encoding.value.name())
+        outState.putString(STATE_READ_ENCODING, viewModel.readEncoding.name())
         outState.putInt(STATE_CURSOR, binding.textEdit.selectionStart)
     }
 
@@ -163,11 +175,15 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     }
 
     private fun restoreDraft(savedInstanceState: Bundle) {
-        val charsetName = savedInstanceState.getString(STATE_ENCODING)
-        if (charsetName != null && Charset.isSupported(charsetName)) {
-            viewModel.encoding.value = Charset.forName(charsetName)
+        val readEncoding = savedInstanceState.getCharset(STATE_READ_ENCODING)
+        val text = draftStore.load(draftId)
+        // Without a draft, nothing is left that was meant to be saved in another encoding.
+        val encoding =
+            if (text != null) savedInstanceState.getCharset(STATE_ENCODING) else readEncoding
+        viewModel.setEncodings(encoding, readEncoding)
+        if (text == null) {
+            return
         }
-        val text = draftStore.load(draftId) ?: return
         isSettingText = true
         binding.textEdit.setText(text)
         isSettingText = false
@@ -177,6 +193,15 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         // end, so wait until the field is attached.
         binding.textEdit.post {
             binding.textEdit.setSelection(cursor.coerceIn(0, binding.textEdit.length()))
+        }
+    }
+
+    private fun Bundle.getCharset(key: String): Charset {
+        val charsetName = getString(key)
+        return if (charsetName != null && Charset.isSupported(charsetName)) {
+            Charset.forName(charsetName)
+        } else {
+            StandardCharsets.UTF_8
         }
     }
 
@@ -204,7 +229,10 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 true
             }
             Menu.FIRST -> {
-                viewModel.encoding.value = Charset.forName(item.titleCondensed!!.toString())
+                val charset = Charset.forName(item.titleCondensed!!.toString())
+                if (viewModel.selectEncoding(charset)) {
+                    ChangeEncodingDialogFragment.show(charset, this)
+                }
                 true
             }
             else -> super.onOptionsItemSelected(item)
@@ -234,9 +262,12 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         val charsetItem = menuBinding.encodingSubMenu.children
             .find { it.titleCondensed == charsetName }!!
         charsetItem.isChecked = true
+        // The encoding being written must stay the one the menu shows.
+        val isEnabled = viewModel.writeFileState.value.isReady
+        menuBinding.encodingSubMenu.children.forEach { it.isEnabled = isEnabled }
     }
 
-    private fun onTextStateChanged(state: DataState<String>) {
+    private fun onTextStateChanged(state: DataState<DecodedText>) {
         updateTitle()
         updateSaveMenuItem()
         when (state) {
@@ -250,7 +281,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 binding.errorText.fadeOutUnsafe()
                 binding.textEdit.fadeInUnsafe()
                 if (!viewModel.isTextChanged.value) {
-                    setText(state.data)
+                    setText(state.data.text)
                 }
             }
             is DataState.Error -> {
@@ -261,6 +292,42 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 binding.textEdit.fadeOutUnsafe()
             }
         }
+        updateReadOnly()
+        if (state is DataState.Success) {
+            showEncodingMismatch(state.data)
+        }
+    }
+
+    private val isReadOnly: Boolean
+        get() {
+            val state = viewModel.textState.value
+            // Changed text, such as a restored draft, is never locked.
+            return state is DataState.Success && !state.data.isValid &&
+                !viewModel.isTextChanged.value
+        }
+
+    private fun updateReadOnly() {
+        setReadOnlyFilter(isReadOnly)
+        binding.toolbar.subtitle =
+            if (isReadOnly) getString(R.string.text_editor_read_only) else null
+        updateSaveMenuItem()
+    }
+
+    private fun setReadOnlyFilter(enabled: Boolean) {
+        val filters = binding.textEdit.filters.filter { it !== readOnlyFilter }
+        binding.textEdit.filters =
+            (if (enabled) filters + readOnlyFilter else filters).toTypedArray()
+    }
+
+    private fun showEncodingMismatch(text: DecodedText) {
+        if (!isReadOnly || viewModel.mismatchShownFor === text) {
+            return
+        }
+        viewModel.mismatchShownFor = text
+        // One may have been restored already.
+        if (childFragmentManager.fragments.none { it is TextEncodingMismatchDialogFragment }) {
+            TextEncodingMismatchDialogFragment.show(viewModel.readEncoding, this)
+        }
     }
 
     private fun setText(text: String?) {
@@ -269,6 +336,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         // position.
         if (binding.textEdit.text.toString() != text) {
             isSettingText = true
+            setReadOnlyFilter(false)
             binding.textEdit.setText(text)
             isSettingText = false
         }
@@ -277,6 +345,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
 
     private fun onIsTextChangedChanged(changed: Boolean) {
         updateTitle()
+        updateReadOnly()
     }
 
     private fun updateTitle() {
@@ -302,25 +371,50 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
 
     override fun reload() {
         viewModel.isTextChanged.value = false
+        viewModel.encoding.value = viewModel.readEncoding
         viewModel.reload()
+    }
+
+    fun keepText(charset: Charset) {
+        viewModel.encoding.value = charset
+    }
+
+    fun reloadAs(charset: Charset) {
+        viewModel.isTextChanged.value = false
+        viewModel.setEncodings(charset, charset)
     }
 
     // Without a loaded text, the text field holds nothing that may overwrite the file.
     private val canSave: Boolean
         get() = viewModel.textState.value is DataState.Success &&
-            viewModel.writeFileState.value.isReady
+            viewModel.writeFileState.value.isReady && !isReadOnly
 
     private fun save() {
         if (!canSave) {
             return
         }
         val text = binding.textEdit.text.toString()
+        val charset = viewModel.encoding.value
+        if (!canEncodeText(text, charset)) {
+            UnencodableTextDialogFragment.show(charset, this)
+            return
+        }
         viewModel.writeFile(argsFile, text, requireContext())
+    }
+
+    fun saveAnyway() {
+        if (!canSave) {
+            return
+        }
+        viewModel.writeFile(argsFile, binding.textEdit.text.toString(), requireContext())
     }
 
     private fun onWriteFileStateChanged(state: ActionState<Pair<Path, String>, Unit>) {
         when (state) {
-            is ActionState.Ready, is ActionState.Running -> updateSaveMenuItem()
+            is ActionState.Ready, is ActionState.Running -> {
+                updateSaveMenuItem()
+                updateEncodingMenuItems()
+            }
             is ActionState.Success -> {
                 showToast(R.string.text_editor_save_success)
                 viewModel.finishWritingFile()
@@ -354,7 +448,9 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             fun inflate(menu: Menu, inflater: MenuInflater): MenuBinding {
                 inflater.inflate(R.menu.text_editor, menu)
                 val encodingSubMenu = menu.findItem(R.id.action_encoding).subMenu!!
-                for ((charsetName, charset) in Charset.availableCharsets()) {
+                // Nothing can be saved in an encoding that only reads.
+                val charsets = Charset.availableCharsets().filterValues { it.canEncode() }
+                for ((charsetName, charset) in charsets) {
                     // HACK: Use titleCondensed to store charset name.
                     encodingSubMenu.add(Menu.NONE, Menu.FIRST, Menu.NONE, charset.displayName())
                         .titleCondensed = charsetName
@@ -369,4 +465,5 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
 private const val FAILURE_LOG_TAG = "TextEditorFragment"
 private const val STATE_DRAFT_ID = "draft_id"
 private const val STATE_ENCODING = "encoding"
+private const val STATE_READ_ENCODING = "read_encoding"
 private const val STATE_CURSOR = "cursor"

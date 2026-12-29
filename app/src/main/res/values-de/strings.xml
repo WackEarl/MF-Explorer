@@ -692,6 +692,12 @@
     <string name="text_editor_reload_message">Soll wirklich neu geladen werden? Alle nicht gespeicherten Änderungen gehen verloren.</string>
     <string name="text_editor_encoding">Kodierung</string>
     <string name="text_editor_close_message">Sollen alle ungespeicherten Änderungen verworfen werden?</string>
+    <string name="text_editor_read_only">Schreibgeschützt</string>
+    <string name="text_editor_encoding_mismatch_message">Diese Datei lässt sich nicht vollständig als %1$s lesen. Damit keine Zeichen verloren gehen, ist sie schreibgeschützt. Zum Bearbeiten im Menü eine andere Kodierung auswählen.</string>
+    <string name="text_editor_change_encoding_message">Es gibt ungespeicherte Änderungen. Text behalten und als %1$s speichern oder die Datei als %1$s neu lesen und die Änderungen verwerfen?</string>
+    <string name="text_editor_keep_text">Text behalten</string>
+    <string name="text_editor_unencodable_message">Einige Zeichen in diesem Text gibt es in %1$s nicht. Sie werden in der Datei ersetzt.</string>
+    <string name="text_editor_save_anyway">Trotzdem speichern</string>
 
     <string name="ftp_server_title">FTP-Server</string>
     <string name="ftp_server_state_title">Status</string>

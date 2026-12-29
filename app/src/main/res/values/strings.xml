@@ -818,6 +818,12 @@
     <string name="text_editor_reload_message">Are you sure you want to reload? Unsaved changes to this document will be lost.</string>
     <string name="text_editor_encoding">Encoding</string>
     <string name="text_editor_close_message">Are you sure you want to discard unsaved changes to this document?</string>
+    <string name="text_editor_read_only">Read-only</string>
+    <string name="text_editor_encoding_mismatch_message">This file cannot be read completely as %1$s. It is read-only so that no characters are lost. To edit it, choose another encoding in the menu.</string>
+    <string name="text_editor_change_encoding_message">There are unsaved changes. Keep the text and save it as %1$s, or read the file again as %1$s and lose the changes?</string>
+    <string name="text_editor_keep_text">Keep text</string>
+    <string name="text_editor_unencodable_message">Some characters in this text do not exist in %1$s and will be replaced in the file.</string>
+    <string name="text_editor_save_anyway">Save anyway</string>
 
     <string name="ftp_server_title">FTP server</string>
     <string name="ftp_server_state_title">Status</string>
