@@ -734,7 +734,7 @@ internal object Client {
         mode: Int,
         append: Boolean,
         deleteOnClose: Boolean,
-        pipeline: Boolean = true
+        readMode: NfsReadMode = NfsReadMode.BULK
     ): SeekableByteChannel {
         val file = use(
             path.authority,
@@ -743,7 +743,7 @@ internal object Client {
             replay = flags and OsConstants.O_EXCL == 0,
             // A thumbnail open is not a waiter. Otherwise thumbnail reads would only make
             // way for other thumbnails, and a listing would still queue behind them.
-            waiter = pipeline
+            waiter = readMode != NfsReadMode.THUMBNAIL
         ) { mount ->
             val opened = nfs.open(mount.context, path.remoteBytes, flags, mode)
             if (opened == 0L) {
@@ -760,23 +760,23 @@ internal object Client {
         if (flags and OsConstants.O_CREAT != 0) {
             LocalWatchService.onEntryCreated(path)
         }
-        return FileByteChannel(path, file, append, deleteOnClose, pipeline)
+        return FileByteChannel(path, file, append, deleteOnClose, readMode)
     }
 
     /**
-     * @param pipeline false for one synchronous READ that neither feeds nor uses the sequential
-     * read pipeline, and leaves slots a copy already has in flight alone.
+     * @param readMode [NfsReadMode.THUMBNAIL] for one synchronous READ that neither feeds nor
+     * uses the sequential read pipeline, and leaves slots a copy already has in flight alone.
      */
     internal fun pread(
         path: Path,
         file: Long,
         buffer: ByteArray,
         offset: Long,
-        pipeline: Boolean
+        readMode: NfsReadMode
     ): Int =
-        // Bulk reads do not yield. A copy can still hold up a listing for one pipeline read.
-        useExisting(file, yieldToWaiters = !pipeline) { mount ->
-            val rc = nfs.pread(mount.context, file, buffer, buffer.size, offset, pipeline)
+        // Pipeline reads do not yield. A copy can still hold up a listing for one pipeline read.
+        useExisting(file, yieldToWaiters = readMode == NfsReadMode.THUMBNAIL) { mount ->
+            val rc = nfs.pread(mount.context, file, buffer, buffer.size, offset, readMode.nativeValue)
             check(mount.context, rc, "")
             rc
         }

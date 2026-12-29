@@ -17,6 +17,11 @@
  */
 #define PIPE_MIN_DEPTH 4
 
+/* How a READ uses the pipeline. NfsReadMode.kt carries the same values. */
+#define PIPE_READ_SYNC 0
+#define PIPE_READ_BULK 1
+#define PIPE_READ_VIEWER 2
+
 /*
  * Read-ahead depth for reads of iosize bytes. got is SO_RCVBUF as returned
  * by getsockopt (Linux reports twice the bytes the socket holds), or <= 0
@@ -42,6 +47,38 @@ static inline int pipe_depth_from_rcvbuf(int got, size_t iosize) {
         depth = PIPE_SLOTS;
     }
     return (int) depth;
+}
+
+/*
+ * Contiguous bytes a file must have returned before reads run ahead. A viewer starts early,
+ * a bulk read only once the file is clearly being copied.
+ */
+static inline size_t pipe_read_gate(int mode) {
+    return mode == PIPE_READ_VIEWER ? (size_t) 512 * 1024 : (size_t) 8 * 1024 * 1024;
+}
+
+/*
+ * Read-ahead depth for mode. A viewer keeps about 1 MiB in flight, at least two reads: what is
+ * in flight when it closes the file still has to cross the line.
+ */
+static inline int pipe_read_depth(int mode, int got, size_t iosize) {
+    int depth = pipe_depth_from_rcvbuf(got, iosize);
+    size_t most;
+
+    if (mode != PIPE_READ_VIEWER) {
+        return depth;
+    }
+    if (iosize == 0) {
+        iosize = 1024 * 1024;
+    }
+    most = (size_t) 1024 * 1024 / iosize;
+    if (most < 2) {
+        most = 2;
+    }
+    if ((size_t) depth > most) {
+        depth = (int) most;
+    }
+    return depth;
 }
 
 /*

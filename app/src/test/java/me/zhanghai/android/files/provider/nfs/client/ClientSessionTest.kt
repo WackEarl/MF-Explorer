@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicLong
 @Config(sdk = [35])
 class ClientSessionTest {
     /** Calls block like a dead socket until [shutdownSocket] ends the session. */
-    private class FakeNfs : NfsApi {
+    internal class FakeNfs : NfsApi {
         companion object {
             // Unique across tests: Client is one object for the whole run.
             private val nextContext = AtomicLong(100)
@@ -82,6 +82,13 @@ class ClientSessionTest {
 
         @Volatile
         var closeErrno = 0
+
+        /** Mode and length of every [pread]. */
+        val reads: MutableList<Pair<Int, Int>> = Collections.synchronizedList(mutableListOf())
+
+        /** What [fstat] returns. */
+        @Volatile
+        var fstatValues: LongArray? = null
 
         override fun takeErrno(): Int = (errno.get() ?: 0).also { errno.set(0) }
 
@@ -158,9 +165,10 @@ class ClientSessionTest {
             buffer: ByteArray,
             length: Int,
             offset: Long,
-            pipeline: Boolean
+            readMode: Int
         ): Int {
             live(context, "pread")
+            reads += readMode to length
             if (preadErrno != 0) {
                 return fail(context, preadErrno)
             }
@@ -203,7 +211,7 @@ class ClientSessionTest {
 
         override fun stat(context: Long, path: ByteArray, noFollow: Boolean): LongArray? = null
 
-        override fun fstat(context: Long, file: Long): LongArray? = null
+        override fun fstat(context: Long, file: Long): LongArray? = fstatValues
 
         override fun mkdir(context: Long, path: ByteArray, mode: Int): Int = 0
 
@@ -332,7 +340,7 @@ class ClientSessionTest {
         assertTrue("dead context must not wait for its open file", context in nfs.destroyed)
 
         try {
-            onIo { Client.pread(root!!, file, ByteArray(16), 0, pipeline = true) }
+            onIo { Client.pread(root!!, file, ByteArray(16), 0, NfsReadMode.BULK) }
             fail("read on a destroyed context")
         } catch (e: ClientException) {
             assertEquals(OsConstants.EIO, e.errno)
@@ -358,7 +366,7 @@ class ClientSessionTest {
         // Default network replaced, the old session still works (e.g. Wi-Fi to Wi-Fi).
         Client.onNetworkChanged()
         assertFalse(context in nfs.destroyed)
-        assertEquals(16, onIo { Client.pread(root!!, file, ByteArray(16), 0, pipeline = true) })
+        assertEquals(16, onIo { Client.pread(root!!, file, ByteArray(16), 0, NfsReadMode.BULK) })
         onIo { Client.list(root!!) }
         assertEquals("new calls mount a fresh context", 2, nfs.created.size)
 
@@ -376,7 +384,7 @@ class ClientSessionTest {
         // libnfs gave up reconnecting: no session any more.
         nfs.shutdownSocket(context)
         try {
-            onIo { Client.pread(root!!, file, ByteArray(16), 0, pipeline = true) }
+            onIo { Client.pread(root!!, file, ByteArray(16), 0, NfsReadMode.BULK) }
             fail("read without a session")
         } catch (e: ClientException) {
             assertTrue(e.isTransportFailure())
@@ -468,7 +476,7 @@ class ClientSessionTest {
         val context = nfs.created.last()
         unpinAll()
         assertFalse(context in nfs.destroyed)
-        assertEquals(16, onIo { Client.pread(root!!, file, ByteArray(16), 0, pipeline = true) })
+        assertEquals(16, onIo { Client.pread(root!!, file, ByteArray(16), 0, NfsReadMode.BULK) })
         onIo { Client.closeFile(root!!, file, deleteOnClose = false) }
         assertTrue(file in nfs.closedFiles)
         assertTrue(context in nfs.destroyed)
@@ -484,7 +492,7 @@ class ClientSessionTest {
         nfs.errorText = "NFS3ERR_ACCES"
         nfs.preadErrno = OsConstants.EACCES
         try {
-            onIo { Client.pread(root!!, file, ByteArray(16), 0, pipeline = true) }
+            onIo { Client.pread(root!!, file, ByteArray(16), 0, NfsReadMode.BULK) }
             fail("read was refused")
         } catch (e: ClientException) {
             assertEquals(OsConstants.EACCES, e.errno)
@@ -497,7 +505,7 @@ class ClientSessionTest {
         val file = openFile()
         nfs.preadErrno = OsConstants.EIO
         try {
-            onIo { Client.pread(root!!, file, ByteArray(16), 0, pipeline = true) }
+            onIo { Client.pread(root!!, file, ByteArray(16), 0, NfsReadMode.BULK) }
             fail("read failed")
         } catch (e: ClientException) {
             assertEquals(OsConstants.EIO, e.errno)
