@@ -96,8 +96,9 @@ class TextEditorViewModel(file: Path) : ViewModel() {
                 .collectLatest { (bytesState, encoding) ->
                     when (bytesState) {
                         is DataState.Loading -> _textState.value = _textState.value.toLoading()
+                        // No Loading state in between, or typing right after saving would not
+                        // count as a change.
                         is DataState.Success -> {
-                            _textState.value = _textState.value.toLoading()
                             _textState.loadInto {
                                 withContext(Dispatchers.Default) {
                                     String(bytesState.data, encoding)

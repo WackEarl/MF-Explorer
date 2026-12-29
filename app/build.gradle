@@ -92,6 +92,8 @@ android {
     testOptions {
         unitTests {
             all {
+                // The activity tests keep about 512 MB of themes and views alive.
+                maxHeapSize = '1g'
                 jacoco {
                     includeNoLocationClasses = true
                     excludes = ['jdk.internal.*']

@@ -82,7 +82,6 @@ import me.zhanghai.android.files.provider.common.isValidEntryName
 import me.zhanghai.android.files.provider.common.moveTo
 import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.provider.common.newDirectoryStream
-import me.zhanghai.android.files.provider.common.newOutputStream
 import me.zhanghai.android.files.provider.common.readAttributes
 import me.zhanghai.android.files.provider.common.resolveForeign
 import me.zhanghai.android.files.provider.common.restoreSeLinuxContext
@@ -2430,8 +2429,13 @@ class WriteFileJob(
     override fun previewCachePathsToInvalidate(): Collection<Path> = listOf(file)
     @Throws(IOException::class)
     override fun run() {
-        val successful = write(file, content)
-        listener?.let { mainExecutor.execute { it(successful) } }
+        var successful = false
+        try {
+            successful = write(file, content)
+        } finally {
+            // Also after a cancellation, so that the caller can save again.
+            listener?.let { mainExecutor.execute { it(successful) } }
+        }
     }
 }
 
@@ -2446,7 +2450,7 @@ private fun FileJob.write(file: Path, content: ByteArray): Boolean {
         retry = false
         val transferInfo = TransferInfo(scanInfo, file)
         try {
-            file.newOutputStream().use { outputStream ->
+            writeFileSafely(file) { outputStream ->
                 ByteArrayInputStream(content).copyTo(outputStream, PROGRESS_INTERVAL_MILLIS) {
                     transferInfo.addToTransferredSize(it)
                     postWriteNotification(transferInfo)
