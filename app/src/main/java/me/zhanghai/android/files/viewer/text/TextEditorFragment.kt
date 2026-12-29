@@ -38,6 +38,7 @@ import me.zhanghai.android.files.util.isReady
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.viewModels
 import java.nio.charset.Charset
+import java.util.UUID
 import me.zhanghai.android.files.util.logFailure
 
 class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
@@ -55,10 +56,15 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
 
     private var isSettingText = false
 
+    private val draftStore by lazy { TextEditorDraftStore(requireContext()) }
+    private lateinit var draftId: String
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setHasOptionsMenu(true)
+
+        draftId = savedInstanceState?.getString(STATE_DRAFT_ID) ?: UUID.randomUUID().toString()
 
         lifecycleScope.launchWhenStarted {
             onBackPressedCallback = object : OnBackPressedCallback(false) {
@@ -114,6 +120,9 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         val textEditSavedState = viewModel.removeEditTextSavedState()
         if (textEditSavedState != null) {
             binding.textEdit.onRestoreInstanceState(textEditSavedState)
+        } else if (savedInstanceState != null) {
+            // The view model is new, so the process was gone.
+            restoreDraft(savedInstanceState)
         }
         binding.textEdit.doAfterTextChanged {
             if (isSettingText) {
@@ -133,6 +142,42 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         super.onSaveInstanceState(outState)
 
         viewModel.setEditTextSavedState(binding.textEdit.onSaveInstanceState())
+        // Never the text itself, the saved instance state has a size limit.
+        outState.putString(STATE_DRAFT_ID, draftId)
+        outState.putString(STATE_ENCODING, viewModel.encoding.value.name())
+        outState.putInt(STATE_CURSOR, binding.textEdit.selectionStart)
+    }
+
+    override fun onStop() {
+        super.onStop()
+
+        val activity = requireActivity()
+        if (!this::argsFile.isInitialized || activity.isChangingConfigurations) {
+            return
+        }
+        if (activity.isFinishing || !viewModel.isTextChanged.value) {
+            draftStore.delete(draftId)
+        } else {
+            draftStore.save(draftId, binding.textEdit.text.toString())
+        }
+    }
+
+    private fun restoreDraft(savedInstanceState: Bundle) {
+        val charsetName = savedInstanceState.getString(STATE_ENCODING)
+        if (charsetName != null && Charset.isSupported(charsetName)) {
+            viewModel.encoding.value = Charset.forName(charsetName)
+        }
+        val text = draftStore.load(draftId) ?: return
+        isSettingText = true
+        binding.textEdit.setText(text)
+        isSettingText = false
+        viewModel.isTextChanged.value = true
+        val cursor = savedInstanceState.getInt(STATE_CURSOR)
+        // Restoring the view state afterwards gives the field focus, which moves the cursor to the
+        // end, so wait until the field is attached.
+        binding.textEdit.post {
+            binding.textEdit.setSelection(cursor.coerceIn(0, binding.textEdit.length()))
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
@@ -247,10 +292,11 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     }
 
     private fun onReload() {
-        if (viewModel.isTextChanged.value) {
-            ConfirmReloadDialogFragment.show(this)
-        } else {
-            reload()
+        when {
+            !viewModel.isTextChanged.value -> reload()
+            // Nothing was loaded that could replace the text, so it must be kept.
+            viewModel.textState.value is DataState.Error -> viewModel.reload()
+            else -> ConfirmReloadDialogFragment.show(this)
         }
     }
 
@@ -278,7 +324,11 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             is ActionState.Success -> {
                 showToast(R.string.text_editor_save_success)
                 viewModel.finishWritingFile()
-                viewModel.isTextChanged.value = false
+                // Text typed while writing is not in the file yet.
+                if (binding.textEdit.text.toString() == state.argument.second) {
+                    viewModel.isTextChanged.value = false
+                    draftStore.delete(draftId)
+                }
             }
             // The error will be toasted by service so we should never show it in UI.
             is ActionState.Error -> viewModel.finishWritingFile()
@@ -317,3 +367,6 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
 }
 
 private const val FAILURE_LOG_TAG = "TextEditorFragment"
+private const val STATE_DRAFT_ID = "draft_id"
+private const val STATE_ENCODING = "encoding"
+private const val STATE_CURSOR = "cursor"
