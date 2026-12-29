@@ -33,6 +33,31 @@ class FakeFtpServer(
 
     val files: MutableMap<String, ByteArray> = ConcurrentHashMap()
 
+    /** The paths of the directories that MLST knows. */
+    val directories: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Symbolic links to their targets, only listed by LIST, so use them without MLST. */
+    val symbolicLinks: MutableMap<String, String> = ConcurrentHashMap()
+
+    /** The reply to MKD. A negative one creates nothing. */
+    @Volatile
+    var mkdReply = "257 Created"
+
+    /** Whether a rename onto an existing file is refused. Without it the file is replaced. */
+    @Volatile
+    var refuseRenameOntoExisting = false
+
+    /** Decides what happens to a rename, given the old and the new path. */
+    @Volatile
+    var onRename: (String, String) -> Rename = { _, _ -> Rename.PERFORM }
+
+    enum class Rename {
+        PERFORM,
+        REFUSE,
+        /** The rename is carried out, but the connection is closed instead of replying. */
+        PERFORM_AND_DROP_REPLY
+    }
+
     /** The command lines as received, over all connections. */
     val commands = CopyOnWriteArrayList<String>()
 
@@ -134,8 +159,11 @@ class FakeFtpServer(
             when (command) {
                 "MLST" -> describe(argument)
                 "SIZE" -> reply(files[argument]?.let { "213 ${it.size}" } ?: NO_SUCH_FILE)
-                "MKD" -> reply("257 Created")
-                "RMD" -> reply("250 Removed")
+                "MKD" -> makeDirectory(argument)
+                "RMD" -> {
+                    directories -= argument
+                    reply("250 Removed")
+                }
                 "RNFR" -> {
                     renameSource = argument
                     reply(if (argument in files) "350 Ready for the new name" else NO_SUCH_FILE)
@@ -175,13 +203,21 @@ class FakeFtpServer(
             reply("227 Entering Passive Mode (127,0,0,1,${port / 256},${port % 256})")
         }
 
+        private fun makeDirectory(path: String) {
+            if (mkdReply.startsWith("2")) {
+                directories += path
+            }
+            reply(mkdReply)
+        }
+
         private fun describe(path: String) {
             mlstReply?.let { return reply(*it.toTypedArray()) }
-            val file = files[path] ?: return reply(NO_SUCH_FILE)
-            reply(
-                "250-Listing", " type=file;size=${file.size};modify=20260101000000; $path",
-                "250 End"
-            )
+            val facts = if (path in directories) {
+                "type=dir"
+            } else {
+                files[path]?.let { "type=file;size=${it.size}" } ?: return reply(NO_SUCH_FILE)
+            }
+            reply("250-Listing", " $facts;modify=20260101000000; $path", "250 End")
         }
 
         private fun listDirectory(path: String) {
@@ -204,6 +240,10 @@ class FakeFtpServer(
                 .map { (file, content) ->
                     val name = file.removePrefix(prefix)
                     "-rw-r--r-- 1 user group ${content.size} Jan 01 2026 $name\r\n"
+                } + symbolicLinks.filterKeys { it.substringBeforeLast('/') + "/" == prefix }
+                .map { (link, linkTarget) ->
+                    val name = link.removePrefix(prefix)
+                    "lrwxrwxrwx 1 user group 1 Jan 01 2026 $name -> $linkTarget\r\n"
                 }
             reply("150 Opening data connection")
             transfer { it.getOutputStream().write(lines.joinToString("").toByteArray()) }
@@ -221,9 +261,17 @@ class FakeFtpServer(
         }
 
         private fun renameTo(target: String) {
+            val action = onRename(renameSource, target)
+            if (action == Rename.REFUSE || (refuseRenameOntoExisting && target in files)) {
+                return reply("553 Rename refused")
+            }
             val file = files.remove(renameSource) ?: return reply(NO_SUCH_FILE)
             files[target] = file
-            reply("250 Renamed")
+            if (action == Rename.PERFORM_AND_DROP_REPLY) {
+                control.close()
+            } else {
+                reply("250 Renamed")
+            }
         }
 
         private fun sendFile(path: String) {
