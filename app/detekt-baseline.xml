@@ -1013,7 +1013,7 @@
     <ID>TooManyFunctions:DelegateFileChannel.kt$DelegateFileChannel : FileChannel</ID>
     <ID>TooManyFunctions:DelegateSchemeFileSystemProvider.kt$DelegateSchemeFileSystemProvider : FileSystemProvider</ID>
     <ID>TooManyFunctions:DocumentFileSystem.kt$DocumentFileSystem : FileSystemByteStringListPathCreatorParcelable</ID>
-    <ID>TooManyFunctions:DocumentFileSystemProvider.kt$DocumentFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TooManyFunctions:DocumentFileSystemProvider.kt$DocumentFileSystemProvider : FileSystemProviderPathObservableProviderSearchableRecursiveDeleteProvider</ID>
     <ID>TooManyFunctions:DocumentResolver.kt$DocumentResolver</ID>
     <ID>TooManyFunctions:FileByteChannel.kt$FileByteChannel : AbstractFileByteChannel</ID>
     <ID>TooManyFunctions:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment : AppCompatDialogFragment</ID>
@@ -1078,7 +1078,7 @@
     <ID>TooManyFunctions:ViewerLoadTiming.kt$ViewerLoadTiming</ID>
     <ID>TooManyFunctions:ViewerReadPriority.kt$ViewerReadPriority</ID>
     <ID>TooManyFunctions:WebDavFileSystem.kt$WebDavFileSystem : FileSystemByteStringListPathCreatorParcelable</ID>
-    <ID>TooManyFunctions:WebDavFileSystemProvider.kt$WebDavFileSystemProvider : FileSystemProviderPathObservableProviderSearchable</ID>
+    <ID>TooManyFunctions:WebDavFileSystemProvider.kt$WebDavFileSystemProvider : FileSystemProviderPathObservableProviderSearchableRecursiveDeleteProvider</ID>
     <ID>TopLevelPropertyNaming:NavigationItems.kt$private const val relativePathSeparator = ":"</ID>
     <ID>TopLevelPropertyNaming:TileServiceCompat.kt$private const val WindowManager_LayoutParams_TYPE_QS_DIALOG = WindowManager.LayoutParams.FIRST_SYSTEM_WINDOW + 35</ID>
     <ID>UnusedParameter:Client.kt$Client$file: String</ID>
