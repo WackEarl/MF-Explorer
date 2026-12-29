@@ -209,7 +209,19 @@ class ClientSessionTest {
             return 0
         }
 
-        override fun stat(context: Long, path: ByteArray, noFollow: Boolean): LongArray? = null
+        /** What [stat] returns, and how often it was called. */
+        @Volatile
+        var statValues: LongArray? = null
+
+        val statCalls = AtomicLong()
+
+        /** Access and modification time (seconds, nanoseconds) of every [utimes]. */
+        val times: MutableList<List<Long>> = Collections.synchronizedList(mutableListOf())
+
+        override fun stat(context: Long, path: ByteArray, noFollow: Boolean): LongArray? {
+            statCalls.incrementAndGet()
+            return statValues
+        }
 
         override fun fstat(context: Long, file: Long): LongArray? = fstatValues
 
@@ -236,7 +248,10 @@ class ClientSessionTest {
             atimeNsec: Long,
             mtimeSec: Long,
             mtimeNsec: Long
-        ): Int = 0
+        ): Int {
+            times += listOf(atimeSec, atimeNsec, mtimeSec, mtimeNsec)
+            return 0
+        }
     }
 
     private val nfs = FakeNfs()
