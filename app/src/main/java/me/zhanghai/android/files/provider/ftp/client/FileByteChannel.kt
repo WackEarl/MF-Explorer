@@ -23,10 +23,19 @@ class FileByteChannel(
 ) : AbstractFileByteChannel(isAppend, joinCancelledRead = true, readExactAfterSeek = false) {
     private val clientLock = Any()
 
+    private inline fun <R> useConnection(block: () -> R): R =
+        synchronized(clientLock) {
+            // After a disconnect, commons-net fails a transfer with a NullPointerException.
+            if (!client.isConnected) {
+                throw IOException("Connection is not open")
+            }
+            client.disconnectUnlessInSync(block)
+        }
+
     @Throws(IOException::class)
     override fun onRead(position: Long, size: Int): ByteBuffer {
         val destination = ByteBuffer.allocate(size)
-        synchronized(clientLock) {
+        useConnection {
             client.restartOffset = position
             val inputStream = client.retrieveFileStream(path)
                 ?: client.throwNegativeReplyCodeException()
@@ -53,7 +62,7 @@ class FileByteChannel(
     override fun onWrite(position: Long, source: ByteBuffer) {
         val sourcePosition = source.position()
         try {
-            synchronized(clientLock) {
+            useConnection {
                 client.restartOffset = position
                 ByteBufferInputStream(source).use {
                     if (!client.storeFile(path, it)) {
@@ -71,7 +80,7 @@ class FileByteChannel(
     override fun onAppend(source: ByteBuffer) {
         val sourcePosition = source.position()
         try {
-            synchronized(clientLock) {
+            useConnection {
                 ByteBufferInputStream(source).use {
                     if (!client.appendFile(path, it)) {
                         client.throwNegativeReplyCodeException()
@@ -86,7 +95,7 @@ class FileByteChannel(
 
     @Throws(IOException::class)
     override fun onTruncate(size: Long) {
-        synchronized(clientLock) {
+        useConnection {
             client.restartOffset = size
             InputStream::class.nullInputStream().use {
                 if (!client.storeFile(path, it)) {
@@ -98,7 +107,7 @@ class FileByteChannel(
 
     @Throws(IOException::class)
     override fun onSize(): Long {
-        val sizeString = synchronized(clientLock) {
+        val sizeString = useConnection {
             client.getSize(path) ?: client.throwNegativeReplyCodeException()
         }
         return sizeString.toLongOrNull() ?: throw IOException("Invalid size $sizeString")

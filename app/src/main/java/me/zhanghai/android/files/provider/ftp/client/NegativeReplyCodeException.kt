@@ -9,7 +9,7 @@ import org.apache.commons.net.ftp.FTPReply
 import java.io.IOException
 
 class NegativeReplyCodeException(
-    private val replyCode: Int,
+    val replyCode: Int,
     replyString: String
 ) : IOException(replyString) {
     fun toFileSystemException(file: String?, other: String? = null): FileSystemException =
