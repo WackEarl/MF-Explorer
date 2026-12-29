@@ -16,6 +16,7 @@ import java8.nio.file.StandardOpenOption
 import kotlin.concurrent.thread
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.provider.common.copyTo
+import me.zhanghai.android.files.provider.common.delete
 import me.zhanghai.android.files.provider.common.moveTo
 import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.provider.common.newOutputStream
@@ -247,6 +248,35 @@ class WebDavUploadTest {
     }
 
     @Test(timeout = TIMEOUT)
+    fun aSlowReplyToAFolderDeletionIsSuccess() {
+        server.beforeReply = { if (it == "DELETE") Thread.sleep(SLOW_REPLY) }
+
+        server.path("/src").delete()
+
+        assertTrue(server.requests.toString(), "DELETE /src/" in server.requests)
+    }
+
+    @Test(timeout = TIMEOUT)
+    fun interruptingACopyEndsEvenIfTheCleanUpIsUnanswered() {
+        val received = CountDownLatch(1)
+        server.beforeReply = {
+            if (it == "PUT") {
+                received.countDown()
+            }
+            if (it == "PUT" || it == "DELETE") {
+                server.stall()
+            }
+        }
+
+        val result = interrupt(received, 25_000) {
+            server.path("/a.txt").copyTo(server.path("/b.txt"))
+        }
+
+        assertTrue(result.exception.toString(), result.exception is IOException)
+        assertTrue(server.requests.toString(), "DELETE /b.txt" in server.requests)
+    }
+
+    @Test(timeout = TIMEOUT)
     fun anUnansweredPropfindStillTimesOut() {
         server.beforeReply = { if (it == "PROPFIND") server.stall() }
         val start = System.nanoTime()
@@ -276,8 +306,12 @@ class WebDavUploadTest {
 
     private class Result(val exception: Throwable?, val isInterrupted: Boolean)
 
-    /** Interrupts [block] shortly after [received] and expects it to end within 5 seconds. */
-    private fun interrupt(received: CountDownLatch, block: () -> Unit): Result {
+    /** Interrupts [block] shortly after [received] and expects it to end within [millis]. */
+    private fun interrupt(
+        received: CountDownLatch,
+        millis: Long = 5000,
+        block: () -> Unit
+    ): Result {
         var result: Result? = null
         val worker = thread(isDaemon = true) {
             val exception = runCatching(block).exceptionOrNull()
@@ -287,7 +321,7 @@ class WebDavUploadTest {
         // Lets the caller block.
         Thread.sleep(1000)
         worker.interrupt()
-        worker.join(5000)
+        worker.join(millis)
         assertFalse("Still running", worker.isAlive)
         return result!!
     }
