@@ -20,13 +20,24 @@ import kotlin.concurrent.thread
  * request runs on its own thread so that interrupting the caller still cancels it at once.
  */
 internal class SlowWriteInterceptor : Interceptor {
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        if (request.method !in SLOW_METHODS) {
-            return chain.proceed(request)
+    override fun intercept(chain: Interceptor.Chain): Response =
+        try {
+            if (chain.request().method in SLOW_METHODS) {
+                proceedSlowly(chain)
+            } else {
+                chain.proceed(chain.request())
+            }
+        } catch (e: InterruptedException) {
+            // OkHttp can throw this while connecting, but callers only expect an IOException. The
+            // status is set again because a failed rename is swallowed and must not be followed
+            // by a copy.
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("Request was interrupted").apply { initCause(e) }
         }
+
+    private fun proceedSlowly(chain: Interceptor.Chain): Response {
         val slowChain = chain.withReadTimeout(READ_TIMEOUT_MINUTES, TimeUnit.MINUTES)
-        val task = ProceedTask { slowChain.proceed(request) }
+        val task = ProceedTask { slowChain.proceed(chain.request()) }
         thread(name = "WebDavRequest") { task.run() }
         return try {
             task.get()
@@ -35,9 +46,7 @@ internal class SlowWriteInterceptor : Interceptor {
             if (!task.cancel(false)) {
                 closeResult(task)
             }
-            // Set again because a failed rename is swallowed and must not be followed by a copy.
-            Thread.currentThread().interrupt()
-            throw InterruptedIOException("Request was interrupted").apply { initCause(e) }
+            throw e
         } catch (e: ExecutionException) {
             throw e.cause ?: IOException(e)
         }

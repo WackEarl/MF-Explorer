@@ -66,6 +66,20 @@ class WebDavUploadTest {
             server.stall()
         }
 
+        // The status is lost because the write timeout closes the connection.
+        assertThrows(IOException::class.java) { upload(content) }
+    }
+
+    @Test(timeout = TIMEOUT)
+    fun anEarlyRefusalFailsTheUploadWithItsStatus() {
+        onPut { input, connection ->
+            server.answer(connection, FULL)
+            val buffer = ByteArray(8192)
+            while (input.read(buffer) != -1) {
+                // Reads the rest without storing it.
+            }
+        }
+
         val exception = assertThrows(IOException::class.java) { upload(content) }
 
         assertMentions507(exception)
