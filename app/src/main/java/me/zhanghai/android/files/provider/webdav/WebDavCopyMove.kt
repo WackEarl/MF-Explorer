@@ -8,6 +8,7 @@ package me.zhanghai.android.files.provider.webdav
 import at.bitfire.dav4jvm.exception.DavException
 import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.NoSuchFileException
+import me.zhanghai.android.files.provider.common.forMoveOf
 import me.zhanghai.android.files.provider.common.CopyOptions
 import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
@@ -153,6 +154,7 @@ internal object WebDavCopyMove {
         if (checkExistingTarget(source, target, targetResponse != null, sourceSize, copyOptions)) {
             return
         }
+        val moveOptions = copyOptions.forMoveOf(sourceResponse.isDirectory)
         moveByRenameOrCopy(
             object : Move {
                 override fun rename(): Boolean {
@@ -164,7 +166,7 @@ internal object WebDavCopyMove {
                         )
                         return true
                     } catch (e: DavException) {
-                        if (copyOptions.atomicMove) {
+                        if (moveOptions.atomicMove) {
                             throw e.toFileSystemException(source.toString(), target.toString())
                         }
                         return false
@@ -195,11 +197,6 @@ internal object WebDavCopyMove {
                     }
 
                 override fun deleteTarget() {
-                    // Replacing a directory with a directory merged into it, so there is nothing to
-                    // roll back.
-                    if (sourceResponse.isDirectory && targetResponse?.isDirectory == true) {
-                        return
-                    }
                     try {
                         Client.delete(target, sourceResponse.isDirectory)
                     } catch (e: DavException) {
@@ -207,7 +204,7 @@ internal object WebDavCopyMove {
                     }
                 }
             },
-            copyOptions, sourceSize
+            moveOptions, sourceSize
         )
     }
 

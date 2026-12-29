@@ -212,12 +212,28 @@ internal interface Move {
 }
 
 /**
+ * The options for a move, which for a directory is always atomic: copying a directory only creates
+ * an empty one, and deleting the source then loses whatever the server deletes along with it.
+ */
+internal fun CopyOptions.forMoveOf(isDirectory: Boolean): CopyOptions =
+    if (isDirectory) {
+        CopyOptions(
+            replaceExisting, copyAttributes, true, noFollowLinks, progressIntervalMillis,
+            progressListener
+        )
+    } else {
+        this
+    }
+
+/**
  * Moves by [Move.rename], or else by copying and then deleting the source.
  *
  * A source that is gone after the copy counts as moved and the copy is kept, also when deleting it
  * failed, e.g. because the server deleted it but its reply got lost. The copy is only rolled back,
  * and the failure thrown, when the source is known to be still there. If that cannot be found out,
  * the copy is kept and the failure thrown.
+ *
+ * A directory is never moved by copying, so providers pass the options of [forMoveOf].
  *
  * @param fallbackReplaceExisting whether the fallback copy may replace the target
  */

@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.provider.ftp
 
 import java8.nio.file.NoSuchFileException
+import me.zhanghai.android.files.provider.common.forMoveOf
 import me.zhanghai.android.files.provider.common.CopyOptions
 import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
@@ -136,6 +137,7 @@ internal object FtpCopyMove {
             return
         }
         val replacesFile = deleteTargetDirectory(target, targetFile)
+        val moveOptions = copyOptions.forMoveOf(sourceFile.isDirectory)
         moveByRenameOrCopy(
             object : Move {
                 override fun rename(): Boolean {
@@ -147,7 +149,7 @@ internal object FtpCopyMove {
                         }
                         return true
                     } catch (e: IOException) {
-                        if (copyOptions.atomicMove) {
+                        if (moveOptions.atomicMove) {
                             throw e.toFileSystemExceptionForFtp(source.toString(), target.toString())
                         }
                         return false
@@ -186,7 +188,7 @@ internal object FtpCopyMove {
                     }
                 }
             },
-            copyOptions, sourceSize
+            moveOptions, sourceSize
         )
     }
 

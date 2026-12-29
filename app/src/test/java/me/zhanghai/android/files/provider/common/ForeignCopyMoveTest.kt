@@ -147,6 +147,21 @@ class ForeignCopyMoveTest {
     }
 
     @Test
+    fun moveOfAFolderFailsAndKeepsItsContent() {
+        val source = local.directory("/src/folder")
+        local.file("/src/folder/photo.jpg", sourceContent)
+        local.deletesRecursively = true
+        remote.directory("/dst")
+
+        assertFails { source.moveTo(remote.path("/dst/folder")) }
+
+        assertEquals(sourceContent, local.content("/src/folder/photo.jpg"))
+        assertTrue(local.exists("/src/folder"))
+        assertFalse(remote.exists("/dst/folder"))
+        assertEquals(emptyList<String>(), remote.operations)
+    }
+
+    @Test
     fun copyToAMissingTargetWritesItDirectly() {
         val source = local.file("/src/photo.jpg", sourceContent)
         remote.directory("/dst")

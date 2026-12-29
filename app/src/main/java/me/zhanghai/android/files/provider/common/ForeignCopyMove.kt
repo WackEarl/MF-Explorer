@@ -29,6 +29,12 @@ internal object ForeignCopyMove {
     fun copy(source: Path, target: Path, vararg options: CopyOption) {
         val copyOptions = options.toCopyOptions()
         requireNotAtomicMove(copyOptions)
+        transfer(source, target, copyOptions, isMove = false)
+    }
+
+    /** [copy], or with [isMove] the copying half of a move, which refuses a directory. */
+    @Throws(IOException::class)
+    private fun transfer(source: Path, target: Path, copyOptions: CopyOptions, isMove: Boolean) {
         // Replacing would remove the source. Not returning, or a move would then delete it.
         if (copyOptions.replaceExisting && isSameLocation(source, target)) {
             throw FileSystemException(
@@ -67,6 +73,14 @@ internal object ForeignCopyMove {
                 )
             }
             sourceAttributes.isDirectory -> {
+                // Only an empty directory would be created, and deleting the source may be
+                // recursive.
+                if (isMove) {
+                    throw FileSystemException(
+                        source.toString(), target.toString(),
+                        "Cannot move a directory to a foreign provider"
+                    )
+                }
                 if (copyOptions.replaceExisting) {
                     target.deleteIfExists()
                 }
@@ -194,7 +208,7 @@ internal object ForeignCopyMove {
         override fun rename(): Boolean = false
 
         override fun copy(copyOptions: CopyOptions) {
-            ForeignCopyMove.copy(source, target, *copyOptions.toArray())
+            transfer(source, target, copyOptions, isMove = true)
         }
 
         override fun deleteSource() {

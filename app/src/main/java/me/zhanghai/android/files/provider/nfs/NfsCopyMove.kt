@@ -11,6 +11,7 @@ import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.FileSystemException
 import java8.nio.file.FileSystemLoopException
 import java8.nio.file.NoSuchFileException
+import me.zhanghai.android.files.provider.common.forMoveOf
 import me.zhanghai.android.files.provider.common.CopyOptions
 import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
@@ -287,11 +288,14 @@ internal object NfsCopyMove {
             )) {
             return
         }
+        val isDirectory =
+            PosixFileType.fromMode(sourceAttributes.mode) == PosixFileType.DIRECTORY
+        val moveOptions = copyOptions.forMoveOf(isDirectory)
         moveByRenameOrCopy(
             object : Move {
                 override fun rename(): Boolean {
                     if (source.authority != target.authority) {
-                        if (copyOptions.atomicMove) {
+                        if (moveOptions.atomicMove) {
                             throw AtomicMoveNotSupportedException(
                                 source.toString(), target.toString(),
                                 "NFS rename stays on one server"
@@ -303,7 +307,7 @@ internal object NfsCopyMove {
                         Client.rename(source, target)
                         return true
                     } catch (e: ClientException) {
-                        if (copyOptions.atomicMove) {
+                        if (moveOptions.atomicMove) {
                             throw e.toFileSystemException(source.toString(), target.toString())
                         }
                         return false
@@ -342,7 +346,7 @@ internal object NfsCopyMove {
                     }
                 }
             },
-            copyOptions, sourceAttributes.size, fallbackReplaceExisting = true
+            moveOptions, sourceAttributes.size, fallbackReplaceExisting = true
         )
     }
 

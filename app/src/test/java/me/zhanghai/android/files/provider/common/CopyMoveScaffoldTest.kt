@@ -42,6 +42,26 @@ class CopyMoveScaffoldTest {
         progress: ((Long) -> Unit)? = null
     ) = CopyOptions(replaceExisting, copyAttributes, atomicMove, noFollowLinks, 0L, progress)
 
+    // forMoveOf
+
+    @Test
+    fun onlyTheMoveOfADirectoryBecomesAtomic() {
+        val progress: (Long) -> Unit = {}
+        val options = options(
+            replaceExisting = true, copyAttributes = true, noFollowLinks = true,
+            progress = progress
+        )
+
+        assertSame(options, options.forMoveOf(isDirectory = false))
+        val forDirectory = options.forMoveOf(isDirectory = true)
+        assertTrue(forDirectory.atomicMove)
+        assertTrue(forDirectory.replaceExisting)
+        assertTrue(forDirectory.copyAttributes)
+        assertTrue(forDirectory.noFollowLinks)
+        assertEquals(options.progressIntervalMillis, forDirectory.progressIntervalMillis)
+        assertSame(progress, forDirectory.progressListener)
+    }
+
     // checkExistingTarget
 
     @Test

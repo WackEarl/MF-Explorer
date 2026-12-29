@@ -12,6 +12,7 @@ import com.hierynomus.protocol.commons.EnumWithValue
 import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.FileSystemException
 import java8.nio.file.NoSuchFileException
+import me.zhanghai.android.files.provider.common.forMoveOf
 import me.zhanghai.android.files.provider.common.CopyOptions
 import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
@@ -227,6 +228,12 @@ internal object SmbCopyMove {
             }) {
             return
         }
+        // A symbolic link to a directory is a reparse point, not a directory, as in copy().
+        val isDirectory = sourceInformation.fileAttributes.let {
+            it.hasBits(FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value)
+                && !it.hasBits(FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value)
+        }
+        val moveOptions = copyOptions.forMoveOf(isDirectory)
         moveByRenameOrCopy(
             object : Move {
                 override fun rename(): Boolean {
@@ -234,7 +241,7 @@ internal object SmbCopyMove {
                         Client.rename(source, target)
                         return true
                     } catch (e: ClientException) {
-                        if (copyOptions.atomicMove) {
+                        if (moveOptions.atomicMove) {
                             e.maybeThrowAtomicMoveNotSupportedException(
                                 source.toString(), target.toString()
                             )
@@ -277,7 +284,7 @@ internal object SmbCopyMove {
                     }
                 }
             },
-            copyOptions, sourceInformation.endOfFile
+            moveOptions, sourceInformation.endOfFile
         )
     }
 

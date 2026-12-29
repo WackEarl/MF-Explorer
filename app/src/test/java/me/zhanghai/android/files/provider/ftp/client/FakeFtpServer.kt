@@ -194,7 +194,8 @@ class FakeFtpServer(
                 }
                 "RNFR" -> {
                     renameSource = argument
-                    reply(if (argument in files) "350 Ready for the new name" else NO_SUCH_FILE)
+                    val exists = argument in files || argument in directories
+                    reply(if (exists) "350 Ready for the new name" else NO_SUCH_FILE)
                 }
                 "RNTO" -> renameTo(argument)
                 "DELE" -> delete(argument)
