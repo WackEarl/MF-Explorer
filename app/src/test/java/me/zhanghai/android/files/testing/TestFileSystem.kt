@@ -32,6 +32,7 @@ import java8.nio.file.spi.FileSystemProvider
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.ByteStringListPath
 import me.zhanghai.android.files.provider.common.ByteStringListPathCreator
+import me.zhanghai.android.files.provider.common.RecursiveDeleteProvider
 import me.zhanghai.android.files.provider.common.Searchable
 import me.zhanghai.android.files.provider.common.WalkFileTreeSearchable
 import me.zhanghai.android.files.provider.common.toByteString
@@ -112,7 +113,10 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
 
     private inner class TestFileSystemProvider(
         private val fileSystem: TestFileSystem
-    ) : FileSystemProvider(), Searchable {
+    ) : FileSystemProvider(), Searchable, RecursiveDeleteProvider {
+        override val deletesRecursively: Boolean
+            get() = this@TestFileSystem.deletesRecursively
+
         override fun search(
             directory: Path,
             query: String,

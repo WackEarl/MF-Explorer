@@ -35,6 +35,7 @@ import me.zhanghai.android.files.provider.common.ByteStringPath
 import me.zhanghai.android.files.provider.common.PathListDirectoryStream
 import me.zhanghai.android.files.provider.common.PathObservable
 import me.zhanghai.android.files.provider.common.PathObservableProvider
+import me.zhanghai.android.files.provider.common.RecursiveDeleteProvider
 import me.zhanghai.android.files.provider.common.Searchable
 import me.zhanghai.android.files.provider.common.WalkFileTreeSearchable
 import me.zhanghai.android.files.provider.common.decodedPathByteString
@@ -53,7 +54,10 @@ import java.io.InterruptedIOException
 import java.io.OutputStream
 import java.net.URI
 
-object DocumentFileSystemProvider : FileSystemProvider(), PathObservableProvider, Searchable {
+object DocumentFileSystemProvider : FileSystemProvider(), PathObservableProvider, Searchable,
+    RecursiveDeleteProvider {
+    override val deletesRecursively: Boolean = true
+
     private const val SCHEME = "document"
 
     private val HIDDEN_FILE_NAME_PREFIX = ".".toByteString()

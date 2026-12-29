@@ -21,6 +21,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java8.nio.file.CopyOption
 import java8.nio.file.DirectoryIteratorException
+import java8.nio.file.DirectoryNotEmptyException
 import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.FileVisitResult
 import java8.nio.file.FileVisitor
@@ -63,6 +64,7 @@ import me.zhanghai.android.files.provider.common.PosixPrincipal
 import me.zhanghai.android.files.provider.common.PosixUser
 import me.zhanghai.android.files.provider.common.ProgressCopyOption
 import me.zhanghai.android.files.provider.common.ReadOnlyFileSystemException
+import me.zhanghai.android.files.provider.common.RecursiveDeleteProvider
 import me.zhanghai.android.files.provider.common.UserActionRequiredException
 import me.zhanghai.android.files.provider.common.asByteStringListPath
 import me.zhanghai.android.files.provider.common.copyTo
@@ -987,6 +989,9 @@ private fun FileJob.delete(
 ): Boolean {
     while (true) {
         try {
+            if (isDirectory == true) {
+                path.checkEmptyBeforeRecursiveDelete()
+            }
             path.delete(isDirectory)
             if (transferInfo != null) {
                 transferInfo.incrementTransferredFileCount()
@@ -1002,6 +1007,26 @@ private fun FileJob.delete(
                 return false
             }
         }
+    }
+}
+
+/**
+ * Throws if this directory has content and its provider would delete that along with it: a file
+ * may have been added after the directory was listed. One added between this check and the delete
+ * is still lost.
+ */
+@Throws(IOException::class)
+private fun Path.checkEmptyBeforeRecursiveDelete() {
+    if ((fileSystem.provider() as? RecursiveDeleteProvider)?.deletesRecursively != true) {
+        return
+    }
+    val hasEntries = try {
+        newDirectoryStream().use { it.iterator().hasNext() }
+    } catch (e: DirectoryIteratorException) {
+        throw e.cause ?: e
+    }
+    if (hasEntries) {
+        throw DirectoryNotEmptyException(toString())
     }
 }
 
