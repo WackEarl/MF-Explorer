@@ -209,13 +209,17 @@ object Client {
         if (source.authority != target.authority) {
             throw IOException("Paths aren't on the same authority")
         }
-        useClient(source.authority) { client ->
-            if (!client.rename(source.remotePath, target.remotePath)) {
-                client.throwNegativeReplyCodeException()
+        try {
+            useClient(source.authority) { client ->
+                if (!client.rename(source.remotePath, target.remotePath)) {
+                    client.throwNegativeReplyCodeException()
+                }
             }
+        } finally {
+            // The server may have renamed it even if the reply got lost.
+            directoryFilesCache -= source
+            directoryFilesCache -= target
         }
-        directoryFilesCache -= source
-        directoryFilesCache -= target
         LocalWatchService.onEntryDeleted(source as Java8Path)
         LocalWatchService.onEntryCreated(target as Java8Path)
     }
