@@ -14,6 +14,7 @@
 #include <nfsc/libnfs-raw.h>
 #include <fcntl.h>
 
+#include "nfs-context-options.h"
 #include "nfs-pipe-depth.h"
 #include "nfs-write-pipe.h"
 
@@ -115,17 +116,7 @@ Java_me_zhanghai_android_files_provider_nfs_client_NfsNative_create(JNIEnv *env,
     }
     nfs_set_uid(nfs, uid);
     nfs_set_gid(nfs, gid);
-    /*
-     * -1 is libnfs's hard mount and retries forever. One reconnect covers a
-     * dropped TCP session (Wi-Fi sleep, Unraid RST). retrans stays 0: with
-     * retrans > 0 libnfs rearms the reconnect counter after every handshake
-     * that completes, so a peer that accepts TCP and then stays silent never
-     * fails the call. An unanswered RPC now ends at the timeout. tcp_syncnt 3
-     * bounds a reconnect the host never answers (about fifteen seconds).
-     */
-    nfs_set_autoreconnect(nfs, 1);
-    nfs_set_retrans(nfs, 0);
-    nfs_set_tcp_syncnt(nfs, 3);
+    nfs_apply_context_options(nfs);
     /* 1 MiB. Overridden again after mount; FSINFO would otherwise clamp
      * this back down to dtpref before we get a chance. */
     nfs_set_readdir_max_buffer_size(nfs, 1024 * 1024, 1024 * 1024);

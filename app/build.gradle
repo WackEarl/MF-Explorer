@@ -223,17 +223,20 @@ dependencies {
     implementation libs.slf4j.android
 }
 
-// Host tests for the NFS read-ahead depth (nfs-pipe-depth.h) and the write
-// pipeline (nfs-write-pipe.h). Use the system cc, not the NDK, because the
-// headers are portable C.
+// Host tests for the NFS read-ahead depth (nfs-pipe-depth.h), the write
+// pipeline (nfs-write-pipe.h) and the context settings (nfs-context-options.h).
+// Use the system cc, not the NDK, because the headers are portable C.
 tasks.register('testPipeDepth', Exec) {
     def depthSource = file('src/test/c/pipe_depth_test.c')
     def writeSource = file('src/test/c/write_pipe_test.c')
+    def optionsSource = file('src/test/c/nfs_context_options_test.c')
     def includeDir = file('src/main/jni')
     def depthExe = layout.buildDirectory.file('tmp/pipe_depth_test').get().asFile
     def writeExe = layout.buildDirectory.file('tmp/write_pipe_test').get().asFile
-    inputs.files(depthSource, writeSource, file('src/main/jni/nfs-pipe-depth.h'),
-            file('src/main/jni/nfs-write-pipe.h'))
+    def optionsExe = layout.buildDirectory.file('tmp/nfs_context_options_test').get().asFile
+    inputs.files(depthSource, writeSource, optionsSource, file('src/main/jni/nfs-pipe-depth.h'),
+            file('src/main/jni/nfs-write-pipe.h'),
+            file('src/main/jni/nfs-context-options.h'))
     // Always run the assertions, not only when the sources change.
     outputs.upToDateWhen { false }
     doFirst {
@@ -241,13 +244,16 @@ tasks.register('testPipeDepth', Exec) {
     }
     commandLine 'sh', '-eu', '-c',
             'cc -Wall -Werror -I "$1" -o "$2" "$3" && "$2" && ' +
-                    'cc -Wall -Werror -I "$1" -o "$4" "$5" && "$4"',
+                    'cc -Wall -Werror -I "$1" -o "$4" "$5" && "$4" && ' +
+                    'cc -Wall -Werror -I "$1" -o "$6" "$7" && "$6"',
             'pipe_depth_test',
             includeDir.absolutePath,
             depthExe.absolutePath,
             depthSource.absolutePath,
             writeExe.absolutePath,
-            writeSource.absolutePath
+            writeSource.absolutePath,
+            optionsExe.absolutePath,
+            optionsSource.absolutePath
 }
 
 tasks.configureEach { task ->
