@@ -73,7 +73,7 @@
     <ID>CyclomaticComplexMethod:ExifThumbnail.kt$ExifThumbnail$fun decodeDetailed(source: BufferedSource, width: Int, height: Int, scale: Scale): Decoded</ID>
     <ID>CyclomaticComplexMethod:ExifThumbnail.kt$ExifThumbnail$private fun Bitmap.cropBars(content: Rect): Bitmap?</ID>
     <ID>CyclomaticComplexMethod:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment$override fun onCreateDialog(savedInstanceState: Bundle?): Dialog</ID>
-    <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
+    <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Path?</ID>
     <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.delete( path: Path, transferInfo: TransferInfo?, actionAllInfo: ActionAllInfo, isDirectory: Boolean? = null )</ID>
     <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.restoreSeLinuxContext( path: Path, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
     <ID>CyclomaticComplexMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setGroup( path: Path, group: PosixGroup, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
@@ -271,7 +271,7 @@
     <ID>LongMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
     <ID>LongMethod:EditWebDavServerFragment.kt$EditWebDavServerFragment$override fun getServerOrSetError(): WebDavServer?</ID>
     <ID>LongMethod:FileJobConflictDialogFragment.kt$FileJobConflictDialogFragment$override fun onCreateDialog(savedInstanceState: Bundle?): Dialog</ID>
-    <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
+    <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Path?</ID>
     <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.delete( path: Path, transferInfo: TransferInfo?, actionAllInfo: ActionAllInfo, isDirectory: Boolean? = null )</ID>
     <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.restoreSeLinuxContext( path: Path, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
     <ID>LongMethod:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setGroup( path: Path, group: PosixGroup, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
@@ -576,7 +576,7 @@
     <ID>NestedBlockDepth:EditSftpServerFragment.kt$EditSftpServerFragment$override fun getServerOrSetError(): SftpServer?</ID>
     <ID>NestedBlockDepth:EditSmbServerFragment.kt$EditSmbServerFragment$override fun onViewCreated(view: View, savedInstanceState: Bundle?)</ID>
     <ID>NestedBlockDepth:ExternalStorageProviderHacks.kt$ExternalStorageProviderHacks$fun transformQueryResult(uri: Uri, cursor: Cursor): Cursor</ID>
-    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
+    <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Path?</ID>
     <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.create(path: Path, createDirectory: Boolean)</ID>
     <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.delete( path: Path, transferInfo: TransferInfo?, actionAllInfo: ActionAllInfo, isDirectory: Boolean? = null )</ID>
     <ID>NestedBlockDepth:FileJobs.kt$@Throws(IOException::class) private fun FileJob.rename(path: Path, newPath: Path)</ID>
@@ -652,7 +652,7 @@
     <ID>ReturnCount:FTPClientCompat.kt$@Throws(IOException::class) fun FTPClient.mlistFileCompat(pathname: String): FTPFile?</ID>
     <ID>ReturnCount:FileByteChannel.kt$FileByteChannel$@Throws(IOException::class) override fun onRead(position: Long, size: Int): ByteBuffer</ID>
     <ID>ReturnCount:FileJobPrompter.kt$internal fun FileJob.getReadOnlyFileStore(path: Path, exception: IOException): PosixFileStore?</ID>
-    <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
+    <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Path?</ID>
     <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.delete( path: Path, transferInfo: TransferInfo?, actionAllInfo: ActionAllInfo, isDirectory: Boolean? = null )</ID>
     <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.restoreSeLinuxContext( path: Path, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
     <ID>ReturnCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setGroup( path: Path, group: PosixGroup, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
@@ -878,7 +878,7 @@
     <ID>ThrowsCount:DocumentResolver.kt$DocumentResolver$@RequiresApi(Build.VERSION_CODES.N) @Throws(ResolverException::class) private fun moveApi24( sourcePath: Path, targetPath: Path, moveOnly: Boolean, intervalMillis: Long, listener: ((Long) -&gt; Unit)? ): Uri</ID>
     <ID>ThrowsCount:FileByteChannel.kt$internal fun closeAfterFlush( flushWrite: () -&gt; Unit, closeFile: () -&gt; Unit, onHandleClosed: () -&gt; Unit )</ID>
     <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.archive( file: Path, writer: ArchiveWriter, entryName: Path, archiveFile: Path, transferInfo: TransferInfo )</ID>
-    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Boolean</ID>
+    <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.copyOrMove( source: Path, target: Path, type: CopyMoveType, useCopy: Boolean, copyAttributes: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo ): Path?</ID>
     <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.create(path: Path, createDirectory: Boolean)</ID>
     <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.delete( path: Path, transferInfo: TransferInfo?, actionAllInfo: ActionAllInfo, isDirectory: Boolean? = null )</ID>
     <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.rename(path: Path, newPath: Path)</ID>

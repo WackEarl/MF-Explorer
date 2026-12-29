@@ -25,7 +25,7 @@ class ShadowBackgroundActivityStarter {
         if (conflictReply != null
             && intent.component?.className == FileJobConflictDialogActivity::class.java.name) {
             val args = intent.extras!!.getArgs<FileJobConflictDialogFragment.Args>()
-            args.listener(conflictReply(args), null, answerIsAll(args))
+            args.listener(conflictReply(args), conflictName, answerIsAll(args))
             return
         }
         if (answer != null || errorReply != null) {
@@ -55,6 +55,9 @@ class ShadowBackgroundActivityStarter {
         /** When set, a conflict dialog is answered with the action this returns. */
         var conflictAnswer: ((FileJobConflictDialogFragment.Args) -> FileJobConflictAction)? = null
 
+        /** The new name given with a rename answer to a conflict dialog. */
+        var conflictName: String? = null
+
         /** Whether the answer to a conflict dialog applies to all further conflicts. */
         var answerIsAll: (FileJobConflictDialogFragment.Args) -> Boolean = { false }
 
@@ -64,6 +67,7 @@ class ShadowBackgroundActivityStarter {
             errorReply = null
             errorAnswerIsAll = false
             conflictAnswer = null
+            conflictName = null
             answerIsAll = { false }
         }
     }
