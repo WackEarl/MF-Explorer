@@ -32,6 +32,17 @@ internal class FakeWebDavServer : AutoCloseable {
     /** The method and path of every request, in the order received. */
     val requests = CopyOnWriteArrayList<String>()
 
+    /** Answers a request without an Authorization header with 401. */
+    @Volatile
+    var requiresAuthentication = false
+
+    /** Redirects a request for a path to the location it maps to. */
+    @Volatile
+    var redirects: Map<String, String> = emptyMap()
+
+    /** The Authorization header of every request, in the order of [requests]. */
+    val authorizations = CopyOnWriteArrayList<String?>()
+
     @Volatile
     var move = Move.PERFORM
 
@@ -88,8 +99,11 @@ internal class FakeWebDavServer : AutoCloseable {
         }
     }
 
+    val port: Int
+        get() = socket.localPort
+
     fun path(path: String): Path =
-        Paths.get(URI("dav://user@127.0.0.1:${socket.localPort}$path"))
+        Paths.get(URI("dav://user@127.0.0.1:$port$path"))
 
     override fun close() {
         closed.countDown()
@@ -127,7 +141,27 @@ internal class FakeWebDavServer : AutoCloseable {
         }
         val body = input.readBody(headers)
         requests += "$method $path"
+        authorizations += headers["authorization"]
         beforeReply(method)
+        val redirect = redirects[path]
+        when {
+            requiresAuthentication && headers["authorization"] == null -> connection.reply(
+                "401 Unauthorized", headers = listOf("WWW-Authenticate: Basic realm=\"x\"")
+            )
+            redirect != null -> connection.reply(
+                "301 Moved Permanently", headers = listOf("Location: $redirect")
+            )
+            else -> perform(connection, method, path, headers, body)
+        }
+    }
+
+    private fun perform(
+        connection: Socket,
+        method: String,
+        path: String,
+        headers: Map<String, String>,
+        body: ByteArray
+    ) {
         when (method) {
             "PROPFIND" -> describe(connection, path)
             "MOVE" -> replyToMove(connection)
