@@ -14,6 +14,7 @@ import java.net.Socket
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java8.nio.file.Path
 import java8.nio.file.Paths
 import kotlin.concurrent.thread
@@ -47,6 +48,29 @@ internal class FakeWebDavServer : AutoCloseable {
     @Volatile
     var refusePut: (ByteArray) -> String? = { null }
 
+    /**
+     * Takes over a request after its headers, before the body is read, if it returns true. The
+     * connection is closed when it returns.
+     */
+    @Volatile
+    var takeOver: (method: String, input: InputStream, connection: Socket) -> Boolean =
+        { _, _, _ -> false }
+
+    /** Runs after a request was read, before it is answered. */
+    @Volatile
+    var beforeReply: (method: String) -> Unit = {}
+
+    private val closed = CountDownLatch(1)
+
+    /** Keeps a connection open without doing anything until the server is closed. */
+    fun stall() {
+        closed.await()
+    }
+
+    fun answer(connection: Socket, status: String) {
+        connection.reply(status)
+    }
+
     /** The headers and body of every PUT, in the order received. */
     val puts = CopyOnWriteArrayList<Put>()
 
@@ -68,6 +92,7 @@ internal class FakeWebDavServer : AutoCloseable {
         Paths.get(URI("dav://user@127.0.0.1:${socket.localPort}$path"))
 
     override fun close() {
+        closed.countDown()
         socket.close()
         connections.forEach { it.close() }
         acceptor.join(JOIN_MILLIS)
@@ -96,21 +121,30 @@ internal class FakeWebDavServer : AutoCloseable {
         if (headers["expect"] != null) {
             connection.getOutputStream().write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray())
         }
+        if (takeOver(method, input, connection)) {
+            requests += "$method $path"
+            return
+        }
         val body = input.readBody(headers)
         requests += "$method $path"
+        beforeReply(method)
         when (method) {
             "PROPFIND" -> describe(connection, path)
-            "MOVE" -> when (move) {
-                Move.PERFORM -> connection.reply("201 Created")
-                Move.REFUSE -> connection.reply("403 Forbidden")
-                Move.DROP -> {}
-            }
+            "MOVE" -> replyToMove(connection)
             "OPTIONS" -> describeServer(connection)
             "GET" -> connection.reply("200 OK", files[path]?.decodeToString().orEmpty())
             "PUT" -> store(connection, path, headers, body)
             "MKCOL" -> connection.reply("201 Created")
             "DELETE" -> connection.reply("204 No Content")
             else -> connection.reply("501 Not Implemented")
+        }
+    }
+
+    private fun replyToMove(connection: Socket) {
+        when (move) {
+            Move.PERFORM -> connection.reply("201 Created")
+            Move.REFUSE -> connection.reply("403 Forbidden")
+            Move.DROP -> {}
         }
     }
 
