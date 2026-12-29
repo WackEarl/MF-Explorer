@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.provider.webdav.client
 
 import at.bitfire.dav4jvm.DavResource
+import at.bitfire.dav4jvm.exception.DavException
 import at.bitfire.dav4jvm.exception.HttpException
 import at.bitfire.dav4jvm.property.webdav.GetContentLength
 import me.zhanghai.android.files.provider.common.AbstractFileByteChannel
@@ -45,7 +46,7 @@ class FileByteChannel(
     }
 
     @Throws(IOException::class)
-    override fun onWrite(position: Long, source: ByteBuffer) {
+    override fun onWrite(position: Long, source: ByteBuffer): Unit = throwingIOException {
         when (patchSupport) {
             PatchSupport.APACHE -> {
                 val start = source.position()
@@ -86,7 +87,7 @@ class FileByteChannel(
     }
 
     @Throws(IOException::class)
-    override fun onTruncate(size: Long) {
+    override fun onTruncate(size: Long): Unit = throwingIOException {
         if (size == 0L) {
             resource.put(byteArrayOf().toRequestBody()) {}
         } else {
@@ -95,17 +96,26 @@ class FileByteChannel(
     }
 
     @Throws(IOException::class)
-    override fun onSize(): Long {
+    override fun onSize(): Long = throwingIOException {
         val getContentLength =
             Client.findProperties(resource, GetContentLength.NAME)[GetContentLength::class.java]
                 ?: throw IOException("Missing GetContentLength")
-        return getContentLength.contentLength ?: throw IOException("Invalid GetContentLength")
+        getContentLength.contentLength ?: throw IOException("Invalid GetContentLength")
     }
 
     @Throws(IOException::class)
-    override fun onClose() {
+    override fun onClose(): Unit = throwingIOException {
+        // Without partial PUT, the server only answers the upload here.
         sequentialWriteOutputStream?.close()
     }
+
+    // DavException is not an IOException, which is what the callers of a channel handle.
+    private inline fun <R> throwingIOException(block: () -> R): R =
+        try {
+            block()
+        } catch (e: DavException) {
+            throw IOException(e.message, e)
+        }
 
     companion object {
         private const val HTTP_RANGE_NOT_SATISFIABLE = 416

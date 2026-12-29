@@ -218,9 +218,10 @@ object FtpFileSystemProvider : FileSystemProvider(), PathObservableProvider, Sea
         file as? FtpPath ?: throw ProviderMismatchException(file.toString())
         val openOptions = options.toOpenOptions()
         openOptions.checkForFtp()
-        if (openOptions.write && !openOptions.truncateExisting) {
+        if (openOptions.write && !openOptions.truncateExisting && !openOptions.createNew) {
             throw UnsupportedOperationException("Missing ${StandardOpenOption.TRUNCATE_EXISTING}")
         }
+        var isExisting = false
         if (openOptions.write || openOptions.create || openOptions.createNew ||
             openOptions.noFollowLinks) {
             val fileFile = try {
@@ -236,6 +237,7 @@ object FtpFileSystemProvider : FileSystemProvider(), PathObservableProvider, Sea
                     file.toString(), null, "File is a symbolic link: $fileFile"
                 )
             }
+            isExisting = fileFile != null
             if (fileFile == null) {
                 if (!(openOptions.create || openOptions.createNew)) {
                     throw NoSuchFileException(file.toString())
@@ -250,11 +252,40 @@ object FtpFileSystemProvider : FileSystemProvider(), PathObservableProvider, Sea
         if (attributes.isNotEmpty()) {
             throw UnsupportedOperationException(attributes.contentToString())
         }
-        try {
-            return Client.openByteChannel(file, openOptions.append)
+        val channel = try {
+            Client.openByteChannel(file, openOptions.append)
         } catch (e: IOException) {
             throw e.toFileSystemExceptionForFtp(file.toString())
         }
+        if (openOptions.truncateExisting && isExisting) {
+            truncateOrClose(channel, file)
+        }
+        return channel
+    }
+
+    // Only once the channel is open: emptying the file before would lose its content if opening
+    // the channel failed.
+    @Throws(IOException::class)
+    private fun truncateOrClose(channel: SeekableByteChannel, file: Path) {
+        try {
+            channel.truncate(0)
+        } catch (e: IOException) {
+            throw closeAndTranslate(channel, e, file)
+        }
+    }
+
+    private fun closeAndTranslate(
+        channel: SeekableByteChannel,
+        exception: IOException,
+        file: Path
+    ): FileSystemException {
+        val translated = exception.toFileSystemExceptionForFtp(file.toString())
+        try {
+            channel.close()
+        } catch (closeException: IOException) {
+            translated.addSuppressed(closeException)
+        }
+        return translated
     }
 
     @Throws(IOException::class)

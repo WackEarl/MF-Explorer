@@ -217,9 +217,10 @@ object WebDavFileSystemProvider : FileSystemProvider(), PathObservableProvider, 
         file as? WebDavPath ?: throw ProviderMismatchException(file.toString())
         val openOptions = options.toOpenOptions()
         openOptions.checkForWebDav()
-        if (openOptions.write && !openOptions.truncateExisting) {
+        if (openOptions.write && !openOptions.truncateExisting && !openOptions.createNew) {
             throw UnsupportedOperationException("Missing ${StandardOpenOption.TRUNCATE_EXISTING}")
         }
+        var isExisting = false
         if (openOptions.write || openOptions.create || openOptions.createNew ||
             openOptions.noFollowLinks) {
             val fileResponse = try {
@@ -235,6 +236,7 @@ object WebDavFileSystemProvider : FileSystemProvider(), PathObservableProvider, 
                     file.toString(), null, "File is a symbolic link: $fileResponse"
                 )
             }
+            isExisting = fileResponse != null
             if (fileResponse == null) {
                 if (!(openOptions.create || openOptions.createNew)) {
                     throw NoSuchFileException(file.toString())
@@ -249,10 +251,31 @@ object WebDavFileSystemProvider : FileSystemProvider(), PathObservableProvider, 
         if (attributes.isNotEmpty()) {
             throw UnsupportedOperationException(attributes.contentToString())
         }
-        try {
-            return Client.openByteChannel(file, openOptions.append)
+        val channel = try {
+            Client.openByteChannel(file, openOptions.append)
         } catch (e: DavException) {
             throw e.toFileSystemException(file.toString())
+        }
+        if (openOptions.truncateExisting && isExisting) {
+            truncateOrClose(channel, file)
+        }
+        return channel
+    }
+
+    // Only once the channel is open: emptying the file before would lose its content if opening
+    // the channel failed.
+    @Throws(IOException::class)
+    private fun truncateOrClose(channel: SeekableByteChannel, file: Path) {
+        try {
+            channel.truncate(0)
+        } catch (e: IOException) {
+            val exception = (e.cause as? DavException)?.toFileSystemException(file.toString()) ?: e
+            try {
+                channel.close()
+            } catch (closeException: IOException) {
+                exception.addSuppressed(closeException)
+            }
+            throw exception
         }
     }
 
