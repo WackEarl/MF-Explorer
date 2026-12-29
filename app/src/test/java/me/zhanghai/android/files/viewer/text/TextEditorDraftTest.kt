@@ -20,6 +20,8 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.filejob.FileJobService
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.testing.TestFileSystem
+import me.zhanghai.android.files.theme.custom.CustomThemeHelper
+import me.zhanghai.android.files.theme.night.NightModeHelper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +60,9 @@ class TextEditorDraftTest {
             .getDeclaredField("application")
             .apply { isAccessible = true }
             .set(null, context)
+        // Without these, destroyed activities stay referenced and the test heap runs out.
+        CustomThemeHelper.initialize(context)
+        NightModeHelper.initialize(context)
         if (!FileSystemProviders.isInstalled) {
             FileSystemProviders.install()
         }
