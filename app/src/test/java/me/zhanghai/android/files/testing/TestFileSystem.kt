@@ -5,6 +5,8 @@
 
 package me.zhanghai.android.files.testing
 
+import android.os.Bundle
+import android.os.Parcelable
 import java8.nio.channels.SeekableByteChannel
 import java8.nio.file.AccessMode
 import java8.nio.file.CopyOption
@@ -32,6 +34,12 @@ import java8.nio.file.spi.FileSystemProvider
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.ByteStringListPath
 import me.zhanghai.android.files.provider.common.ByteStringListPathCreator
+import me.zhanghai.android.files.provider.common.PosixFileAttributeView
+import me.zhanghai.android.files.provider.common.PosixFileAttributes
+import me.zhanghai.android.files.provider.common.PosixFileModeBit
+import me.zhanghai.android.files.provider.common.PosixFileType
+import me.zhanghai.android.files.provider.common.PosixGroup
+import me.zhanghai.android.files.provider.common.PosixUser
 import me.zhanghai.android.files.provider.common.RecursiveDeleteProvider
 import me.zhanghai.android.files.provider.common.Searchable
 import me.zhanghai.android.files.provider.common.WalkFileTreeSearchable
@@ -62,6 +70,21 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
 
     /** Called before a move; may throw to break the rename. */
     var onMove: ((source: String, target: String) -> Unit)? = null
+
+    /** Called for every chunk written to a file; may throw to break the write midway. */
+    var onWrite: ((path: String) -> Unit)? = null
+
+    /** Called before an output stream is closed; may throw to break the close. */
+    var onClose: ((path: String) -> Unit)? = null
+
+    /** Called before an output stream is opened; may throw to break creating or opening. */
+    var onOpenOutput: ((path: String, options: Set<OpenOption>) -> Unit)? = null
+
+    /** Paths that are symbolic links when links are not followed. */
+    val symbolicLinks = mutableSetOf<String>()
+
+    /** Owner and mode by path. Setting this makes the attributes POSIX ones. */
+    var posix: TestPosix? = null
 
     /** Called before a delete; may throw to break the delete. */
     var onDelete: ((path: String) -> Unit)? = null
@@ -161,6 +184,7 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
             if (StandardOpenOption.CREATE_NEW in optionsSet && k in nodes) {
                 throw FileAlreadyExistsException(k)
             }
+            onOpenOutput?.invoke(k, optionsSet)
             val node = nodes[k] ?: Node().also {
                 nodes[k] = it
                 operations += "create $k"
@@ -168,12 +192,19 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
             val initial = if (StandardOpenOption.APPEND in optionsSet) node.bytes else ByteArray(0)
             return object : ByteArrayOutputStream() {
                 init {
-                    write(initial)
+                    // Not through write(), which tells onWrite.
+                    super.write(initial, 0, initial.size)
+                }
+
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    onWrite?.invoke(k)
+                    super.write(b, off, len)
                 }
 
                 override fun close() {
                     super.close()
                     node.bytes = toByteArray()
+                    onClose?.invoke(k)
                 }
             }
         }
@@ -272,6 +303,10 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
             }
             nodes.remove(s)
             nodes[t] = node
+            posix?.let { posix ->
+                posix.modes.remove(s)?.let { posix.modes[t] = it }
+                posix.owners.remove(s)?.let { posix.owners[t] = it }
+            }
         }
 
         override fun isSameFile(path: Path, path2: Path): Boolean = key(path) == key(path2)
@@ -289,26 +324,32 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
             type: Class<V>,
             vararg options: LinkOption
         ): V? {
-            if (type == BasicFileAttributeView::class.java) {
-                @Suppress("UNCHECKED_CAST")
-                return object : BasicFileAttributeView {
-                    override fun name(): String = "basic"
-
-                    override fun readAttributes(): BasicFileAttributes = attributes(node(path))
-
-                    override fun setTimes(
-                        lastModifiedTime: FileTime?,
-                        lastAccessTime: FileTime?,
-                        createTime: FileTime?
-                    ) {
-                        if (lastModifiedTime != null) {
-                            node(path).lastModifiedTime = lastModifiedTime
-                        }
-                    }
-                } as V
-            }
-            return null
+            val posix = this@TestFileSystem.posix
+            @Suppress("UNCHECKED_CAST")
+            return when {
+                type == PosixFileAttributeView::class.java ->
+                    posix?.view(key(path)) { attributes(node(path)) }
+                type == BasicFileAttributeView::class.java -> basicView(path)
+                else -> null
+            } as V?
         }
+
+        private fun basicView(path: Path): BasicFileAttributeView =
+            object : BasicFileAttributeView {
+                override fun name(): String = "basic"
+
+                override fun readAttributes(): BasicFileAttributes = attributes(node(path))
+
+                override fun setTimes(
+                    lastModifiedTime: FileTime?,
+                    lastAccessTime: FileTime?,
+                    createTime: FileTime?
+                ) {
+                    if (lastModifiedTime != null) {
+                        node(path).lastModifiedTime = lastModifiedTime
+                    }
+                }
+            }
 
         override fun <A : BasicFileAttributes> readAttributes(
             path: Path,
@@ -316,8 +357,11 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
             vararg options: LinkOption
         ): A {
             onReadAttributes?.invoke(key(path))
+            val k = key(path)
+            val basic = attributes(node(path), LinkOption.NOFOLLOW_LINKS in options &&
+                k in symbolicLinks)
             @Suppress("UNCHECKED_CAST")
-            return attributes(node(path)) as A
+            return (posix?.attributes(k, basic) ?: basic) as A
         }
 
         override fun readAttributes(
@@ -334,14 +378,14 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
         ) = unsupported()
     }
 
-    private fun attributes(node: Node): BasicFileAttributes =
+    private fun attributes(node: Node, isLink: Boolean = false): BasicFileAttributes =
         object : BasicFileAttributes {
             override fun lastModifiedTime(): FileTime = node.lastModifiedTime
             override fun lastAccessTime(): FileTime = node.lastModifiedTime
             override fun creationTime(): FileTime = node.lastModifiedTime
-            override fun isRegularFile(): Boolean = !node.isDirectory
+            override fun isRegularFile(): Boolean = !node.isDirectory && !isLink
             override fun isDirectory(): Boolean = node.isDirectory
-            override fun isSymbolicLink(): Boolean = false
+            override fun isSymbolicLink(): Boolean = isLink
             override fun isOther(): Boolean = false
             override fun size(): Long = node.bytes.size.toLong()
             override fun fileKey(): Any? = null
@@ -410,6 +454,54 @@ class TestPath : ByteStringListPath<TestPath> {
     companion object {
         private const val SEPARATOR = '/'.code.toByte()
     }
+}
+
+/** In-memory owners and modes. Files that are not listed get the defaults of a new file. */
+class TestPosix(private val newOwner: Int = 1000) {
+    val owners = mutableMapOf<String, Int>()
+    val modes = mutableMapOf<String, Set<PosixFileModeBit>>()
+
+    fun mode(path: String): Set<PosixFileModeBit> =
+        modes[path] ?: setOf(PosixFileModeBit.OWNER_READ, PosixFileModeBit.OWNER_WRITE,
+            PosixFileModeBit.GROUP_READ, PosixFileModeBit.OTHERS_READ)
+
+    internal fun attributes(path: String, basic: BasicFileAttributes): PosixFileAttributes =
+        object : PosixFileAttributes, BasicFileAttributes by basic {
+            override fun type(): PosixFileType =
+                when {
+                    basic.isSymbolicLink -> PosixFileType.SYMBOLIC_LINK
+                    basic.isDirectory -> PosixFileType.DIRECTORY
+                    else -> PosixFileType.REGULAR_FILE
+                }
+
+            override fun isRegularFile(): Boolean = basic.isRegularFile
+            override fun isDirectory(): Boolean = basic.isDirectory
+            override fun isSymbolicLink(): Boolean = basic.isSymbolicLink
+            override fun isOther(): Boolean = false
+            override fun fileKey(): Parcelable = Bundle()
+            override fun owner(): PosixUser = PosixUser(owners[path] ?: newOwner, null)
+            override fun group(): PosixGroup = PosixGroup(owners[path] ?: newOwner, null)
+            override fun mode(): Set<PosixFileModeBit> = this@TestPosix.mode(path)
+            override fun seLinuxContext(): ByteString? = null
+        }
+
+    internal fun view(path: String, basic: () -> BasicFileAttributes): PosixFileAttributeView =
+        object : PosixFileAttributeView {
+            override fun name(): String = "posix"
+            override fun readAttributes(): PosixFileAttributes = attributes(path, basic())
+            override fun setTimes(
+                lastModifiedTime: FileTime?,
+                lastAccessTime: FileTime?,
+                createTime: FileTime?
+            ) = unsupported()
+            override fun setOwner(owner: PosixUser) = unsupported()
+            override fun setGroup(group: PosixGroup) = unsupported()
+            override fun setMode(mode: Set<PosixFileModeBit>) {
+                modes[path] = mode
+            }
+            override fun setSeLinuxContext(context: ByteString) = unsupported()
+            override fun restoreSeLinuxContext() = unsupported()
+        }
 }
 
 private fun unsupported(): Nothing = throw UnsupportedOperationException()
