@@ -17,6 +17,8 @@ import me.zhanghai.android.files.storage.StorageListJson
 import me.zhanghai.android.files.storage.collectSecrets
 import me.zhanghai.android.files.storage.hasSecret
 import me.zhanghai.android.files.storage.isSecretMissing
+import me.zhanghai.android.files.storage.signInTarget
+import me.zhanghai.android.files.storage.withNewId
 import me.zhanghai.android.files.storage.withSecret
 import me.zhanghai.android.files.storage.withSecrets
 import me.zhanghai.android.files.storage.withoutSecrets
@@ -498,8 +500,13 @@ object SettingsTransfer {
     /**
      * Puts the imported storages in [values] in the current format. A storage from an older export
      * brings its credentials with it; a storage without credentials gets the credentials it had on
-     * this device before the import, if it was there. Any other storage stays without credentials,
-     * and the user enters them again in its edit screen. Nothing is written here.
+     * this device before the import, if it was there with the same sign-in (see
+     * [signInTarget]). Any other storage stays without credentials, and the user enters them again
+     * in its edit screen. Nothing is written here.
+     *
+     * Credentials are stored by storage id, so a server that is not the same sign-in as the one
+     * with its id on this device gets a new id. If the stored credentials cannot be read, their
+     * ids are unknown, so every imported server without such a match gets a new id.
      *
      * @throws IOException if the credentials cannot be encrypted
      */
@@ -511,16 +518,26 @@ object SettingsTransfer {
         secrets: EncryptedSecrets
     ) {
         val secretsKey = StoragesSettingLiveData.secretsKey(key)
+        // [values] already has the stored credentials of this device. The imported storages are
+        // read without them, or they would get them by id alone.
+        val importedValues = values - secretsKey
         if (StoragesSettingLiveData.isUnreadable(storedSecrets, secrets)) {
             // Credentials stored on this device that cannot be read now stay as they are (#526),
             // and so do the credentials of an old export, which cannot be merged with them.
             storedSecrets?.let { values[secretsKey] = it }
             if (values[key] is String) {
-                values[key] = StorageListJson.encode(readStorages(values, key, secrets).withoutSecrets())
+                val storages = withOwnIds(
+                    readStorages(importedValues, key, secrets), previousStorages,
+                    areSecretsUnreadable = true
+                )
+                values[key] = StorageListJson.encode(storages.withoutSecrets())
             }
             return
         }
-        val imported = readStorages(values, key, secrets)
+        val imported = withOwnIds(
+            readStorages(importedValues, key, secrets), previousStorages,
+            areSecretsUnreadable = false
+        )
         val previousSecrets = previousStorages.collectSecrets()
         val storages = imported.map { storage ->
             if (storage.isSecretMissing) storage.withSecret(previousSecrets[storage.id]) else storage
@@ -541,6 +558,25 @@ object SettingsTransfer {
             values[key] = StorageListJson.encode(storages.withoutSecrets())
         }
     }
+
+    /**
+     * [imported], with a new id for every server that must not share the credentials stored under
+     * its current one, see [prepareCredentials].
+     */
+    private fun withOwnIds(
+        imported: List<Storage>,
+        previousStorages: List<Storage>,
+        areSecretsUnreadable: Boolean
+    ): List<Storage> =
+        imported.map { storage ->
+            val target = storage.signInTarget ?: return@map storage
+            val sameId = previousStorages.filter { it.id == storage.id }
+            when {
+                sameId.any { it.signInTarget == target } -> storage
+                sameId.isNotEmpty() || areSecretsUnreadable -> storage.withNewId()
+                else -> storage
+            }
+        }
 
     /**
      * The password of the built-in FTP server is stored encrypted. A file never sets it, the
