@@ -30,7 +30,7 @@ import java.util.concurrent.locks.ReentrantLock
  */
 internal object Client {
     private const val TAG = "NfsClient"
-    private const val LISTED_STAT_SIZE = 11
+    private const val LISTED_STAT_SIZE = 13
 
     private val table = MountTable<Authority, Mount>()
 

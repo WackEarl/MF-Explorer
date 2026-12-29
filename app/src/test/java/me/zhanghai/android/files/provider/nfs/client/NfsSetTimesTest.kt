@@ -50,7 +50,7 @@ class NfsSetTimesTest {
         Client.pin(authority)
         file = authority.createNfsRootPath().resolve("a.jpg") as NfsPath
         // Status, mode, size, uid, gid, then access, modification and change time.
-        nfs.statValues = longArrayOf(0, 0, 0, 0, 0, 11, 12, 21, 22, 31, 32)
+        nfs.statValues = longArrayOf(0, 0, 0, 0, 0, 11, 12, 21, 22, 31, 32, 0, 0)
     }
 
     @After

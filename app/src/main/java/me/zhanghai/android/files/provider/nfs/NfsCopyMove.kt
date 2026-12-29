@@ -35,16 +35,33 @@ import java.time.Instant
 import me.zhanghai.android.files.util.logFailure
 
 internal object NfsCopyMove {
+    /** Device and inode of a directory, the same for every path that leads to it. */
+    private data class DirectoryId(val dev: Long, val ino: Long)
+
+    /** What a copy below a followed link hands on to the children of a directory. */
+    private data class FollowedLinks(val directories: Set<DirectoryId>, val linkCount: Int) {
+        fun follow(link: NfsPath, attributes: NfsStat): FollowedLinks =
+            enter(link, attributes).copy(linkCount = linkCount + 1)
+
+        fun enter(directory: NfsPath, attributes: NfsStat): FollowedLinks {
+            val id = attributes.directoryId ?: return this
+            if (id in directories) {
+                throw FileSystemLoopException(directory.toString())
+            }
+            return copy(directories = directories + id)
+        }
+    }
+
     @Throws(IOException::class)
     fun copy(source: NfsPath, target: NfsPath, copyOptions: CopyOptions) {
-        copy(source, target, copyOptions, emptySet())
+        copy(source, target, copyOptions, null)
     }
 
     private fun copy(
         source: NfsPath,
         target: NfsPath,
         copyOptions: CopyOptions,
-        visiting: Set<String>
+        links: FollowedLinks?
     ) {
         requireNotAtomicMove(copyOptions)
         val sourceAttributes = try {
@@ -68,6 +85,12 @@ internal object NfsCopyMove {
         }
         val sourceType = PosixFileType.fromMode(sourceAttributes.mode)
         val sourceMode = PosixFileMode.fromInt(sourceAttributes.mode).toInt()
+        // Before the target is touched: a directory that leads back is not copied at all.
+        val linksBelow = if (sourceType == PosixFileType.DIRECTORY) {
+            links?.enter(source, sourceAttributes)
+        } else {
+            null
+        }
         when (sourceType) {
             PosixFileType.REGULAR_FILE ->
                 copyFile(source, target, sourceAttributes, sourceMode, targetAttributes, copyOptions)
@@ -110,34 +133,32 @@ internal object NfsCopyMove {
                 copyOptions.progressListener?.invoke(sourceAttributes.size)
             }
             PosixFileType.SYMBOLIC_LINK ->
-                copyFollowed(source, target, targetAttributes, copyOptions, visiting)
+                copyFollowed(source, target, targetAttributes, copyOptions, links)
             else ->
                 throw FileSystemException(source.toString(), null, sourceType.toString())
         }
         if (sourceType == PosixFileType.REGULAR_FILE || sourceType == PosixFileType.DIRECTORY) {
             copyAttributes(target, sourceAttributes, sourceMode, copyOptions.copyAttributes)
         }
-        if (sourceType == PosixFileType.DIRECTORY && visiting.isNotEmpty()) {
-            for (child in Client.list(source)) {
-                val name = child.fileNameByteString ?: continue
-                copy(child, target.resolve(name), copyOptions, visiting)
-            }
+        if (linksBelow != null) {
+            copyChildren(source, target, copyOptions, linksBelow)
         }
     }
 
     /**
      * NFSv3 here does not create symlinks. Copy the file or tree the link points at instead of
-     * failing the job. [visiting] stops a link cycle.
+     * failing the job. [links] is null outside of a followed link. Inside, it holds the
+     * directories above the copy, so that a link leading back to one of them stops at once, and
+     * the number of links followed, which also stops a cycle on a server without inode numbers.
      */
     private fun copyFollowed(
         source: NfsPath,
         target: NfsPath,
         targetAttributes: NfsStat?,
         copyOptions: CopyOptions,
-        visiting: Set<String>
+        links: FollowedLinks?
     ) {
-        val key = source.toString()
-        if (key in visiting || visiting.size >= 40) {
+        if (links != null && links.linkCount >= 40) {
             throw FileSystemLoopException(source.toString())
         }
         val followed = try {
@@ -151,6 +172,7 @@ internal object NfsCopyMove {
             PosixFileType.REGULAR_FILE ->
                 copyFile(source, target, followed, followedMode, targetAttributes, copyOptions)
             PosixFileType.DIRECTORY -> {
+                val linksBelow = (links ?: startFollowing(source, target)).follow(source, followed)
                 if (targetAttributes != null) {
                     deleteIfExists(target)
                 }
@@ -166,17 +188,49 @@ internal object NfsCopyMove {
                 }
                 copyAttributes(target, followed, followedMode, copyOptions.copyAttributes)
                 copyOptions.progressListener?.invoke(followed.size)
-                val next = visiting + key
-                for (child in Client.list(source)) {
-                    val name = child.fileNameByteString ?: continue
-                    copy(child, target.resolve(name), copyOptions, next)
-                }
+                copyChildren(source, target, copyOptions, linksBelow)
             }
             PosixFileType.SYMBOLIC_LINK -> throw FileSystemLoopException(source.toString())
             else ->
                 throw FileSystemException(source.toString(), null, followedType.toString())
         }
     }
+
+    private fun copyChildren(
+        source: NfsPath,
+        target: NfsPath,
+        copyOptions: CopyOptions,
+        links: FollowedLinks
+    ) {
+        for (child in Client.list(source)) {
+            val name = child.fileNameByteString ?: continue
+            copy(child, target.resolve(name), copyOptions, links)
+        }
+    }
+
+    /**
+     * The state for the first link of a branch: every directory above [source], and above
+     * [target] if it is on the same server, because a link to one of them leads back.
+     */
+    private fun startFollowing(source: NfsPath, target: NfsPath): FollowedLinks {
+        var directories = generateSequence(source.parent) { it.parent }
+        if (source.authority == target.authority) {
+            directories += generateSequence(target.parent) { it.parent }
+        }
+        val ids = directories.mapNotNull {
+            val attributes = try {
+                Client.stat(it, false)
+            } catch (e: ClientException) {
+                throw e.toFileSystemException(it.toString())
+            }
+            attributes.directoryId
+        }.toSet()
+        return FollowedLinks(ids, 0)
+    }
+
+    /** Null if the server sends no inode number: nothing to compare then. */
+    private val NfsStat.directoryId: DirectoryId?
+        get() = if (ino != 0L) DirectoryId(dev, ino) else null
 
     @Throws(IOException::class)
     private fun copyFile(

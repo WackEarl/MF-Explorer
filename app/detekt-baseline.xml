@@ -96,7 +96,7 @@
     <ID>CyclomaticComplexMethod:LocalLinuxWatchService.kt$LocalLinuxWatchService.Poller$override fun run()</ID>
     <ID>CyclomaticComplexMethod:LocaleConfigCompat.kt$LocaleConfigCompat.Api21Impl$@XmlRes private fun getLocaleConfigResourceId(context: Context): Int</ID>
     <ID>CyclomaticComplexMethod:MimeTypeNameExtensions.kt$private fun MimeTypeIcon.getNameRes(mimeType: MimeType, hasExtension: Boolean): Int</ID>
-    <ID>CyclomaticComplexMethod:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, visiting: Set&lt;String&gt; )</ID>
+    <ID>CyclomaticComplexMethod:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, links: FollowedLinks? )</ID>
     <ID>CyclomaticComplexMethod:NfsErrorKind.kt$internal fun nfsErrorKind(errno: Int, message: String?): NfsErrorKind?</ID>
     <ID>CyclomaticComplexMethod:OpenOptions.kt$fun Set&lt;OpenOption&gt;.toOpenOptions(): OpenOptions</ID>
     <ID>CyclomaticComplexMethod:PathAttributesFetcher.kt$PathAttributesFetcher$private suspend fun fetchUntimed(): FetchResult?</ID>
@@ -292,7 +292,7 @@
     <ID>LongMethod:ImagePageLoader.kt$ImagePageLoader$private suspend fun loadLargeImage( holder: Holder, path: Path, imageInfo: ImageInfo, // The bind of loadImage(). Reading holder.largeImageBind here would be wrong: the image // info was read in between, and a rebind in the meantime has replaced it. bind: Any? )</ID>
     <ID>LongMethod:LinuxCopyMove.kt$LinuxCopyMove$@Throws(IOException::class) fun copy(source: ByteString, target: ByteString, copyOptions: CopyOptions)</ID>
     <ID>LongMethod:LocalLinuxWatchService.kt$LocalLinuxWatchService.Poller$override fun run()</ID>
-    <ID>LongMethod:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, visiting: Set&lt;String&gt; )</ID>
+    <ID>LongMethod:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, links: FollowedLinks? )</ID>
     <ID>LongMethod:PathAttributesFetcher.kt$PathAttributesFetcher$private suspend fun fetchUntimed(): FetchResult?</ID>
     <ID>LongMethod:SftpCopyMove.kt$SftpCopyMove$@Throws(IOException::class) fun copy(source: SftpPath, target: SftpPath, copyOptions: CopyOptions)</ID>
     <ID>LongMethod:SmbCopyMove.kt$SmbCopyMove$@Throws(IOException::class) fun copy(source: SmbPath, target: SmbPath, copyOptions: CopyOptions)</ID>
@@ -594,7 +594,7 @@
     <ID>NestedBlockDepth:ListThumbnailRequestTest.kt$ListThumbnailRequestTest$@Test fun realCameraSamples()</ID>
     <ID>NestedBlockDepth:LocalLinuxWatchService.kt$LocalLinuxWatchService.Poller$override fun run()</ID>
     <ID>NestedBlockDepth:LocaleConfigCompat.kt$LocaleConfigCompat.Api21Impl$@XmlRes private fun getLocaleConfigResourceId(context: Context): Int</ID>
-    <ID>NestedBlockDepth:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, visiting: Set&lt;String&gt; )</ID>
+    <ID>NestedBlockDepth:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, links: FollowedLinks? )</ID>
     <ID>NestedBlockDepth:PackageManagerCompat.kt$fun PackageManager.getPackageArchiveInfoCompat(archiveFilePath: String, flags: Int): PackageInfo?</ID>
     <ID>NestedBlockDepth:PdfPageFetcher.kt$PdfPageFetcher$override suspend fun fetch(): FetchResult</ID>
     <ID>NestedBlockDepth:PersistentBarLayout.kt$PersistentBarLayout$override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)</ID>
@@ -893,8 +893,8 @@
     <ID>ThrowsCount:HostKeys.kt$HostKeys$internal fun replaceText(text: String?)</ID>
     <ID>ThrowsCount:LibSuFileServiceLauncher.kt$LibSuFileServiceLauncher$@Throws(RemoteFileSystemException::class) fun launchService(): IRemoteFileService</ID>
     <ID>ThrowsCount:LinuxCopyMove.kt$LinuxCopyMove$@Throws(IOException::class) fun copy(source: ByteString, target: ByteString, copyOptions: CopyOptions)</ID>
-    <ID>ThrowsCount:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, visiting: Set&lt;String&gt; )</ID>
-    <ID>ThrowsCount:NfsCopyMove.kt$NfsCopyMove$private fun copyFollowed( source: NfsPath, target: NfsPath, targetAttributes: NfsStat?, copyOptions: CopyOptions, visiting: Set&lt;String&gt; )</ID>
+    <ID>ThrowsCount:NfsCopyMove.kt$NfsCopyMove$private fun copy( source: NfsPath, target: NfsPath, copyOptions: CopyOptions, links: FollowedLinks? )</ID>
+    <ID>ThrowsCount:NfsCopyMove.kt$NfsCopyMove$private fun copyFollowed( source: NfsPath, target: NfsPath, targetAttributes: NfsStat?, copyOptions: CopyOptions, links: FollowedLinks? )</ID>
     <ID>ThrowsCount:OpenOptionsArchiveExtensions.kt$internal fun OpenOptions.checkForArchive()</ID>
     <ID>ThrowsCount:OpenOptionsFtpExtensions.kt$internal fun OpenOptions.checkForFtp()</ID>
     <ID>ThrowsCount:OpenOptionsWebDavExtensions.kt$internal fun OpenOptions.checkForWebDav()</ID>
