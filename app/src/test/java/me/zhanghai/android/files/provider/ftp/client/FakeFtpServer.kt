@@ -30,6 +30,7 @@ class FakeFtpServer(
     private val server = listen()
     private val sockets = CopyOnWriteArrayList<Socket>()
     private val connections = AtomicInteger()
+    private val openSessions = AtomicInteger()
 
     val files: MutableMap<String, ByteArray> = ConcurrentHashMap()
 
@@ -57,6 +58,18 @@ class FakeFtpServer(
         /** The rename is carried out, but the connection is closed instead of replying. */
         PERFORM_AND_DROP_REPLY
     }
+
+    /** A reply starting with this is preceded once by a line that is no reply. */
+    @Volatile
+    var unreadableLineBefore: String? = null
+
+    /** Whether the server offers REST STREAM. */
+    @Volatile
+    var hasRest = true
+
+    /** Whether the server offers MFMT. */
+    @Volatile
+    var hasMfmt = true
 
     /** The command lines as received, over all connections. */
     val commands = CopyOnWriteArrayList<String>()
@@ -97,6 +110,10 @@ class FakeFtpServer(
     val connectionCount: Int
         get() = connections.get()
 
+    /** How many control connections the client has not closed. */
+    val openConnectionCount: Int
+        get() = openSessions.get()
+
     init {
         thread(isDaemon = true) {
             ignoringClosedSockets {
@@ -104,8 +121,10 @@ class FakeFtpServer(
                     val socket = server.accept()
                     sockets += socket
                     connections.incrementAndGet()
+                    openSessions.incrementAndGet()
                     thread(isDaemon = true) {
                         ignoringClosedSockets { socket.use { Session(it).serve() } }
+                        openSessions.decrementAndGet()
                     }
                 }
             }
@@ -140,7 +159,8 @@ class FakeFtpServer(
                     "FEAT" -> reply(
                         *listOfNotNull(
                             "211-Features", " MLST type*;size*;modify*;".takeIf { hasMlst },
-                            " REST STREAM", " MFMT", "211 End"
+                            " REST STREAM".takeIf { hasRest }, " MFMT".takeIf { hasMfmt },
+                            "211 End"
                         ).toTypedArray()
                     )
                     "SYST" -> reply("215 UNIX Type: L8")
@@ -191,8 +211,13 @@ class FakeFtpServer(
         }
 
         private fun reply(vararg lines: String) {
+            val isGarbled = unreadableLineBefore?.let { lines.first().startsWith(it) } == true
+            if (isGarbled) {
+                unreadableLineBefore = null
+            }
+            val sent = if (isGarbled) listOf("?") + lines else lines.toList()
             control.getOutputStream().apply {
-                write(lines.joinToString("") { "$it\r\n" }.toByteArray())
+                write(sent.joinToString("") { "$it\r\n" }.toByteArray())
                 flush()
             }
         }

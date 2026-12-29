@@ -137,7 +137,7 @@ object Client {
     private inline fun <R> useClient(authority: Authority, block: (FTPClient) -> R): R {
         val client = acquireClient(authority)
         try {
-            return block(client)
+            return client.disconnectUnlessInSync { block(client) }
         } finally {
             releaseClient(authority, client)
         }
@@ -229,7 +229,9 @@ object Client {
         val authority = path.authority
         val client = acquireClient(authority)
         val inputStream = try {
-            client.retrieveFileStream(path.remotePath) ?: client.throwNegativeReplyCodeException()
+            client.disconnectUnlessInSync {
+                client.retrieveFileStream(path.remotePath) ?: client.throwNegativeReplyCodeException()
+            }
         } catch (t: Throwable) {
             releaseClient(authority, client)
             throw t
@@ -333,8 +335,15 @@ object Client {
     fun openByteChannel(path: Path, isAppend: Boolean): SeekableByteChannel {
         val authority = path.authority
         val client = acquireClient(authority)
-        if (!client.hasFeature(FTPCmd.REST)) {
-            throw IOException("Missing feature ${FTPCmd.REST.command}")
+        try {
+            client.disconnectUnlessInSync {
+                if (!client.hasFeature(FTPCmd.REST)) {
+                    throw MissingFeatureException(FTPCmd.REST)
+                }
+            }
+        } catch (t: Throwable) {
+            releaseClient(authority, client)
+            throw t
         }
         return NotifyEntryModifiedSeekableByteChannel(
             FileByteChannel(
@@ -359,7 +368,9 @@ object Client {
         val authority = path.authority
         val client = acquireClient(authority)
         val outputStream = try {
-            client.storeFileStream(path.remotePath) ?: client.throwNegativeReplyCodeException()
+            client.disconnectUnlessInSync {
+                client.storeFileStream(path.remotePath) ?: client.throwNegativeReplyCodeException()
+            }
         } catch (t: Throwable) {
             releaseClient(authority, client)
             throw t
@@ -435,9 +446,11 @@ object Client {
             }
             isEnded = true
             try {
-                super.close()
-                if (!client.completePendingCommand()) {
-                    client.throwNegativeReplyCodeException()
+                client.disconnectUnlessInSync {
+                    super.close()
+                    if (!client.completePendingCommand()) {
+                        client.throwNegativeReplyCodeException()
+                    }
                 }
             } catch (e: IOException) {
                 endFailure = e
@@ -454,13 +467,15 @@ object Client {
             isClosed = true
             try {
                 if (!isEnded) {
-                    super.close()
-                    if (!client.completePendingCommand()) {
-                        // We may close the input stream before the file is fully read (may happen
-                        // when decoding images) and it will result in an error reported here, but
-                        // that's totally fine.
-                        client.createNegativeReplyCodeException()
-                            .logFailure(FAILURE_LOG_TAG, "Failure in close")
+                    client.disconnectUnlessInSync {
+                        super.close()
+                        if (!client.completePendingCommand()) {
+                            // We may close the input stream before the file is fully read (may
+                            // happen when decoding images) and it will result in an error reported
+                            // here, but that's totally fine.
+                            client.createNegativeReplyCodeException()
+                                .logFailure(FAILURE_LOG_TAG, "Failure in close")
+                        }
                     }
                 }
             } finally {
@@ -474,12 +489,22 @@ object Client {
         private val authority: Authority,
         private val client: FTPClient
     ) : DelegateOutputStream(outputStream) {
+        private var isClosed = false
+
+        @Synchronized
         @Throws(IOException::class)
         override fun close() {
+            // Once closed, the client is released and may be disconnected or in use again.
+            if (isClosed) {
+                return
+            }
+            isClosed = true
             try {
-                super.close()
-                if (!client.completePendingCommand()) {
-                    client.throwNegativeReplyCodeException()
+                client.disconnectUnlessInSync {
+                    super.close()
+                    if (!client.completePendingCommand()) {
+                        client.throwNegativeReplyCodeException()
+                    }
                 }
             } finally {
                 releaseClient(authority, client)
