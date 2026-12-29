@@ -118,7 +118,7 @@ class NfsReadModeTest {
     @Test
     fun playerDataSourceReadsInViewerMode() {
         // open() asks for the size: status, mode, size and the other fields of NfsStat.
-        nfs.fstatValues = LongArray(11).also { it[2] = MIB.toLong() }
+        nfs.fstatValues = LongArray(13).also { it[2] = MIB.toLong() }
         onIo {
             val dataSource = PathDataSource.Factory(file).createDataSource()
             dataSource.open(DataSpec(Uri.EMPTY))

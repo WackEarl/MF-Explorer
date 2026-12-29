@@ -1289,6 +1289,9 @@ Java_me_zhanghai_android_files_provider_nfs_client_NfsNative_ftruncate(JNIEnv *e
     return fail(nfs_ftruncate(context_from(context), file_from(file), (uint64_t) size));
 }
 
+/* Keep in step with NfsStat and Client.LISTED_STAT_SIZE. */
+#define STAT_VALUE_COUNT 13
+
 static jlongArray stat_result(JNIEnv *env, int rc, const struct nfs_stat_64 *st);
 
 JNIEXPORT jint JNICALL
@@ -1339,6 +1342,8 @@ Java_me_zhanghai_android_files_provider_nfs_client_NfsNative_list(JNIEnv *env, j
          * server sent no attributes and the caller must stat. */
         if (entry->mode != 0) {
             memset(&st, 0, sizeof(st));
+            st.nfs_dev = entry->dev;
+            st.nfs_ino = entry->inode;
             st.nfs_mode = entry->mode;
             st.nfs_size = entry->size;
             st.nfs_uid = entry->uid;
@@ -1374,7 +1379,7 @@ Java_me_zhanghai_android_files_provider_nfs_client_NfsNative_list(JNIEnv *env, j
 }
 
 static jlongArray stat_result(JNIEnv *env, int rc, const struct nfs_stat_64 *st) {
-    jlong values[11];
+    jlong values[STAT_VALUE_COUNT];
     jlongArray array;
     values[0] = rc;
     if (rc == 0) {
@@ -1388,12 +1393,14 @@ static jlongArray stat_result(JNIEnv *env, int rc, const struct nfs_stat_64 *st)
         values[8] = (jlong) st->nfs_mtime_nsec;
         values[9] = (jlong) st->nfs_ctime;
         values[10] = (jlong) st->nfs_ctime_nsec;
+        values[11] = (jlong) st->nfs_dev;
+        values[12] = (jlong) st->nfs_ino;
     }
-    array = (*env)->NewLongArray(env, rc == 0 ? 11 : 1);
+    array = (*env)->NewLongArray(env, rc == 0 ? STAT_VALUE_COUNT : 1);
     if (array == NULL) {
         return NULL;
     }
-    (*env)->SetLongArrayRegion(env, array, 0, rc == 0 ? 11 : 1, values);
+    (*env)->SetLongArrayRegion(env, array, 0, rc == 0 ? STAT_VALUE_COUNT : 1, values);
     return array;
 }
 
