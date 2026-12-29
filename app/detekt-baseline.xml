@@ -86,7 +86,7 @@
     <ID>CyclomaticComplexMethod:FileListFragment.kt$FileListFragment$override fun onOptionsItemSelected(item: MenuItem): Boolean</ID>
     <ID>CyclomaticComplexMethod:FileListFragment.kt$FileListFragment$private fun onFileListChanged(stateful: Stateful&lt;List&lt;FileItem&gt;&gt;)</ID>
     <ID>CyclomaticComplexMethod:FilePropertiesImageTabFragment.kt$FilePropertiesImageTabFragment$private fun onImageInfoChanged(stateful: Stateful&lt;ImageInfo&gt;)</ID>
-    <ID>CyclomaticComplexMethod:ForeignCopyMove.kt$ForeignCopyMove$@Throws(IOException::class) fun copy(source: Path, target: Path, vararg options: CopyOption)</ID>
+    <ID>CyclomaticComplexMethod:ForeignCopyMove.kt$ForeignCopyMove$@Throws(IOException::class) private fun transfer(source: Path, target: Path, copyOptions: CopyOptions, isMove: Boolean)</ID>
     <ID>CyclomaticComplexMethod:FtpFileSystemProvider.kt$FtpFileSystemProvider$@Throws(IOException::class) override fun newByteChannel( file: Path, options: Set&lt;OpenOption&gt;, vararg attributes: FileAttribute&lt;*&gt; ): SeekableByteChannel</ID>
     <ID>CyclomaticComplexMethod:FtpFileSystemProvider.kt$FtpFileSystemProvider$@Throws(IOException::class) override fun newInputStream(file: Path, vararg options: OpenOption): InputStream</ID>
     <ID>CyclomaticComplexMethod:ImageInfoLiveData.kt$ImageInfoLiveData$override fun loadValue()</ID>
@@ -286,7 +286,7 @@
     <ID>LongMethod:FilePropertiesDialogFragment.kt$FilePropertiesDialogFragment$override fun onActivityCreated(savedInstanceState: Bundle?)</ID>
     <ID>LongMethod:FilePropertiesImageTabFragment.kt$FilePropertiesImageTabFragment$private fun onImageInfoChanged(stateful: Stateful&lt;ImageInfo&gt;)</ID>
     <ID>LongMethod:FilePropertiesVideoTabFragment.kt$FilePropertiesVideoTabFragment$private fun onVideoInfoChanged(stateful: Stateful&lt;VideoInfo&gt;)</ID>
-    <ID>LongMethod:ForeignCopyMove.kt$ForeignCopyMove$@Throws(IOException::class) fun copy(source: Path, target: Path, vararg options: CopyOption)</ID>
+    <ID>LongMethod:ForeignCopyMove.kt$ForeignCopyMove$@Throws(IOException::class) private fun transfer(source: Path, target: Path, copyOptions: CopyOptions, isMove: Boolean)</ID>
     <ID>LongMethod:ImageInfoLiveData.kt$ImageInfoLiveData$override fun loadValue()</ID>
     <ID>LongMethod:ImagePageLoader.kt$ImagePageLoader$fun loadImage(holder: Holder, path: Path)</ID>
     <ID>LongMethod:ImagePageLoader.kt$ImagePageLoader$private suspend fun loadLargeImage( holder: Holder, path: Path, imageInfo: ImageInfo, // The bind of loadImage(). Reading holder.largeImageBind here would be wrong: the image // info was read in between, and a rebind in the meantime has replaced it. bind: Any? )</ID>
@@ -751,7 +751,6 @@
     <ID>SpreadOperator:FileJobs.kt$(target, *options)</ID>
     <ID>SpreadOperator:FilePropertiesDialogFragment.kt$FilePropertiesDialogFragment$(childFragmentManager, *tabs)</ID>
     <ID>SpreadOperator:ForeignCopyMove.kt$ForeignCopyMove$(BasicFileAttributes::class.java, *linkOptions)</ID>
-    <ID>SpreadOperator:ForeignCopyMove.kt$ForeignCopyMove.ForeignMove$(source, target, *copyOptions.toArray())</ID>
     <ID>SpreadOperator:ForeignCopyMove.kt$ForeignCopyMove.ForeignStreamCopy$(*openOptions)</ID>
     <ID>SpreadOperator:LazyReflection.kt$( getReflectedClass(declaringClassName), *getParameterTypes(parameterTypes) )</ID>
     <ID>SpreadOperator:LazyReflection.kt$( getReflectedClass(declaringClassName), methodName, *getParameterTypes(parameterTypes) )</ID>
@@ -887,7 +886,7 @@
     <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setMode( path: Path, mode: Set&lt;PosixFileModeBit&gt;, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
     <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setOwner( path: Path, owner: PosixUser, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
     <ID>ThrowsCount:FileJobs.kt$@Throws(IOException::class) private fun FileJob.setSeLinuxContext( path: Path, seLinuxContext: String, followLinks: Boolean, transferInfo: TransferInfo, actionAllInfo: ActionAllInfo )</ID>
-    <ID>ThrowsCount:ForeignCopyMove.kt$ForeignCopyMove$@Throws(IOException::class) fun copy(source: Path, target: Path, vararg options: CopyOption)</ID>
+    <ID>ThrowsCount:ForeignCopyMove.kt$ForeignCopyMove$@Throws(IOException::class) private fun transfer(source: Path, target: Path, copyOptions: CopyOptions, isMove: Boolean)</ID>
     <ID>ThrowsCount:FtpCopyMove.kt$FtpCopyMove$@Throws(IOException::class) fun copy(source: FtpPath, target: FtpPath, copyOptions: CopyOptions)</ID>
     <ID>ThrowsCount:FtpCopyMove.kt$FtpCopyMove$@Throws(IOException::class) fun move(source: FtpPath, target: FtpPath, copyOptions: CopyOptions)</ID>
     <ID>ThrowsCount:FutureExtensions.kt$&lt;no name provided&gt;$@Throws(ExecutionException::class, InterruptedException::class, TimeoutException::class) private inline fun transformGet(get: () -&gt; T): R</ID>

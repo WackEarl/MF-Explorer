@@ -9,9 +9,12 @@ import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.provider.common.moveTo
 import me.zhanghai.android.files.provider.common.newDirectoryStream
 import me.zhanghai.android.files.testing.TestFileSystem
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,5 +55,23 @@ class FtpMoveTest {
         assertEquals("content", local.content("/dst/a.txt"))
         assertFalse("/d/a.txt" in server.files)
         assertEquals(1, server.commands.count { it.startsWith("DELE ") })
+    }
+
+    @Test
+    fun aRefusedFolderMoveFailsWithoutCopying() {
+        server.directories += listOf("/d", "/d/folder")
+        server.files["/d/folder/b.txt"] = "content".toByteArray()
+        server.onRename = { _, _ -> FakeFtpServer.Rename.REFUSE }
+
+        assertThrows(IOException::class.java) {
+            server.path("/d/folder").moveTo(server.path("/d/renamed"))
+        }
+
+        val commands = server.commands.toList()
+        assertTrue(commands.toString(), commands.any { it.startsWith("RNTO ") })
+        assertTrue(
+            commands.toString(),
+            commands.none { it.startsWith("MKD ") || it.startsWith("RMD ") }
+        )
     }
 }

@@ -387,6 +387,11 @@ object DocumentResolver {
         intervalMillis: Long,
         listener: ((Long) -> Unit)?
     ): Uri {
+        // Copying a directory only creates an empty one, and removing the source may be recursive.
+        if (getMimeType(sourcePath) == MimeType.DIRECTORY.value) {
+            // @see DocumentsProvider.moveDocument(String, String, String)
+            throw ResolverException(UnsupportedOperationException("Move not supported"))
+        }
         val targetUri = copy(sourcePath, targetPath, intervalMillis, listener)
         try {
             val sourceUri = getDocumentUri(sourcePath)

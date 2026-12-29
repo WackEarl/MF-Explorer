@@ -252,6 +252,34 @@ class DocumentReplaceTest {
         assertOpenFailureKeepsTheOldFile(Failure.OPEN_TARGET) { move() }
     }
 
+    @Test
+    fun aFolderIsNotMovedByCopying() {
+        docs.add(id("folder"), "folder", id("from"), null)
+        docs.add(id("inside"), "inside.txt", id("folder"), "inside")
+        docs.supportsMove = false
+        val folder = source.parent!!.resolve("folder")
+
+        assertThrows(FileSystemException::class.java) {
+            folder.moveTo(target.parent!!.resolve("folder"))
+        }
+
+        assertEquals(emptyList<String>(), docs.calls)
+        assertTrue(Files.exists(folder))
+        assertEquals(listOf("inside.txt" to "inside"), docs.list(id("folder")))
+        assertEquals(listOf("a.txt" to "old"), docs.list(id("to")))
+    }
+
+    @Test
+    fun aFileIsStillMovedByCopying() {
+        docs.add(id("b"), "b.txt", id("from"), "b")
+        docs.supportsMove = false
+
+        source.parent!!.resolve("b.txt").moveTo(target.parent!!.resolve("b.txt"))
+
+        assertEquals(listOf("a.txt" to "old", "b.txt" to "b"), docs.list(id("to")))
+        assertEquals(listOf("a.txt" to "new"), docs.list(id("from")))
+    }
+
     private fun assertOpenFailureKeepsTheOldFile(failure: Failure, transfer: () -> Unit) {
         docs.failure = failure
         docs.supportsMove = false

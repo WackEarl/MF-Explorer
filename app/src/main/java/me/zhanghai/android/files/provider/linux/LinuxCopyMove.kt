@@ -8,6 +8,7 @@ package me.zhanghai.android.files.provider.linux
 import android.system.OsConstants
 import java8.nio.file.FileSystemException
 import java8.nio.file.NoSuchFileException
+import me.zhanghai.android.files.provider.common.forMoveOf
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.CopyOptions
 import me.zhanghai.android.files.provider.common.requireNotAtomicMove
@@ -286,7 +287,8 @@ internal object LinuxCopyMove {
         if (checkExistingTarget(sourceStat, targetStat, source, target, copyOptions)) {
             return
         }
-        moveByRenameOrCopy(LinuxMove(source, target, copyOptions), copyOptions, sourceStat.st_size)
+        val moveOptions = copyOptions.forMoveOf(OsConstants.S_ISDIR(sourceStat.st_mode))
+        moveByRenameOrCopy(LinuxMove(source, target, moveOptions), moveOptions, sourceStat.st_size)
     }
 
     private class LinuxMove(

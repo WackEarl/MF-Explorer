@@ -12,6 +12,7 @@ import java.time.Instant
 import java8.nio.file.FileAlreadyExistsException
 import java8.nio.file.FileSystemException
 import java8.nio.file.NoSuchFileException
+import me.zhanghai.android.files.provider.common.forMoveOf
 import me.zhanghai.android.files.provider.common.CopyOptions
 import me.zhanghai.android.files.provider.common.requireNotAtomicMove
 import me.zhanghai.android.files.provider.common.Move
@@ -248,6 +249,7 @@ internal object SftpCopyMove {
             )) {
             return
         }
+        val moveOptions = copyOptions.forMoveOf(sourceAttributes.type == FileMode.Type.DIRECTORY)
         moveByRenameOrCopy(
             object : Move {
                 override fun rename(): Boolean {
@@ -256,7 +258,7 @@ internal object SftpCopyMove {
                             Client.rename(source, target, overwrite = true)
                             return true
                         } catch (e: ClientException) {
-                            if (copyOptions.atomicMove) {
+                            if (moveOptions.atomicMove) {
                                 throw e.toFileSystemException(source.toString(), target.toString())
                             }
                         }
@@ -265,7 +267,7 @@ internal object SftpCopyMove {
                         Client.rename(source, target)
                         return true
                     } catch (e: ClientException) {
-                        if (copyOptions.atomicMove) {
+                        if (moveOptions.atomicMove) {
                             throw e.toFileSystemException(source.toString(), target.toString())
                         }
                         return false
@@ -304,7 +306,7 @@ internal object SftpCopyMove {
                     }
                 }
             },
-            copyOptions, sourceSize
+            moveOptions, sourceSize
         )
     }
 
