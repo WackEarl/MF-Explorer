@@ -213,7 +213,11 @@ class FakeFtpServer(
                 "MLSD" -> listDirectory(argument)
                 "LIST" -> listUnix(argument.removePrefix("-a "))
                 "RETR" -> sendFile(argument)
-                "STOR" -> receiveFile(argument)
+                "STOR" -> {
+                    // After REST, the upload keeps what is before the offset.
+                    val offset = restartOffset.also { restartOffset = 0 }
+                    receiveFile(argument, files[argument]?.copyOf(offset) ?: byteArrayOf())
+                }
                 "APPE" -> receiveFile(argument, files[argument] ?: byteArrayOf())
                 else -> reply("502 Not implemented")
             }

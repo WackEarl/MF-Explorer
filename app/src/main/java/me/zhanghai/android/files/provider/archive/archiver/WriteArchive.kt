@@ -32,7 +32,7 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
     init {
         var successful = false
         try {
-            Archive.writeSetBytesPerBlock(archive, DEFAULT_BUFFER_SIZE)
+            Archive.writeSetBytesPerBlock(archive, BYTES_PER_BLOCK)
             Archive.writeSetBytesInLastBlock(archive, 1)
             Archive.writeSetFormat(archive, format)
             Archive.writeAddFilter(archive, filter)
@@ -46,7 +46,7 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
                 )
             }
             Archive.writeOpen(
-                archive, null, null, { _, _, buffer -> channel.write(buffer) }, null
+                archive, null, null, { _, _, buffer -> channel.writeFromNative(buffer) }, null
             )
             successful = true
         } finally {
@@ -54,6 +54,21 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
                 close()
             }
         }
+    }
+
+    // libarchive passes a native buffer without an array, which some channels need. It reads the
+    // position of its own buffer as the number of bytes written.
+    @Throws(IOException::class)
+    private fun SeekableByteChannel.writeFromNative(buffer: ByteBuffer) {
+        if (buffer.hasArray()) {
+            write(buffer)
+            return
+        }
+        val copy = ByteBuffer.allocate(buffer.remaining())
+        copy.put(buffer.duplicate())
+        copy.flip()
+        val written = write(copy)
+        buffer.position(buffer.position() + written)
     }
 
     @Throws(ArchiveException::class)
@@ -149,5 +164,11 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
                 Archive.writeData(archive, buffer)
             }
         }
+    }
+
+    private companion object {
+        // Each block is one write to the channel, which on WebDAV and FTP is a request or a
+        // transfer of its own, so small blocks are very slow there.
+        const val BYTES_PER_BLOCK = 1024 * 1024
     }
 }
