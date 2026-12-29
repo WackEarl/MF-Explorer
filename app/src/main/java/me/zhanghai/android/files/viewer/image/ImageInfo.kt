@@ -16,7 +16,7 @@ import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.asMimeTypeOrNull
 import me.zhanghai.android.files.file.lastModifiedInstant
 import me.zhanghai.android.files.provider.common.AndroidFileTypeDetector
-import me.zhanghai.android.files.provider.common.newInputStream
+import me.zhanghai.android.files.provider.nfs.newViewerInputStream
 import me.zhanghai.android.files.provider.common.readAttributes
 import me.zhanghai.android.files.util.logFailure
 import okio.BufferedSource
@@ -97,7 +97,7 @@ internal fun Path.loadImageInfo(
 ): ImageInfo = loadImageInfo(
     ImageInfoCache.shared,
     { readAttributes(BasicFileAttributes::class.java) },
-    { wrap(newInputStream()) }
+    { wrap(newViewerInputStream()) }
 )
 
 /**

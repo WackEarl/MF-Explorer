@@ -15,7 +15,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.TransferListener
 import me.zhanghai.android.files.file.fileProviderPath
 import me.zhanghai.android.files.file.isFileProviderUri
-import me.zhanghai.android.files.provider.common.newByteChannel
+import me.zhanghai.android.files.provider.nfs.newViewerByteChannel
 import me.zhanghai.android.files.viewer.media.PathDataSource
 
 /**
@@ -68,7 +68,7 @@ class AudioDataSourceFactory(private val context: Context) : DataSource.Factory 
             if (uri.isFileProviderUri) {
                 // The path of a network storage is resolved on the loading thread, when the file
                 // is opened, because that can connect to the server.
-                PathDataSource { uri.fileProviderPath.newByteChannel() }
+                PathDataSource { uri.fileProviderPath.newViewerByteChannel() }
             } else {
                 DefaultDataSource.Factory(context).createDataSource()
             }

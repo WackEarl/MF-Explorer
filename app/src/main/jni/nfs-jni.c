@@ -341,14 +341,17 @@ Java_me_zhanghai_android_files_provider_nfs_client_NfsNative_closeFile(JNIEnv *e
  * connection. Slot buffers are ours. The Java array is only filled after
  * the callback, so returning cannot free memory libnfs is still reading into.
  *
- * The window stays shut until this file has returned 8 MiB of contiguous
- * full reads. A listing never comes through here. One nfs_pread_async per
+ * The window stays shut until this file has returned pipe_read_gate() bytes
+ * of contiguous full reads: 8 MiB for a bulk read. A viewer starts after
+ * 512 KiB, with 256 KiB reads and at most 1 MiB in flight, so that a photo
+ * gains from it, and leaving a photo or jumping in a video waits for little:
+ * closing drains what is in flight on the one connection.
+ * A listing never comes through here. One nfs_pread_async per
  * slot: a single larger call is split and waited inside libnfs.
  *
  * Callbacks only record status. They take no lock and issue no RPC.
  * The mount lock already keeps nfs_service on one thread.
  */
-#define PIPE_GATE (8 * 1024 * 1024)
 #define PIPE_MIN (256 * 1024)
 
 struct pipe_slot {
@@ -379,6 +382,8 @@ struct pipe {
     int depth;
     int primed;
     int have_expect;
+    /* PIPE_READ_* of the current call; the mount lock guards it. */
+    int mode;
     struct pipe_slot slot[PIPE_SLOTS];
     /* WRITEs in flight. Separate slots: a copy between two files on one
      * mount reads and writes on this context at the same time. */
@@ -628,7 +633,7 @@ static int write_depth_for(struct nfs_context *nfs, size_t chunk) {
  * that holds several reads raises the depth; a clamped one no longer keeps
  * it at 1. See pipe_depth_from_rcvbuf().
  */
-static int pipe_depth_for(struct nfs_context *nfs, size_t iosize) {
+static int pipe_depth_for(struct nfs_context *nfs, int mode, size_t iosize) {
     int fd = nfs_get_fd(nfs);
     int got = 0;
     socklen_t len = sizeof(got);
@@ -639,7 +644,7 @@ static int pipe_depth_for(struct nfs_context *nfs, size_t iosize) {
     if (getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &got, &len) != 0) {
         got = 0;
     }
-    return pipe_depth_from_rcvbuf(got, iosize);
+    return pipe_read_depth(mode, got, iosize);
 }
 
 static struct pipe_slot *pipe_cover(struct pipe *pipe, struct nfsfh *fh, uint64_t offset,
@@ -870,8 +875,8 @@ static void pipe_note(struct pipe *pipe, struct nfsfh *fh, uint64_t offset, int 
         pipe->expect = offset + (uint64_t) rc;
         if (length >= PIPE_MIN) {
             pipe->seq += (uint64_t) rc;
-            if (!pipe->primed && pipe->seq >= (uint64_t) PIPE_GATE) {
-                int depth = pipe_depth_for(pipe->nfs, (size_t) length);
+            if (!pipe->primed && pipe->seq >= (uint64_t) pipe_read_gate(pipe->mode)) {
+                int depth = pipe_depth_for(pipe->nfs, pipe->mode, (size_t) length);
 
                 if (depth >= 2) {
                     pipe->primed = 1;
@@ -1149,7 +1154,7 @@ static int pipe_use(struct nfs_context *nfs, struct pipe *pipe, struct pipe_slot
 }
 
 static int pipe_pread(struct nfs_context *nfs, struct nfsfh *fh, char *buf, int length,
-                      uint64_t offset) {
+                      uint64_t offset, int mode) {
     struct pipe *pipe;
     struct pipe_slot *slot;
     int rc;
@@ -1162,6 +1167,7 @@ static int pipe_pread(struct nfs_context *nfs, struct nfsfh *fh, char *buf, int 
     if (pipe == NULL) {
         return nfs_pread(nfs, fh, buf, (size_t) length, offset);
     }
+    pipe->mode = mode;
     pipe_harvest(nfs);
     pipe_sweep(pipe);
     slot = pipe_cover(pipe, fh, offset, (size_t) length);
@@ -1189,7 +1195,7 @@ Java_me_zhanghai_android_files_provider_nfs_client_NfsNative_pread(JNIEnv *env, 
                                                                   jlong context, jlong file,
                                                                   jbyteArray buffer, jint length,
                                                                   jlong offset,
-                                                                  jboolean pipeline) {
+                                                                  jint read_mode) {
     jbyte *bytes;
     int rc;
     (void) clazz;
@@ -1209,9 +1215,9 @@ Java_me_zhanghai_android_files_provider_nfs_client_NfsNative_pread(JNIEnv *env, 
         (*env)->ReleaseByteArrayElements(env, buffer, bytes, JNI_ABORT);
         return fail(rc);
     }
-    if (pipeline) {
+    if (read_mode != PIPE_READ_SYNC) {
         rc = pipe_pread(context_from(context), file_from(file), (char *) bytes, length,
-                         (uint64_t) offset);
+                         (uint64_t) offset, read_mode);
     } else {
         /*
          * One synchronous READ outside the pipeline: no pipe_note, no slot

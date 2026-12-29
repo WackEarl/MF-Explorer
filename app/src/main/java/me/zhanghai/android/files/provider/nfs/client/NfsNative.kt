@@ -54,7 +54,7 @@ internal object NfsNative : NfsApi {
         buffer: ByteArray,
         length: Int,
         offset: Long,
-        pipeline: Boolean
+        readMode: Int
     ): Int
 
     override external fun pwrite(

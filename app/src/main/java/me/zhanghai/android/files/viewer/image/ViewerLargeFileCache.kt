@@ -11,8 +11,8 @@ import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.file.lastModifiedInstant
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
-import me.zhanghai.android.files.provider.common.newByteChannel
-import me.zhanghai.android.files.provider.common.newInputStream
+import me.zhanghai.android.files.provider.nfs.newViewerByteChannel
+import me.zhanghai.android.files.provider.nfs.newViewerInputStream
 import java.io.EOFException
 import java.io.File
 import java.io.FileInputStream
@@ -244,12 +244,12 @@ internal fun readViewerFile(
 @Throws(IOException::class)
 internal fun Path.newInputStreamAt(offset: Long): InputStream {
     if (offset == 0L) {
-        return newInputStream()
+        return newViewerInputStream()
     }
     val channel = try {
-        newByteChannel()
+        newViewerByteChannel()
     } catch (e: IOException) {
-        return newInputStream().also { it.skipFully(offset) }
+        return newViewerInputStream().also { it.skipFully(offset) }
     }
     var successful = false
     try {
@@ -257,7 +257,7 @@ internal fun Path.newInputStreamAt(offset: Long): InputStream {
             channel.position(offset)
         } catch (e: UnsupportedOperationException) {
             channel.close()
-            return newInputStream().also { it.skipFully(offset) }
+            return newViewerInputStream().also { it.skipFully(offset) }
         }
         val inputStream = java.nio.channels.Channels.newInputStream(channel)
         successful = true

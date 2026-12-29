@@ -54,7 +54,7 @@ internal interface NfsApi {
         buffer: ByteArray,
         length: Int,
         offset: Long,
-        pipeline: Boolean
+        readMode: Int
     ): Int
 
     fun pwrite(

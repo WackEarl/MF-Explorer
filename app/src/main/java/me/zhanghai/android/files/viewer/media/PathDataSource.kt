@@ -21,7 +21,7 @@ import java8.nio.file.AccessDeniedException
 import java.io.EOFException
 import java.io.IOException
 import java.nio.ByteBuffer
-import me.zhanghai.android.files.provider.common.newByteChannel
+import me.zhanghai.android.files.provider.nfs.newViewerByteChannel
 
 /**
  * Reads the bytes of one file of this app straight from its [Path], on whatever file system the
@@ -158,7 +158,7 @@ class PathDataSource(
 
     /** Hands out a source that opens its channel with [openChannel]. */
     class Factory(private val openChannel: () -> SeekableByteChannel) : DataSource.Factory {
-        constructor(path: Path) : this({ path.newByteChannel() })
+        constructor(path: Path) : this({ path.newViewerByteChannel() })
 
         override fun createDataSource(): DataSource = PathDataSource(openChannel)
     }

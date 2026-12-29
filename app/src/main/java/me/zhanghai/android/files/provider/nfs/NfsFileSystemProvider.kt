@@ -43,6 +43,7 @@ import me.zhanghai.android.files.provider.common.toOpenOptions
 import me.zhanghai.android.files.provider.nfs.client.Authority
 import me.zhanghai.android.files.provider.nfs.client.Client
 import me.zhanghai.android.files.provider.nfs.client.ClientException
+import me.zhanghai.android.files.provider.nfs.client.NfsReadMode
 import java.io.IOException
 import java.net.URI
 
@@ -138,14 +139,18 @@ object NfsFileSystemProvider : FileSystemProvider(), PathObservableProvider, Sea
         vararg attributes: FileAttribute<*>
     ): SeekableByteChannel {
         file as? NfsPath ?: throw ProviderMismatchException(file.toString())
-        val pipeline = NfsOpenOption.NO_READ_PIPELINE !in options
+        val readMode = when {
+            NfsOpenOption.NO_READ_PIPELINE in options -> NfsReadMode.THUMBNAIL
+            NfsOpenOption.VIEWER_READ in options -> NfsReadMode.VIEWER
+            else -> NfsReadMode.BULK
+        }
         val openOptions = options.filterNot { it is NfsOpenOption }.toSet().toOpenOptions()
         val flags = openOptions.toNfsFlags()
         val mode = (PosixFileMode.fromAttributes(attributes) ?: PosixFileMode.CREATE_FILE_DEFAULT)
             .toInt()
         return try {
             Client.openByteChannel(
-                file, flags, mode, openOptions.append, openOptions.deleteOnClose, pipeline
+                file, flags, mode, openOptions.append, openOptions.deleteOnClose, readMode
             )
         } catch (e: ClientException) {
             throw e.toFileSystemException(file.toString())

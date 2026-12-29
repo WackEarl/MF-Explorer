@@ -49,6 +49,7 @@ import me.zhanghai.android.files.provider.document.resolver.DocumentResolver
 import me.zhanghai.android.files.provider.ftp.isFtpPath
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.provider.nfs.thumbnailOpenOptions
+import me.zhanghai.android.files.provider.nfs.viewerOpenOptions
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.getDimensionPixelSize
 import me.zhanghai.android.files.util.getPackageArchiveInfoCompat
@@ -201,7 +202,11 @@ class PathAttributesFetcher(
         }
         // A thumbnail read stays out of the NFS read pipeline. The option is stored on the
         // channel at open, which also covers the image bytes Coil reads later on another thread.
-        val openOptions = if (isThumbnail) path.thumbnailOpenOptions else emptyArray()
+        val openOptions = when {
+            isThumbnail -> path.thumbnailOpenOptions
+            isViewerImage -> path.viewerOpenOptions
+            else -> emptyArray()
+        }
         val mimeType = AndroidFileTypeDetector.getMimeType(data.first, data.second).asMimeType()
         when {
             mimeType.isApk && path.isGetPackageArchiveInfoCompatible -> {
