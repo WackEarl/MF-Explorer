@@ -71,6 +71,14 @@ class FakeFtpServer(
     @Volatile
     var hasMfmt = true
 
+    /** How many entries LIST and MLSD send before [listCompletionReply]. */
+    @Volatile
+    var listLimit = Int.MAX_VALUE
+
+    /** The reply after a listing was sent. */
+    @Volatile
+    var listCompletionReply = TRANSFER_COMPLETE
+
     /** The command lines as received, over all connections. */
     val commands = CopyOnWriteArrayList<String>()
 
@@ -254,8 +262,9 @@ class FakeFtpServer(
                     "type=file;size=${content.size};modify=20260101000000; $name\r\n"
                 }
             reply("150 Opening data connection")
-            transfer { it.getOutputStream().write(lines.joinToString("").toByteArray()) }
-            reply(TRANSFER_COMPLETE)
+            val sent = lines.take(listLimit).joinToString("").toByteArray()
+            transfer { it.getOutputStream().write(sent) }
+            reply(listCompletionReply)
         }
 
         private fun listUnix(path: String) {
@@ -271,8 +280,9 @@ class FakeFtpServer(
                     "lrwxrwxrwx 1 user group 1 Jan 01 2026 $name -> $linkTarget\r\n"
                 }
             reply("150 Opening data connection")
-            transfer { it.getOutputStream().write(lines.joinToString("").toByteArray()) }
-            reply(TRANSFER_COMPLETE)
+            val sent = lines.take(listLimit).joinToString("").toByteArray()
+            transfer { it.getOutputStream().write(sent) }
+            reply(listCompletionReply)
         }
 
         private fun delete(path: String) {

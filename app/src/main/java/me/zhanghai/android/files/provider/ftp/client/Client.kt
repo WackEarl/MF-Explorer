@@ -243,7 +243,10 @@ object Client {
     fun listDirectory(path: Path): List<Path> {
         useClient(path.authority) { client ->
             val files = client.mlistDirCompat(path.remotePath)
-                ?: client.throwNegativeReplyCodeException()
+            // A refused or aborted listing only shows in the reply, not in the files.
+            if (files == null || !FTPReply.isPositiveCompletion(client.replyCode)) {
+                client.throwNegativeReplyCodeException()
+            }
             return resolveListedFiles(path, files)
         }
     }
@@ -258,9 +261,16 @@ object Client {
     @Throws(IOException::class)
     fun listFileOrNull(path: Path, noFollowLinks: Boolean): FTPFile? =
         try {
-            // Called for every file of a job and turns any refusal into null anyway.
+            // Called for every file of a job, so the parent is not listed to check a 501, which
+            // some servers answer for a missing file.
             listFile(path, noFollowLinks, false)
         } catch (e: NegativeReplyCodeException) {
+            // Any other refusal, such as a temporary one, does not say that the file is missing.
+            if (e.replyCode != FTPReply.FILE_UNAVAILABLE &&
+                e.replyCode != FTPReply.SYNTAX_ERROR_IN_ARGUMENTS
+            ) {
+                throw e
+            }
             null
         }
 
