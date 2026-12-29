@@ -16,6 +16,7 @@ import me.zhanghai.android.files.provider.common.toInt
 import me.zhanghai.android.files.provider.nfs.client.Client
 import me.zhanghai.android.files.provider.nfs.client.ClientException
 import java.io.IOException
+import java.time.Instant
 
 internal class NfsFileAttributeView(
     private val path: NfsPath,
@@ -40,14 +41,16 @@ internal class NfsFileAttributeView(
         if (noFollowLinks) {
             throw UnsupportedOperationException(LinkOption.NOFOLLOW_LINKS.toString())
         }
-        val current = if (lastAccessTime == null || lastModifiedTime == null) getStat() else null
-        val atime = lastAccessTime?.toInstant()
+        // A missing access time is set to now, as copies within NFS do, so that the common case of
+        // only setting the modification time doesn't need an extra lookup.
+        val current = if (lastModifiedTime == null) getStat() else null
+        val atime = lastAccessTime?.toInstant() ?: Instant.now()
         val mtime = lastModifiedTime?.toInstant()
         try {
             Client.utimes(
                 path,
-                atime?.epochSecond ?: current!!.atimeSec,
-                atime?.nano ?: current!!.atimeNsec,
+                atime.epochSecond,
+                atime.nano,
                 mtime?.epochSecond ?: current!!.mtimeSec,
                 mtime?.nano ?: current!!.mtimeNsec
             )
