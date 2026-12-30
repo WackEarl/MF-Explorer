@@ -6,7 +6,6 @@
 package me.zhanghai.android.files.provider.nfs
 
 import android.os.Parcelable
-import java.time.Instant
 import java8.nio.file.attribute.FileTime
 import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
@@ -18,6 +17,7 @@ import me.zhanghai.android.files.provider.common.PosixFileModeBit
 import me.zhanghai.android.files.provider.common.PosixFileType
 import me.zhanghai.android.files.provider.common.PosixGroup
 import me.zhanghai.android.files.provider.common.PosixUser
+import me.zhanghai.android.files.provider.common.epochInstant
 import me.zhanghai.android.files.provider.nfs.client.NfsStat
 
 @Parcelize
@@ -35,8 +35,10 @@ internal data class NfsFileAttributes(
 ) : AbstractPosixFileAttributes() {
     companion object {
         fun from(stat: NfsStat, path: NfsPath): NfsFileAttributes {
-            val lastModifiedTime = FileTime.from(Instant.ofEpochSecond(stat.mtimeSec, stat.mtimeNsec.toLong()))
-            val lastAccessTime = FileTime.from(Instant.ofEpochSecond(stat.atimeSec, stat.atimeNsec.toLong()))
+            val lastModifiedTime =
+                FileTime.from(epochInstant(stat.mtimeSec, stat.mtimeNsec.toLong()))
+            val lastAccessTime =
+                FileTime.from(epochInstant(stat.atimeSec, stat.atimeNsec.toLong()))
             val creationTime = lastModifiedTime
             return NfsFileAttributes(
                 lastModifiedTime,

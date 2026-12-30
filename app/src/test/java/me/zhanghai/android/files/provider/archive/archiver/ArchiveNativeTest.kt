@@ -6,7 +6,9 @@
 package me.zhanghai.android.files.provider.archive.archiver
 
 import java8.nio.channels.SeekableByteChannel
+import java8.nio.file.Files
 import java8.nio.file.Path
+import java8.nio.file.attribute.BasicFileAttributes
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.size
@@ -386,6 +388,28 @@ class ArchiveNativeTest {
         ReadArchive(ByteArrayInputStream(sink.output.toByteArray()), emptyList()).use {
             it.readEntry(Charsets.UTF_8)!!
             assertEquals('A'.code, it.newDataInputStream().read())
+        }
+    }
+
+    // #710: nonsense dates
+
+    private fun paxTime(time: String): TarEntry {
+        val record = " mtime=$time\n"
+        var length = record.length
+        while (length != record.length + length.toString().length) {
+            length = record.length + length.toString().length
+        }
+        return TarEntry("pax", "$length$record".toByteArray(), 'x')
+    }
+
+    @Test
+    fun nonsenseDatesCanBeListed() {
+        for (time in listOf("99999999999999999", "-99999999999999999")) {
+            val root = rootOf(tar(paxTime(time), TarEntry("a", "hello")))
+            val file = root.resolve("a")
+            Files.readAttributes(file, BasicFileAttributes::class.java).lastModifiedTime()
+                .toMillis()
+            assertEquals("hello", root.text("a"))
         }
     }
 }

@@ -12,7 +12,6 @@ import java.io.InputStream
 import java.io.InterruptedIOException
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
-import java.time.Instant
 import java8.nio.channels.SeekableByteChannel
 import java8.nio.charset.StandardCharsets
 import java8.nio.file.attribute.FileTime
@@ -21,6 +20,7 @@ import me.zhanghai.android.files.provider.common.PosixFileModeBit
 import me.zhanghai.android.files.provider.common.PosixFileType
 import me.zhanghai.android.files.provider.common.PosixGroup
 import me.zhanghai.android.files.provider.common.PosixUser
+import me.zhanghai.android.files.provider.common.epochInstant
 import me.zhanghai.android.files.provider.common.toByteString
 import me.zhanghai.android.libarchive.Archive
 import me.zhanghai.android.libarchive.ArchiveEntry
@@ -168,21 +168,21 @@ class ReadArchive : Closeable {
         val stat = ArchiveEntry.stat(entry)
         val lastModifiedTime = if (ArchiveEntry.mtimeIsSet(entry)) {
             FileTime.from(
-                Instant.ofEpochSecond(stat.stMtim.tvSec, stat.stMtim.tvNsec)
+                epochInstant(stat.stMtim.tvSec, stat.stMtim.tvNsec)
             )
         } else {
             null
         }
         val lastAccessTime = if (ArchiveEntry.atimeIsSet(entry)) {
             FileTime.from(
-                Instant.ofEpochSecond(stat.stAtim.tvSec, stat.stAtim.tvNsec)
+                epochInstant(stat.stAtim.tvSec, stat.stAtim.tvNsec)
             )
         } else {
             null
         }
         val creationTime = if (ArchiveEntry.birthtimeIsSet(entry)) {
             FileTime.from(
-                Instant.ofEpochSecond(
+                epochInstant(
                     ArchiveEntry.birthtime(entry), ArchiveEntry.birthtimeNsec(entry)
                 )
             )
