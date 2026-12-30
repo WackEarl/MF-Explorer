@@ -160,21 +160,33 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
         override fun write(b: Int) {
             oneByteBuffer.clear()
             oneByteBuffer.put(b.toByte())
-            handle.use { Archive.writeData(archive, oneByteBuffer) }
+            oneByteBuffer.flip()
+            write(oneByteBuffer)
         }
 
         @Throws(IOException::class)
         override fun write(b: ByteArray, off: Int, len: Int) {
-            val buffer = ByteBuffer.wrap(b, off, len)
+            write(ByteBuffer.wrap(b, off, len))
+        }
+
+        @Throws(IOException::class)
+        private fun write(buffer: ByteBuffer) {
             while (buffer.hasRemaining()) {
+                val position = buffer.position()
                 handle.use { Archive.writeData(archive, buffer) }
+                // libarchive takes nothing beyond the size in the header.
+                if (buffer.position() == position) {
+                    throw IOException(FILE_CHANGED_MESSAGE)
+                }
             }
         }
     }
 
-    private companion object {
+    companion object {
+        internal const val FILE_CHANGED_MESSAGE = "The file changed while it was being archived"
+
         // Each block is one write to the channel, which on WebDAV and FTP is a request or a
         // transfer of its own, so small blocks are very slow there.
-        const val BYTES_PER_BLOCK = 1024 * 1024
+        private const val BYTES_PER_BLOCK = 1024 * 1024
     }
 }

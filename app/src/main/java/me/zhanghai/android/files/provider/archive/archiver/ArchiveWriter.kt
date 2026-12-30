@@ -19,7 +19,10 @@ import me.zhanghai.android.files.provider.common.readAttributes
 import me.zhanghai.android.files.provider.common.readSymbolicLinkByteString
 import me.zhanghai.android.files.provider.common.size
 import java.io.Closeable
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 class ArchiveWriter @Throws(IOException::class) constructor(
     channel: SeekableByteChannel,
@@ -44,7 +47,7 @@ class ArchiveWriter @Throws(IOException::class) constructor(
             attributes.isSymbolicLink -> PosixFileType.SYMBOLIC_LINK
             else -> PosixFileType.REGULAR_FILE
         }
-        val size = file.size(LinkOption.NOFOLLOW_LINKS)
+        var size = file.size(LinkOption.NOFOLLOW_LINKS)
         val posixAttributes = attributes as? PosixFileAttributes
         val owner = posixAttributes?.owner()
         val group = posixAttributes?.group()
@@ -58,16 +61,93 @@ class ArchiveWriter @Throws(IOException::class) constructor(
         } else {
             null
         }
-        archive.Entry(
-            name, lastModifiedTime, lastAccessTime, creationTime, type, size, owner, group, mode,
-            symbolicLinkTarget
-        ).use { archive.writeEntry(it) }
-        if (type == PosixFileType.REGULAR_FILE) {
-            file.newInputStream(LinkOption.NOFOLLOW_LINKS).use { inputStream ->
-                inputStream.copyTo(archive.newDataOutputStream(), intervalMillis, listener)
+        // Some providers report 0 for a size they don't know.
+        val contentCopy = copyUnsizedContent(file, type, size)
+        try {
+            if (contentCopy != null) {
+                size = contentCopy.length()
             }
-        } else {
-            listener?.invoke(attributes.size())
+            archive.Entry(
+                name, lastModifiedTime, lastAccessTime, creationTime, type, size, owner, group,
+                mode, symbolicLinkTarget
+            ).use { archive.writeEntry(it) }
+            if (type == PosixFileType.REGULAR_FILE) {
+                val inputStream = contentCopy?.inputStream()
+                    ?: file.newInputStream(LinkOption.NOFOLLOW_LINKS)
+                writeContent(inputStream, size, intervalMillis, listener)
+            } else {
+                listener?.invoke(attributes.size())
+            }
+        } finally {
+            contentCopy?.delete()
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun writeContent(
+        inputStream: InputStream,
+        size: Long,
+        intervalMillis: Long,
+        listener: ((Long) -> Unit)?
+    ) {
+        var writtenSize = 0L
+        inputStream.use {
+            val outputStream = CountingOutputStream(archive.newDataOutputStream()) { count ->
+                writtenSize += count
+            }
+            it.copyTo(outputStream, intervalMillis, listener)
+        }
+        // libarchive would silently pad the missing bytes.
+        if (writtenSize < size) {
+            throw IOException(WriteArchive.FILE_CHANGED_MESSAGE)
+        }
+    }
+
+    /**
+     * Returns a temporary copy of the content of a file which is reported as empty but isn't, or
+     * null if the file can be read directly.
+     */
+    @Throws(IOException::class)
+    private fun copyUnsizedContent(file: Path, type: PosixFileType, size: Long): File? {
+        if (type != PosixFileType.REGULAR_FILE || size != 0L) {
+            return null
+        }
+        return file.newInputStream(LinkOption.NOFOLLOW_LINKS).use { inputStream ->
+            val firstByte = inputStream.read()
+            if (firstByte == -1) null else copyToTempFile(firstByte, inputStream)
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun copyToTempFile(firstByte: Int, inputStream: InputStream): File {
+        val copy = File.createTempFile("archive-content", null)
+        var successful = false
+        try {
+            copy.outputStream().use { outputStream ->
+                outputStream.write(firstByte)
+                inputStream.copyTo(outputStream, 0L, null)
+            }
+            successful = true
+            return copy
+        } finally {
+            if (!successful) {
+                copy.delete()
+            }
+        }
+    }
+
+    private class CountingOutputStream(
+        private val outputStream: OutputStream,
+        private val onWritten: (Int) -> Unit
+    ) : OutputStream() {
+        override fun write(b: Int) {
+            outputStream.write(b)
+            onWritten(1)
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            outputStream.write(b, off, len)
+            onWritten(len)
         }
     }
 

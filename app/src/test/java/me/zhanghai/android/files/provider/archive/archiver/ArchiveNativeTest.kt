@@ -17,7 +17,9 @@ import me.zhanghai.android.libarchive.Archive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,6 +29,7 @@ import org.robolectric.annotation.Config
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -293,4 +296,97 @@ class ArchiveNativeTest {
         assertEquals("first", root.text("a"))
         assertEquals("other", root.text("b"))
     }
+
+    // #691: packing
+
+    /** Packs one file of which the size is reported as [reportedSize]. */
+    private fun pack(data: String, reportedSize: Long, format: Int): Pair<Throwable?, ByteArray> {
+        val fileSystem = harness.newFileSystem()
+        val file = fileSystem.file("/file", data)
+        fileSystem.reportedSizes["/file"] = reportedSize
+        val sink = Sink()
+        var failure: Throwable? = null
+        val thread = Thread {
+            failure = runCatching {
+                ArchiveWriter(sink, format, Archive.FILTER_NONE, null).use {
+                    it.write(file, fileSystem.path("file"), 0, null)
+                }
+            }.exceptionOrNull()
+        }
+        thread.isDaemon = true
+        thread.start()
+        thread.join(10000)
+        assertFalse("Packing hangs", thread.isAlive)
+        return failure to sink.output.toByteArray()
+    }
+
+    private val formats = listOf(Archive.FORMAT_TAR_PAX_RESTRICTED, Archive.FORMAT_ZIP)
+
+    private fun contentCopies(): List<String> =
+        File(System.getProperty("java.io.tmpdir")!!).list()!!
+            .filter { it.startsWith("archive-content") }
+
+    private fun assertPackedContent(expected: String, data: String, format: Int) {
+        val (failure, bytes) = pack(data, 0, format)
+        assertNull(failure)
+        ReadArchive(ByteArrayInputStream(bytes), emptyList()).use { archive ->
+            archive.readEntry(Charsets.UTF_8)!!
+            val content = archive.newDataInputStream().readBytes()
+            assertEquals(expected, content.toString(Charsets.UTF_8))
+        }
+    }
+
+    private fun assertFileChanged(data: String, reportedSize: Long, format: Int) {
+        val failure = pack(data, reportedSize, format).first
+        assertTrue("$failure", failure is IOException)
+        assertEquals("The file changed while it was being archived", failure!!.message)
+    }
+
+    @Test
+    fun growingFileFailsInTar() {
+        assertFileChanged("0123456789", 4, Archive.FORMAT_TAR_PAX_RESTRICTED)
+    }
+
+    @Test
+    fun growingFileFailsInZip() {
+        assertFileChanged("0123456789", 4, Archive.FORMAT_ZIP)
+    }
+
+    @Test
+    fun shrinkingFileFails() {
+        for (format in formats) {
+            assertFileChanged("0123456789", 20, format)
+        }
+    }
+
+    @Test
+    fun fileOfUnknownSizeIsPackedCompletely() {
+        val before = contentCopies()
+        val data = "0123456789".repeat(5000)
+        for (format in formats) {
+            assertPackedContent(data, data, format)
+        }
+        assertEquals(before, contentCopies())
+    }
+
+    @Test
+    fun emptyFileStaysEmpty() {
+        for (format in formats) {
+            assertPackedContent("", "", format)
+        }
+    }
+
+    @Test
+    fun singleByteIsWritten() {
+        val sink = Sink()
+        WriteArchive(sink, Archive.FORMAT_TAR_PAX_RESTRICTED, Archive.FILTER_NONE, null).use {
+            it.header(1)
+            it.newDataOutputStream().write('A'.code)
+        }
+        ReadArchive(ByteArrayInputStream(sink.output.toByteArray()), emptyList()).use {
+            it.readEntry(Charsets.UTF_8)!!
+            assertEquals('A'.code, it.newDataInputStream().read())
+        }
+    }
 }
+
