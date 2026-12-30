@@ -255,7 +255,6 @@
     <ID>LargeClass:FileListFragment.kt$FileListFragment : FragmentListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListenerListener</ID>
     <ID>LargeClass:ImageViewerAdapterTest.kt$ImageViewerAdapterTest</ID>
     <ID>LongMethod:AppUpgraders.kt$private fun migrateDocumentManagerShortcutSetting1_7_2()</ID>
-    <ID>LongMethod:BatchRenameDialogFragment.kt$BatchRenameDialogFragment$private fun updatePreview()</ID>
     <ID>LongMethod:BatchRenameExecutor.kt$BatchRenameExecutor$private fun place(item: Item, all: List&lt;Item&gt;)</ID>
     <ID>LongMethod:ClickableArrowKeyMovementMethod.kt$ClickableArrowKeyMovementMethod$private fun action(what: Int, view: TextView, text: Spannable): Boolean</ID>
     <ID>LongMethod:Client.kt$Client$@Throws(ClientException::class) fun copyFile( source: Path, target: Path, copyAttributes: Boolean, openReparsePoint: Boolean, intervalMillis: Long, listener: ((Long) -&gt; Unit)? )</ID>

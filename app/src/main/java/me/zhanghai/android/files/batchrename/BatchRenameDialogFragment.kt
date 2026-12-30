@@ -8,8 +8,11 @@ package me.zhanghai.android.files.batchrename
 import android.app.Dialog
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatDialogFragment
 import androidx.core.view.isVisible
+import androidx.core.widget.NestedScrollView
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -36,6 +39,16 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
     private lateinit var binding: BatchRenameDialogBinding
 
     private var previews: List<BatchRenamePreview> = emptyList()
+
+    /** False until the dialog is first started, so that restoring its fields computes nothing. */
+    private var isPreviewStarted = false
+
+    /** Asked once per folder, as reading the file system type of a path reads all mounts. */
+    private val storage: BatchRenameStorage by lazy {
+        BatchRenameStorageRules.ofFolders(files.toList().map { it.path }, { it.parent }) {
+            it.batchRenameStorage()
+        }
+    }
 
     private val listener: Listener
         get() = requireParentFragment() as Listener
@@ -67,6 +80,16 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         binding = BatchRenameDialogBinding.inflate(LayoutInflater.from(requireContext()))
+        isPreviewStarted = false
+        binding.scrollView.setOnScrollChangeListener(
+            NestedScrollView.OnScrollChangeListener { view, _, scrollY, _, oldScrollY ->
+                // Only downwards: a shorter list moves the position up without the user scrolling.
+                val remaining = view.getChildAt(0).height - view.height - scrollY
+                if (scrollY > oldScrollY && remaining < view.height) {
+                    addPreviewRows()
+                }
+            }
+        )
         if (savedInstanceState == null) {
             binding.modeGroup.check(R.id.patternButton)
             binding.patternEdit.setText(DEFAULT_PATTERN)
@@ -95,9 +118,19 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
             dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 rename()
             }
-            updatePreview()
         }
         return dialog
+    }
+
+    override fun onStart() {
+        super.onStart()
+
+        // The fields are restored and the buttons exist now, and the layout has not run yet, so
+        // the restored scroll position still finds the first rows.
+        if (showsDialog && !isPreviewStarted) {
+            isPreviewStarted = true
+            updatePreview()
+        }
     }
 
     private fun updateModeVisibility() {
@@ -126,6 +159,9 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
         )
 
     private fun updatePreview() {
+        if (!isPreviewStarted) {
+            return
+        }
         val files = files.toList()
         val items = files.map {
             BatchRenameItem(
@@ -137,8 +173,8 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
         val rules = readRules()
         previews = BatchRenamePlanner.preview(
             items, parents, rules,
-            caseInsensitiveDuplicates = files.any { it.path.isCaseInsensitiveStorage() },
-            restrictedCharacters = files.any { it.path.hasRestrictedCharacters() }
+            caseInsensitiveDuplicates = storage.isCaseInsensitive,
+            restrictedCharacters = storage.hasRestrictedCharacters
         )
         binding.patternLayout.error =
             if (previews.any { it.problem == BatchRenameProblem.INVALID_PATTERN }) {
@@ -152,32 +188,8 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
             } else {
                 null
             }
-        val list = binding.previewList
-        list.removeAllViews()
-        val inflater = LayoutInflater.from(list.context)
-        for (preview in previews) {
-            val item = BatchRenamePreviewItemBinding.inflate(inflater, list, false)
-            item.oldNameText.text = preview.oldName
-            item.newNameText.text = getString(R.string.batch_rename_preview_new_format, preview.newName)
-            val problem = preview.problem
-            if (problem != null) {
-                item.newNameText.setTextColor(errorColor)
-                item.problemText.isVisible = true
-                item.problemText.text = problemText(problem)
-            }
-            item.root.contentDescription = if (problem != null) {
-                getString(
-                    R.string.batch_rename_preview_problem_description_format, preview.oldName,
-                    preview.newName, problemText(problem)
-                )
-            } else {
-                getString(
-                    R.string.batch_rename_preview_description_format, preview.oldName,
-                    preview.newName
-                )
-            }
-            list.addView(item.root)
-        }
+        binding.previewList.removeAllViews()
+        addPreviewRows()
         val errorCount = previews.count { it.problem != null }
         binding.errorText.isVisible = errorCount > 0
         binding.errorText.text = resources.getQuantityString(
@@ -189,21 +201,47 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
             errorCount == 0 && changed
     }
 
+    /** Adds the next rows only: thousands of them at once would block the app. */
+    private fun addPreviewRows() {
+        val list = binding.previewList
+        val inflater = LayoutInflater.from(list.context)
+        val end = minOf(previews.size, list.childCount + PREVIEW_PAGE_SIZE)
+        for (preview in previews.subList(list.childCount, end)) {
+            list.addView(createPreviewRow(inflater, list, preview))
+        }
+    }
+
+    private fun createPreviewRow(
+        inflater: LayoutInflater,
+        parent: ViewGroup,
+        preview: BatchRenamePreview
+    ): View {
+        val item = BatchRenamePreviewItemBinding.inflate(inflater, parent, false)
+        item.oldNameText.text = preview.oldName
+        item.newNameText.text = getString(R.string.batch_rename_preview_new_format, preview.newName)
+        val problem = preview.problem
+        if (problem != null) {
+            item.newNameText.setTextColor(errorColor)
+            item.problemText.isVisible = true
+            item.problemText.text = getString(problem.messageRes)
+        }
+        item.root.contentDescription = if (problem != null) {
+            getString(
+                R.string.batch_rename_preview_problem_description_format, preview.oldName,
+                preview.newName, getString(problem.messageRes)
+            )
+        } else {
+            getString(
+                R.string.batch_rename_preview_description_format, preview.oldName,
+                preview.newName
+            )
+        }
+        return item.root
+    }
+
     private val errorColor: Int
         get() = com.google.android.material.color.MaterialColors.getColor(
             binding.root, androidx.appcompat.R.attr.colorError
-        )
-
-    private fun problemText(problem: BatchRenameProblem): String =
-        getString(
-            when (problem) {
-                BatchRenameProblem.EMPTY -> R.string.batch_rename_problem_empty
-                BatchRenameProblem.INVALID -> R.string.batch_rename_problem_invalid
-                BatchRenameProblem.DUPLICATE -> R.string.batch_rename_problem_duplicate
-                BatchRenameProblem.TOO_LONG -> R.string.batch_rename_problem_too_long
-                BatchRenameProblem.INVALID_REGEX -> R.string.batch_rename_error_invalid_regex
-                BatchRenameProblem.INVALID_PATTERN -> R.string.batch_rename_error_invalid_pattern
-            }
         )
 
     private fun rename() {
@@ -219,6 +257,8 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
     companion object {
         const val DEFAULT_PATTERN = "{name}.{ext}"
 
+        private const val PREVIEW_PAGE_SIZE = 50
+
         fun show(files: FileItemSet, fragment: Fragment) {
             val key = (fragment as Listener).putDialogFiles(files)
             BatchRenameDialogFragment().putArgs(Args(key)).show(fragment)
@@ -233,15 +273,27 @@ class BatchRenameDialogFragment : AppCompatDialogFragment() {
     }
 }
 
-private fun java8.nio.file.Path.isCaseInsensitiveStorage(): Boolean =
-    BatchRenameStorageRules.isCaseInsensitive(
-        isLinuxPath, isSmbPath, isDocumentPath, toString(), linuxFileSystemType()
-    )
+private val BatchRenameProblem.messageRes: Int
+    get() = when (this) {
+        BatchRenameProblem.EMPTY -> R.string.batch_rename_problem_empty
+        BatchRenameProblem.INVALID -> R.string.batch_rename_problem_invalid
+        BatchRenameProblem.DUPLICATE -> R.string.batch_rename_problem_duplicate
+        BatchRenameProblem.TOO_LONG -> R.string.batch_rename_problem_too_long
+        BatchRenameProblem.INVALID_REGEX -> R.string.batch_rename_error_invalid_regex
+        BatchRenameProblem.INVALID_PATTERN -> R.string.batch_rename_error_invalid_pattern
+    }
 
-private fun java8.nio.file.Path.hasRestrictedCharacters(): Boolean =
-    BatchRenameStorageRules.hasRestrictedCharacters(
-        isLinuxPath, isSmbPath, isDocumentPath, toString(), linuxFileSystemType()
+private fun java8.nio.file.Path.batchRenameStorage(): BatchRenameStorage {
+    val type = linuxFileSystemType()
+    return BatchRenameStorage(
+        BatchRenameStorageRules.isCaseInsensitive(
+            isLinuxPath, isSmbPath, isDocumentPath, toString(), type
+        ),
+        BatchRenameStorageRules.hasRestrictedCharacters(
+            isLinuxPath, isSmbPath, isDocumentPath, toString(), type
+        )
     )
+}
 
 /** The mounted file system type of a Linux path, or null if it cannot be read. */
 internal fun java8.nio.file.Path.linuxFileSystemType(): String? {

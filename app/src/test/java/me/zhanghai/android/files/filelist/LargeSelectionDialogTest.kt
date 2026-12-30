@@ -13,12 +13,19 @@ import android.os.Looper
 import android.os.Parcel
 import android.os.ParcelUuid
 import android.os.TransactionTooLargeException
+import android.view.View
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.ViewModelProvider
+import com.google.android.material.button.MaterialButtonToggleGroup
 import java8.nio.file.Path
 import java8.nio.file.Paths
+import java8.nio.file.attribute.BasicFileAttributes
 import java8.nio.file.attribute.FileTime
 import java8.nio.file.spi.FileSystemProvider
 import me.zhanghai.android.files.BuildConfig
@@ -41,6 +48,7 @@ import me.zhanghai.android.files.theme.night.NightModeHelper
 import me.zhanghai.android.files.util.Success
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -142,6 +150,160 @@ class LargeSelectionDialogTest {
 
     @Test
     fun batchRenameDialogClosesWithoutItsFiles() = assertClosesAfterProcessDeath(Kind.BATCH_RENAME)
+
+    @Test
+    fun batchRenamePreviewShowsFiftyRowsWhenOpenedAndAfterRecreation() {
+        val controller = start()
+        controller.open(Kind.BATCH_RENAME, items(3000))
+        assertEquals(50, controller.previewList().childCount)
+
+        controller.recreate()
+        settle()
+
+        assertEquals(50, controller.previewList().childCount)
+    }
+
+    @Test
+    fun batchRenamePreviewIsComputedOnceWhenOpenedAndOnceAfterRecreation() {
+        var computations = 0
+        val files = items(5, onLastModifiedTime = { index -> if (index == 0) ++computations })
+        val controller = start()
+
+        controller.open(Kind.BATCH_RENAME, files)
+        assertEquals(1, computations)
+
+        controller.recreate()
+        settle()
+        assertEquals(2, computations)
+    }
+
+    @Test
+    fun batchRenamePreviewLoadsMoreRowsWhenScrolled() {
+        val controller = start()
+        controller.open(Kind.BATCH_RENAME, items(3000))
+
+        controller.scrollToEnd()
+
+        val list = controller.previewList()
+        assertEquals(100, list.childCount)
+        // The items are in descending order of name.
+        assertEquals("IMG_20260101_002949.jpg", list.getChildAt(50).text(R.id.oldNameText))
+    }
+
+    @Test
+    fun batchRenamePreviewStopsAtTheLastFile() {
+        val controller = start()
+        controller.open(Kind.BATCH_RENAME, items(60))
+
+        controller.scrollToEnd()
+        assertEquals(60, controller.previewList().childCount)
+        controller.scrollToEnd()
+
+        assertEquals(60, controller.previewList().childCount)
+    }
+
+    @Test
+    fun batchRenamePreviewStartsOverWhenARuleChanges() {
+        val controller = start()
+        controller.open(Kind.BATCH_RENAME, items(3000))
+        controller.scrollToEnd()
+
+        controller.view<EditText>(R.id.patternEdit).setText("new_{name}.{ext}")
+        settle()
+
+        val list = controller.previewList()
+        assertEquals(50, list.childCount)
+        assertEquals(
+            context.getString(
+                R.string.batch_rename_preview_new_format, "new_IMG_20260101_002999.jpg"
+            ),
+            list.getChildAt(0).text(R.id.newNameText)
+        )
+    }
+
+    @Test
+    fun batchRenameCountsAProblemOfARowThatIsNotShown() {
+        val controller = start()
+        controller.open(
+            Kind.BATCH_RENAME, items(3000, name = { if (it == 0) "bad.jpg" else null })
+        )
+
+        controller.searchAndReplace("bad", "/")
+
+        assertEquals(50, controller.previewList().childCount)
+        val error = controller.view<TextView>(R.id.errorText)
+        assertEquals(View.VISIBLE, error.visibility)
+        assertEquals(
+            context.resources.getQuantityString(R.plurals.batch_rename_error_count_format, 1, 1),
+            error.text.toString()
+        )
+        val dialog = controller.dialogs().single().dialog as AlertDialog
+        assertFalse(dialog.getButton(DialogInterface.BUTTON_POSITIVE).isEnabled)
+    }
+
+    @Test
+    fun batchRenameTakesAllFilesWithoutScrolling() {
+        val controller = start()
+        val files = items(3000)
+        controller.open(Kind.BATCH_RENAME, files)
+
+        controller.confirm(Kind.BATCH_RENAME)
+
+        val job = pendingJobs().single()
+        val names = job.javaClass.getDeclaredField("newNames").apply { isAccessible = true }
+            .get(job)
+        assertEquals(files.map { "new_${it.path.fileName}" }, names)
+        assertJob(Kind.BATCH_RENAME, files.map { it.path })
+    }
+
+    @Test
+    fun batchRenameSearchAndReplaceSurvivesRecreation() {
+        val controller = start()
+        controller.open(Kind.BATCH_RENAME, items(3))
+        controller.searchAndReplace("img", "photo")
+        controller.view<CheckBox>(R.id.ignoreCaseCheck).isChecked = true
+        settle()
+
+        controller.recreate()
+        settle()
+
+        assertEquals("img", controller.view<EditText>(R.id.searchEdit).text.toString())
+        assertTrue(controller.view<CheckBox>(R.id.ignoreCaseCheck).isChecked)
+        assertEquals(
+            context.getString(
+                R.string.batch_rename_preview_new_format, "photo_20260101_000002.jpg"
+            ),
+            controller.previewList().getChildAt(0).text(R.id.newNameText)
+        )
+    }
+
+    private fun <T : View> ActivityController<FileListActivity>.view(id: Int): T =
+        (dialogs().single().dialog as AlertDialog).findViewById<View>(id)!!.let {
+            @Suppress("UNCHECKED_CAST")
+            it as T
+        }
+
+    private fun ActivityController<FileListActivity>.previewList(): LinearLayout =
+        view(R.id.previewList)
+
+    private fun View.text(id: Int): String = findViewById<TextView>(id).text.toString()
+
+    private fun ActivityController<FileListActivity>.scrollToEnd() {
+        val scrollView = generateSequence(previewList().parent) { it.parent }
+            .filterIsInstance<NestedScrollView>().first()
+        scrollView.scrollTo(0, scrollView.getChildAt(0).height)
+        settle()
+    }
+
+    private fun ActivityController<FileListActivity>.searchAndReplace(
+        search: String,
+        replacement: String
+    ) {
+        view<MaterialButtonToggleGroup>(R.id.modeGroup).check(R.id.searchReplaceButton)
+        view<EditText>(R.id.searchEdit).setText(search)
+        view<EditText>(R.id.replacementEdit).setText(replacement)
+        settle()
+    }
 
     @Test
     fun cancelReleasesTheFiles() {
@@ -262,24 +424,38 @@ class LargeSelectionDialogTest {
             .apply { isAccessible = true }.get(null) as MutableList<FileJob>
 
     /** Items in descending order of name, so that keeping the order can be told from sorting. */
-    private fun items(count: Int, prefix: String = "IMG"): FileItemSet {
+    private fun items(
+        count: Int,
+        prefix: String = "IMG",
+        name: (Int) -> String? = { null },
+        onLastModifiedTime: (Int) -> Unit = {}
+    ): FileItemSet {
         val time = FileTime.fromMillis(1_700_000_000_000L)
         val collator = Collator.getInstance()
         return fileItemSetOf().apply {
             for (index in count - 1 downTo 0) {
                 // Not a local path: the rename preview would need the native code for one.
                 val path = Paths.get(
-                    URI("ftp://user@host/DCIM/Camera/%s_20260101_%06d.jpg".format(prefix, index))
+                    URI(
+                        "ftp://user@host/DCIM/Camera/" +
+                            (name(index) ?: "%s_20260101_%06d.jpg".format(prefix, index))
+                    )
                 )
                 val attributes = LinuxFileAttributes(
                     time, time, time, PosixFileType.REGULAR_FILE, 1234567L,
                     ParcelUuid(UUID(1L, index.toLong())), PosixUser(10000, null),
                     PosixGroup(1023, null), emptySet(), null
                 )
+                val counted = object : BasicFileAttributes by attributes {
+                    override fun lastModifiedTime(): FileTime {
+                        onLastModifiedTime(index)
+                        return attributes.lastModifiedTime()
+                    }
+                }
                 add(
                     FileItem(
                         path, collator.getCollationKeyForFileName(path.fileName.toString()),
-                        attributes, null,
+                        counted, null,
                         null, false, MimeType.TEXT_PLAIN
                     )
                 )
