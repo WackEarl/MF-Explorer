@@ -104,6 +104,13 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
     /** Called before a directory is listed; may block or throw to break the listing. */
     var onList: ((path: String) -> Unit)? = null
 
+    /** Called before each entry of a listing is returned; may throw to break it midway. */
+    var onListEntry: ((path: String) -> Unit)? = null
+
+    /** Number of listings which were opened and not closed yet. */
+    var openListings = 0
+        private set
+
     /** Called before attributes are read; may block or throw to break the lookup. */
     var onReadAttributes: ((path: String) -> Unit)? = null
 
@@ -246,9 +253,21 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
                 .map { (directory as TestPath).resolve(it) }
                 .filter { filter.accept(it) }
                 .toList()
+            openListings++
             return object : DirectoryStream<Path> {
-                override fun iterator(): MutableIterator<Path> = children.toMutableList().iterator()
-                override fun close() {}
+                override fun iterator(): MutableIterator<Path> {
+                    val entries = children.toMutableList().iterator()
+                    return object : MutableIterator<Path> by entries {
+                        override fun next(): Path {
+                            onListEntry?.invoke(dirKey)
+                            return entries.next()
+                        }
+                    }
+                }
+
+                override fun close() {
+                    openListings--
+                }
             }
         }
 
