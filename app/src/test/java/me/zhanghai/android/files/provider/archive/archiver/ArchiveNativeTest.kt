@@ -1,0 +1,226 @@
+/*
+ * Copyright (c) 2026 Hai Zhang <dreaming.in.code.zh@gmail.com>
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.provider.archive.archiver
+
+import java8.nio.channels.SeekableByteChannel
+import me.zhanghai.android.files.filejob.FileJobTestHarness
+import me.zhanghai.android.files.provider.common.PosixFileMode
+import me.zhanghai.android.files.provider.common.PosixFileType
+import me.zhanghai.android.libarchive.Archive
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.BufferedInputStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Needs a libarchive-jni for the host on java.library.path, and is skipped without one. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ArchiveNativeTest {
+    private lateinit var harness: FileJobTestHarness
+
+    @Before
+    fun setUp() {
+        assumeTrue("No libarchive-jni", runCatching { Archive.readFree(Archive.readNew()) }.isSuccess)
+        harness = FileJobTestHarness()
+    }
+
+    private val content = ByteArray(40000) { (it * 31 / 7).toByte() }
+
+    private fun tar(vararg entries: TarEntry): ByteArray {
+        val out = ByteArrayOutputStream()
+        for (entry in entries) {
+            out.writeTarEntry(entry)
+        }
+        out.write(ByteArray(1024))
+        return out.toByteArray()
+    }
+
+    private class TarEntry(
+        val name: String,
+        val content: ByteArray = ByteArray(0),
+        val type: Char = '0',
+        val linkName: String = ""
+    ) {
+        constructor(name: String, content: String) : this(name, content.toByteArray())
+    }
+
+    private fun ByteArrayOutputStream.writeTarEntry(entry: TarEntry) {
+        val header = ByteArray(512)
+        fun put(offset: Int, value: String) {
+            value.toByteArray().copyInto(header, offset)
+        }
+        put(0, entry.name)
+        put(100, "0000644")
+        put(108, "0000000")
+        put(116, "0000000")
+        put(124, "%011o".format(entry.content.size))
+        put(136, "00000000000")
+        put(148, "        ")
+        put(156, entry.type.toString())
+        put(157, entry.linkName)
+        put(257, "ustar")
+        put(263, "00")
+        put(148, "%06o\u0000 ".format(header.sumOf { it.toInt() and 0xFF }))
+        write(header)
+        write(entry.content)
+        write(ByteArray((512 - entry.content.size % 512) % 512))
+    }
+
+    private fun open(input: InputStream): ReadArchive =
+        ReadArchive(input, emptyList()).apply { readEntry(Charsets.UTF_8)!! }
+
+    private fun openContent(): ReadArchive =
+        open(ByteArrayInputStream(tar(TarEntry("big.bin", content))))
+
+    private class Sink : SeekableByteChannel {
+        val output = ByteArrayOutputStream()
+        override fun write(src: ByteBuffer): Int {
+            val bytes = ByteArray(src.remaining())
+            src.get(bytes)
+            output.write(bytes)
+            return bytes.size
+        }
+        override fun read(dst: ByteBuffer) = -1
+        override fun position() = output.size().toLong()
+        override fun position(newPosition: Long) = this
+        override fun size() = output.size().toLong()
+        override fun truncate(size: Long) = this
+        override fun isOpen() = true
+        override fun close() = Unit
+    }
+
+    private fun writeArchive(format: Int = Archive.FORMAT_TAR_PAX_RESTRICTED): WriteArchive =
+        WriteArchive(Sink(), format, Archive.FILTER_NONE, null)
+
+    private fun WriteArchive.header(size: Long) {
+        Entry(
+            "file", null, null, null, PosixFileType.REGULAR_FILE, size, null, null,
+            PosixFileMode.FILE_DEFAULT, null
+        ).use { writeEntry(it) }
+    }
+
+    // #693: the data stream
+
+    @Test
+    fun readHonorsOffsetAndLength() {
+        openContent().use { archive ->
+            val buffer = ByteArray(100)
+            assertEquals(10, archive.newDataInputStream().read(buffer, 50, 10))
+            val expected = ByteArray(100)
+            content.copyInto(expected, 50, 0, 10)
+            assertArrayEquals(expected, buffer)
+        }
+    }
+
+    @Test
+    fun readingNothingReturnsZero() {
+        openContent().use { archive ->
+            val stream = archive.newDataInputStream()
+            assertEquals(0, stream.read(ByteArray(10), 5, 0))
+            assertEquals(content[0].toInt() and 0xFF, stream.read())
+        }
+    }
+
+    @Test
+    fun bufferedMarkReadsTheRightBytes() {
+        openContent().use { archive ->
+            val stream = BufferedInputStream(archive.newDataInputStream(), 1024)
+            stream.mark(30000)
+            val bytes = ByteArray(20000)
+            var offset = 0
+            while (offset < bytes.size) {
+                val count = stream.read(bytes, offset, bytes.size - offset)
+                if (count < 0) {
+                    break
+                }
+                offset += count
+            }
+            assertArrayEquals(content.copyOf(20000), bytes)
+        }
+    }
+
+    @Test
+    fun skipSkipsTheRequestedCount() {
+        openContent().use { archive ->
+            val stream = archive.newDataInputStream()
+            assertEquals(2100, stream.skip(2100))
+            assertEquals(content[2100].toInt() and 0xFF, stream.read())
+        }
+    }
+
+    @Test
+    fun closedReadArchiveCanBeClosedAgainButNotRead() {
+        val archive = openContent()
+        val stream = archive.newDataInputStream()
+        archive.close()
+        assertThrows(IOException::class.java) { stream.read() }
+        assertThrows(IOException::class.java) { stream.read(ByteArray(10)) }
+        assertThrows(IOException::class.java) { archive.readEntry(Charsets.UTF_8) }
+        archive.close()
+    }
+
+    @Test
+    fun closedWriteArchiveCanBeClosedAgainButNotWritten() {
+        val archive = writeArchive()
+        archive.header(10)
+        val stream = archive.newDataOutputStream()
+        archive.close()
+        assertThrows(IOException::class.java) { stream.write(1) }
+        assertThrows(IOException::class.java) { stream.write(ByteArray(10)) }
+        assertThrows(IOException::class.java) { archive.header(1) }
+        archive.close()
+    }
+
+    @Test
+    fun closingDuringABlockedReadReturnsAtOnce() {
+        val bytes = tar(TarEntry("big.bin", ByteArray(200000)))
+        val isBlocked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val input = object : ByteArrayInputStream(bytes) {
+            override fun read(b: ByteArray): Int {
+                if (pos > 50000) {
+                    isBlocked.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                }
+                return read(b, 0, b.size)
+            }
+        }
+        val archive = open(input)
+        val reader = Thread {
+            runCatching {
+                val stream = archive.newDataInputStream()
+                val buffer = ByteArray(8192)
+                do {
+                    val count = stream.read(buffer)
+                } while (count != -1)
+            }
+        }
+        reader.start()
+        assertEquals(true, isBlocked.await(5, TimeUnit.SECONDS))
+        val closer = Thread { archive.close() }
+        closer.start()
+        closer.join(2000)
+        val isCloserWaiting = closer.isAlive
+        release.countDown()
+        reader.join(5000)
+        assertFalse("close() waited for the read", isCloserWaiting)
+        assertFalse(reader.isAlive)
+    }
+}

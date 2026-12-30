@@ -29,6 +29,9 @@ import me.zhanghai.android.libarchive.ArchiveException
 class ReadArchive : Closeable {
     private val archive = Archive.readNew()
 
+    // Must be initialized before the constructors, which close() on failure.
+    private val handle = NativeHandle { Archive.readFree(archive) }
+
     @Throws(ArchiveException::class)
     constructor(inputStream: InputStream, passwords: List<String>) {
         var successful = false
@@ -138,8 +141,11 @@ class ReadArchive : Closeable {
             else -> ArchiveException(Archive.ERRNO_FATAL, message, this)
         }
 
+    @Throws(IOException::class)
+    fun readEntry(charset: Charset): Entry? = handle.use { readEntryInternal(charset) }
+
     @Throws(ArchiveException::class)
-    fun readEntry(charset: Charset): Entry? {
+    private fun readEntryInternal(charset: Charset): Entry? {
         val entry = Archive.readNextHeader(archive)
         if (entry == 0L) {
             return null
@@ -204,7 +210,7 @@ class ReadArchive : Closeable {
 
     @Throws(ArchiveException::class)
     override fun close() {
-        Archive.readFree(archive)
+        handle.close()
     }
 
     class Entry(
@@ -238,7 +244,11 @@ class ReadArchive : Closeable {
 
         @Throws(IOException::class)
         override fun read(b: ByteArray, off: Int, len: Int): Int {
-            val buffer = ByteBuffer.wrap(b, off, len)
+            // readData() fills the buffer from its start, so it must start at the offset.
+            val buffer = ByteBuffer.wrap(b, off, len).slice()
+            if (len == 0) {
+                return 0
+            }
             read(buffer)
             return if (buffer.hasRemaining()) buffer.remaining() else -1
         }
@@ -246,7 +256,7 @@ class ReadArchive : Closeable {
         @Throws(IOException::class)
         private fun read(buffer: ByteBuffer) {
             buffer.clear()
-            Archive.readData(archive, buffer)
+            handle.use { Archive.readData(archive, buffer) }
             buffer.flip()
         }
     }

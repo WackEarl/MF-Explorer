@@ -29,6 +29,9 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
 ) : Closeable {
     private val archive = Archive.writeNew()
 
+    // Must be initialized before the init block, which close()s on failure.
+    private val handle = NativeHandle { Archive.writeFree(archive) }
+
     init {
         var successful = false
         try {
@@ -71,9 +74,9 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
         buffer.position(buffer.position() + written)
     }
 
-    @Throws(ArchiveException::class)
+    @Throws(IOException::class)
     fun writeEntry(entry: Entry) {
-        Archive.writeHeader(archive, entry.entry)
+        handle.use { Archive.writeHeader(archive, entry.entry) }
     }
 
     @Throws(ArchiveException::class)
@@ -81,7 +84,7 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
 
     @Throws(ArchiveException::class)
     override fun close() {
-        Archive.writeFree(archive)
+        handle.close()
     }
 
     inner class Entry(
@@ -96,10 +99,13 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
         mode: Set<PosixFileModeBit>,
         symbolicLinkTarget: String?
     ) : Closeable {
-        internal val entry = ArchiveEntry.new2(archive)
+        @Suppress("MemberNameEqualsClassName")
+        internal val entry = handle.use { ArchiveEntry.new2(archive) }
 
         init {
-            Archive.setCharset(archive, StandardCharsets.UTF_8.name().toByteArray())
+            handle.use {
+                Archive.setCharset(archive, StandardCharsets.UTF_8.name().toByteArray())
+            }
             ArchiveEntry.setPathname(entry, name.toByteArray())
             if (lastModifiedTime != null) {
                 val lastModifiedTimeInstant = lastModifiedTime.toInstant()
@@ -154,14 +160,14 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
         override fun write(b: Int) {
             oneByteBuffer.clear()
             oneByteBuffer.put(b.toByte())
-            Archive.writeData(archive, oneByteBuffer)
+            handle.use { Archive.writeData(archive, oneByteBuffer) }
         }
 
         @Throws(IOException::class)
         override fun write(b: ByteArray, off: Int, len: Int) {
             val buffer = ByteBuffer.wrap(b, off, len)
             while (buffer.hasRemaining()) {
-                Archive.writeData(archive, buffer)
+                handle.use { Archive.writeData(archive, buffer) }
             }
         }
     }
