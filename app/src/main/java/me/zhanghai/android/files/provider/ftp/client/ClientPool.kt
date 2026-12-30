@@ -90,10 +90,10 @@ internal class ClientPool<K : Any, C : Any>(
         val expired = mutableListOf<C>()
         synchronized(clients) {
             evictExpiredLocked(expired)
+            eviction?.cancel(false)
+            eviction = null
             if (clients.isNotEmpty()) {
                 scheduleEvictionLocked()
-            } else {
-                eviction = null
             }
         }
         expired.forEach(close)

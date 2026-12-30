@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.ftpserver
 
+import java8.nio.file.DirectoryIteratorException
 import java8.nio.file.LinkOption
 import java8.nio.file.NoSuchFileException
 import java8.nio.file.Path
@@ -215,18 +216,21 @@ class ProviderFtpFile(
         }
     }
 
-    override fun listFiles(): List<ProviderFtpFile>? {
-        val directoryStream = try {
-            path.newDirectoryStream()
+    override fun listFiles(): List<ProviderFtpFile>? =
+        try {
+            path.newDirectoryStream().use { directoryStream ->
+                directoryStream
+                    .filterNot { TrashLocations.isTrashDirectory(path.resolve(it)) }
+                    .map { ProviderFtpFile(path.resolve(it), relativePath.resolve(it), user) }
+                    .sorted()
+            }
+        } catch (e: DirectoryIteratorException) {
+            e.logFailure(FAILURE_LOG_TAG, "Failure in listFiles")
+            null
         } catch (e: IOException) {
             e.logFailure(FAILURE_LOG_TAG, "Failure in listFiles")
-            return null
+            null
         }
-        return directoryStream
-            .filterNot { TrashLocations.isTrashDirectory(path.resolve(it)) }
-            .map { ProviderFtpFile(path.resolve(it), relativePath.resolve(it), user) }
-            .sorted()
-    }
 
     @Throws(IOException::class)
     override fun createOutputStream(offset: Long): OutputStream {
