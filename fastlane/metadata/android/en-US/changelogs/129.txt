@@ -1,0 +1,7 @@
+- Text editor: safer saving, unsaved text is kept, encoding is checked.
+- Replacing, moving and renaming no longer lose files when something fails.
+- NFS: faster photos and videos, current file sizes.
+- WebDAV and FTP: archives can be created there, uploads no longer hang.
+- Archives: hard links and changing files are handled correctly.
+- Batch rename works with thousands of files.
+- Release candidate: not a final release.
