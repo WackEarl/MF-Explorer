@@ -223,16 +223,31 @@ internal class ViewerLargeFileCache(
     }
 }
 
+/** A file that would take too much of the heap to be read whole. Names no path, it is logged. */
+internal class ImageTooLargeException(size: Long, limit: Long) : IOException(
+    "The image file ($size bytes) is too large for the memory available ($limit bytes)"
+)
+
+/**
+ * The largest file the viewer reads into memory. Half of the heap is an estimate, not a measured
+ * limit: the rest is left for what else the app holds.
+ */
+internal fun maxViewerFileBytes(maxMemory: Long = Runtime.getRuntime().maxMemory()): Long =
+    maxMemory / 2
+
 /**
  * Reads [path] for a decoder of the viewer: through [ViewerLargeFileCache] if it takes the file,
- * otherwise whole from [open] as before.
+ * otherwise whole from [open].
  */
+@Suppress("LongParameterList")
 @Throws(IOException::class)
 internal fun readViewerFile(
     path: Path,
     attributes: BasicFileAttributes?,
     largeFiles: ViewerLargeFileCache?,
     timing: ViewerLoadTiming?,
+    knownSizeBytes: Long?,
+    maxBytes: Long,
     open: (offset: Long) -> InputStream
 ): ByteArray =
     largeFiles?.readOrNull(path, attributes, timing, open) ?: open(0).use { it.readBytes() }
@@ -268,6 +283,10 @@ internal fun Path.newInputStreamAt(offset: Long): InputStream {
         }
     }
 }
+
+/** Reads a stream of exactly [size] bytes into one array of that size. */
+@Throws(IOException::class)
+internal fun InputStream.readBytesOfSize(size: Long): ByteArray = TODO()
 
 /** Skips exactly [count] bytes, or throws at the end of the stream. */
 @Throws(IOException::class)

@@ -85,10 +85,17 @@ internal class PathImageRegionDecoder(
     @Volatile
     var attributes: BasicFileAttributes? = null
 
+    /** The size of the file, also of one that is not cached. Null or 0 if it is not known. */
+    @Volatile
+    var fileSize: Long? = null
+
     internal var bytesCache = ViewerFileBytesCache.shared
 
     /** Keeps the bytes of a file too large for [bytesCache] on disk, also of a cancelled read. */
     internal var largeFiles: ViewerLargeFileCache? = ViewerLargeFileCache.shared
+
+    /** A file known to be larger than this is not read, see [ImageTooLargeException]. */
+    internal var maxFileBytes: Long = maxViewerFileBytes()
 
     /** One image decodes at a time, the selected one first. Null decodes without a turn. */
     internal var decodePriority: ViewerReadPriority? = ViewerReadPriority.decodes
@@ -125,7 +132,9 @@ internal class PathImageRegionDecoder(
         // decode of these bytes without reading the file again, which on a remote share would
         // be a network read inside decodeRegion().
         val bytes = bytesCache.getOrRead(path, attributes) {
-            readViewerFile(path, attributes, largeFiles, timing) { offset ->
+            readViewerFile(
+                path, attributes, largeFiles, timing, fileSize, maxFileBytes
+            ) { offset ->
                 openStream(path, offset)
             }
         }
@@ -228,7 +237,11 @@ internal class PathImageRegionDecoder(
             decoder?.recycle()
             decoder = null
         }
-        val bytes = lock.read { fileBytes } ?: openStream(path, 0).use { it.readBytes() }
+        val bytes = lock.read { fileBytes } ?: readViewerFile(
+            path, attributes, largeFiles, timing, fileSize, maxFileBytes
+        ) { offset ->
+            openStream(path, offset)
+        }
         val image = try {
             FullImageFallback.decode(bytes, bitmapConfig)
         } catch (e: IOException) {
