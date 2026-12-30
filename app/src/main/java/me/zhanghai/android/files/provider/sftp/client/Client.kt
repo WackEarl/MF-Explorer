@@ -319,7 +319,12 @@ object Client {
             sshClient.closeSafe()
             throw ClientException(e)
         }
-        return sshClient.newSFTPClient()
+        return try {
+            newSftpClient(sshClient, sshClient.transport.serverVersion)
+        } catch (e: IOException) {
+            sshClient.closeSafe()
+            throw ClientException(e)
+        }
     }
 
     interface Path {
