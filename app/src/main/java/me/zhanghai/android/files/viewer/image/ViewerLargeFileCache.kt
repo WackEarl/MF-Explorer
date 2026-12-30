@@ -212,7 +212,6 @@ internal class ViewerLargeFileCache(
         private const val RESERVE_BYTES = 64L * 1024 * 1024
         private const val CHUNK_BYTES = 256 * 1024
         private const val BUSY_WAIT_MILLIS = 3_000L
-        private const val MAX_ARRAY_SIZE = Int.MAX_VALUE - 8L
 
         internal fun key(path: String, size: Long, lastModifiedMillis: Long): String =
             MessageDigest.getInstance("SHA-256")
@@ -222,6 +221,9 @@ internal class ViewerLargeFileCache(
         val shared = ViewerLargeFileCache()
     }
 }
+
+/** The largest array the VM is sure to allocate. */
+private const val MAX_ARRAY_SIZE = Int.MAX_VALUE - 8L
 
 /** A file that would take too much of the heap to be read whole. Names no path, it is logged. */
 internal class ImageTooLargeException(size: Long, limit: Long) : IOException(
@@ -238,6 +240,12 @@ internal fun maxViewerFileBytes(maxMemory: Long = Runtime.getRuntime().maxMemory
 /**
  * Reads [path] for a decoder of the viewer: through [ViewerLargeFileCache] if it takes the file,
  * otherwise whole from [open].
+ *
+ * The size is that of [attributes], or [knownSizeBytes] for a file that is not cached. File
+ * systems report 0 if they do not know it, and such a file is read to its end.
+ *
+ * @throws ImageTooLargeException if the file is known to be larger than [maxBytes]. It is not
+ * opened then.
  */
 @Suppress("LongParameterList")
 @Throws(IOException::class)
@@ -249,8 +257,15 @@ internal fun readViewerFile(
     knownSizeBytes: Long?,
     maxBytes: Long,
     open: (offset: Long) -> InputStream
-): ByteArray =
-    largeFiles?.readOrNull(path, attributes, timing, open) ?: open(0).use { it.readBytes() }
+): ByteArray {
+    val size = (attributes?.size() ?: knownSizeBytes)?.takeIf { it > 0 }
+    if (size != null && size > minOf(maxBytes, MAX_ARRAY_SIZE)) {
+        throw ImageTooLargeException(size, maxBytes)
+    }
+    return largeFiles?.readOrNull(path, attributes, timing, open) ?: open(0).use {
+        if (size != null) it.readBytesOfSize(size) else it.readBytes()
+    }
+}
 
 /**
  * Opens [this] at [offset]. Seeks if the file system can, e.g. NFS, otherwise skips the bytes
@@ -284,9 +299,28 @@ internal fun Path.newInputStreamAt(offset: Long): InputStream {
     }
 }
 
-/** Reads a stream of exactly [size] bytes into one array of that size. */
+/**
+ * Reads a stream of exactly [size] bytes into one array of that size, unlike [readBytes], which
+ * grows its buffer and needs a multiple of the size for a moment. Throws if the stream is shorter
+ * or longer.
+ */
 @Throws(IOException::class)
-internal fun InputStream.readBytesOfSize(size: Long): ByteArray = TODO()
+internal fun InputStream.readBytesOfSize(size: Long): ByteArray {
+    require(size in 0..Int.MAX_VALUE) { "size $size" }
+    val bytes = ByteArray(size.toInt())
+    var position = 0
+    while (position < bytes.size) {
+        val count = read(bytes, position, bytes.size - position)
+        if (count < 0) {
+            throw IOException("The file changed while it was read")
+        }
+        position += count
+    }
+    if (read() >= 0) {
+        throw IOException("The file changed while it was read")
+    }
+    return bytes
+}
 
 /** Skips exactly [count] bytes, or throws at the end of the stream. */
 @Throws(IOException::class)

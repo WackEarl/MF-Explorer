@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
 import java.lang.reflect.Proxy
@@ -283,6 +284,65 @@ class ViewerLargeFileCacheTest {
         input.skipFully(4)
         assertEquals(content(10)[4].toInt() and 0xFF, input.read())
         assertTrue(runCatching { input.skipFully(100) }.isFailure)
+    }
+
+    @Test
+    fun readBytesOfSizeReadsExactlyTheGivenSize() {
+        // The share serves at most 16 bytes per read.
+        assertArrayEquals(content(1_000), Share(content(1_000)).open(0).readBytesOfSize(1_000))
+    }
+
+    @Test
+    fun readBytesOfSizeFailsWhenTheStreamIsShorter() {
+        assertChanged { ByteArrayInputStream(content(999)).readBytesOfSize(1_000) }
+    }
+
+    @Test
+    fun readBytesOfSizeFailsWhenTheStreamIsLonger() {
+        assertChanged { ByteArrayInputStream(content(1_001)).readBytesOfSize(1_000) }
+    }
+
+    private fun assertChanged(block: () -> Unit) {
+        val error = runCatching(block).exceptionOrNull()
+        assertTrue("$error", error is IOException && "changed" in error.message!!)
+    }
+
+    @Test
+    fun maxViewerFileBytesIsHalfOfTheHeap() {
+        assertEquals(256L, maxViewerFileBytes(512L))
+    }
+
+    @Test
+    fun readViewerFileRefusesAFileAboveTheLimitWithoutOpeningIt() {
+        val error = runCatching {
+            readViewerFile(photo, null, null, null, knownSizeBytes = 1_001, maxBytes = 1_000) {
+                throw AssertionError("must not be opened")
+            }
+        }.exceptionOrNull()
+        assertTrue("$error", error is ImageTooLargeException)
+    }
+
+    @Test
+    fun readViewerFileReadsAFileAtTheLimit() {
+        val read = readViewerFile(
+            photo, null, null, null, knownSizeBytes = 1_000, maxBytes = 1_000
+        ) { ByteArrayInputStream(content(1_000)) }
+        assertArrayEquals(content(1_000), read)
+    }
+
+    /** FTP, SFTP, WebDAV and content URIs report 0 when the server or provider has no size. */
+    @Test
+    fun readViewerFileReadsAFileOfUnknownSizeWhole() {
+        for (size in listOf(null, 0L)) {
+            val read = readViewerFile(
+                photo, null, null, null, knownSizeBytes = size, maxBytes = 1_000
+            ) { ByteArrayInputStream(content(200)) }
+            assertArrayEquals("size $size", content(200), read)
+        }
+        val read = readViewerFile(
+            photo, attributes(0), cache(), null, knownSizeBytes = 0, maxBytes = 1_000
+        ) { ByteArrayInputStream(content(200)) }
+        assertArrayEquals(content(200), read)
     }
 
     private fun entries(): List<String> = directory.list()?.toList() ?: emptyList()

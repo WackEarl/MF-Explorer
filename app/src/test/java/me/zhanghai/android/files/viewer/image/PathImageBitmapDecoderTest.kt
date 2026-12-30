@@ -149,4 +149,17 @@ class PathImageBitmapDecoderTest {
         assertEquals(jpeg.size - jpeg.size / 2, servedFromShare)
         directory.deleteRecursively()
     }
+
+    @Test
+    fun aFileAboveTheHeapLimitFailsBeforeItIsRead() {
+        val decoder = PathImageBitmapDecoder(path) { throw AssertionError("must not be opened") }
+        decoder.fileSize = 2_000
+        decoder.maxFileBytes = 1_000
+        decoder.bytesCache = ViewerFileBytesCache()
+        decoder.largeFiles = null
+
+        val error = runCatching { decoder.decode(context, uri) }.exceptionOrNull()
+
+        assertTrue("$error", error is ImageTooLargeException)
+    }
 }

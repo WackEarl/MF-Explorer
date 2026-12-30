@@ -105,4 +105,30 @@ class LogSafeDecoderTest {
             assertNoSecrets(logged(e))
         }
     }
+
+    /** The view catches no error of a region decoder's init(), so it would end the app. */
+    @Test
+    fun anOutOfMemoryErrorBecomesADecoderException() {
+        val failure = OutOfMemoryError("test")
+        val regionDecoder = LogSafeRegionDecoder(object : ImageRegionDecoder {
+            override fun init(context: Context, uri: Uri): Point = throw failure
+            override fun decodeRegion(sRect: Rect, sampleSize: Int): Bitmap = throw failure
+            override fun isReady(): Boolean = true
+            override fun recycle() = Unit
+        })
+        val bitmapDecoder = LogSafeBitmapDecoder(object : ImageDecoder {
+            override fun decode(context: Context, uri: Uri): Bitmap = throw failure
+        })
+        for (call in listOf<() -> Unit>(
+            { regionDecoder.init(context, uri) },
+            { regionDecoder.decodeRegion(Rect(0, 0, 1, 1), 1) },
+            { bitmapDecoder.decode(context, uri) }
+        )) {
+            val error = runCatching(call).exceptionOrNull()
+            assertTrue("$error", error is RedactedDecoderException)
+            val original = (error as RedactedDecoderException).original
+            assertTrue("$original", original is IOException)
+            assertSame(failure, original.cause)
+        }
+    }
 }
