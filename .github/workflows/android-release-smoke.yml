@@ -3,8 +3,8 @@ name: Android Release Smoke
 # Builds the minified release (R8, shrinkResources) with a throwaway signing key
 # and starts it on an API 34 emulator. An R8 error (missing classes, a broken
 # keep rule) or a crash at startup shows up here, not first in the tag workflow.
-# It also runs the signing script of release.yml with throwaway keys and updates an APK with the
-# legacy signature (v1/v2 original key, v3 new key plus lineage) to the v3-only one.
+# It also runs the signing script of release.yml with throwaway keys and updates an APK with a
+# lineage (signed like 2.6.0: v3 only, new key plus lineage) to one without.
 # No secrets: the keys are created in the job and thrown away with the runner.
 # Not a required check.
 on:
@@ -95,14 +95,12 @@ jobs:
     - name: Sign like the release
       env:
         SIGNING_KEYSTORE: ${{ runner.temp }}/new.jks
-        SIGNING_LINEAGE: ${{ runner.temp }}/signing.lineage
         STORE_PASSWORD: ci-throwaway
         KEY_ALIAS: ci
       run: .github/scripts/sign-release.sh app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app-new-signed.apk"
     - name: Signing checks reject a wrong key
       env:
         SIGNING_KEYSTORE: ${{ runner.temp }}/new.jks
-        SIGNING_LINEAGE: ${{ runner.temp }}/signing.lineage
         STORE_PASSWORD: ci-throwaway
         KEY_ALIAS: ci
       run: |
@@ -115,25 +113,19 @@ jobs:
         fi
         echo "$OUTPUT"
         grep -q 'v3 signature is not the new key' <<< "$OUTPUT"
-    # Fixture for the update test: signed like the old release workflow (v1/v2 with the original
-    # key, v3 with the new key plus lineage).
-    - name: Sign a legacy fixture for the update test
+    # Fixture for the update test: signed like release 2.6.0 (v3 only, new key plus lineage).
+    - name: Sign a fixture with lineage for the update test
       run: |
         "$APKSIGNER" sign --in app/build/outputs/apk/release/app-release.apk \
-          --out "$RUNNER_TEMP/app-legacy-signed.apk" \
-          --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
-          --lineage "$RUNNER_TEMP/signing.lineage" --rotation-min-sdk-version 28 \
-          --ks "$RUNNER_TEMP/old.jks" --ks-key-alias ci \
-            --ks-pass pass:ci-throwaway --key-pass pass:ci-throwaway \
-          --next-signer --ks "$RUNNER_TEMP/new.jks" --ks-key-alias ci \
-            --ks-pass pass:ci-throwaway --key-pass pass:ci-throwaway
-        # API 24-27 check v2 with the original key, API 28 and later check v3 with the new key.
-        LAST_V2_SDK=27
-        LEGACY=$("$APKSIGNER" verify -v --print-certs --min-sdk-version 24 --max-sdk-version "$LAST_V2_SDK" \
-          "$RUNNER_TEMP/app-legacy-signed.apk")
-        grep -q "V2 Signer: certificate SHA-256 digest: $EXPECT_OLD_SHA256" <<< "$LEGACY"
-        CURRENT=$("$APKSIGNER" verify -v --print-certs --min-sdk-version 28 "$RUNNER_TEMP/app-legacy-signed.apk")
-        grep -q "V3.0 Signer: certificate SHA-256 digest: $EXPECT_NEW_SHA256" <<< "$CURRENT"
+          --out "$RUNNER_TEMP/app-lineage-signed.apk" \
+          --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
+          --lineage "$RUNNER_TEMP/signing.lineage" --rotation-min-sdk-version 31 \
+          --ks "$RUNNER_TEMP/new.jks" --ks-key-alias ci \
+          --ks-pass pass:ci-throwaway --key-pass pass:ci-throwaway
+        LINEAGE=$("$APKSIGNER" lineage --in "$RUNNER_TEMP/app-lineage-signed.apk" --print-certs)
+        echo "$LINEAGE"
+        grep -q "Signer #1 in lineage certificate SHA-256 digest: $EXPECT_OLD_SHA256" <<< "$LINEAGE"
+        grep -q "Signer #2 in lineage certificate SHA-256 digest: $EXPECT_NEW_SHA256" <<< "$LINEAGE"
     # The audio player finds two events of Player.Listener by name; R8 must not rename them.
     - name: Check that R8 kept the listener names of the audio player
       run: .github/scripts/check-r8-listener-names.sh app/build/outputs/mapping/release/mapping.txt
@@ -165,7 +157,7 @@ jobs:
         force-avd-creation: false
         emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
         disable-animations: true
-        script: .github/scripts/stabilize-emulator.sh && .github/scripts/release-smoke.sh && .github/scripts/test-signing-update.sh ${{ runner.temp }}/app-legacy-signed.apk ${{ runner.temp }}/app-new-signed.apk
+        script: .github/scripts/stabilize-emulator.sh && .github/scripts/release-smoke.sh && .github/scripts/test-signing-update.sh ${{ runner.temp }}/app-lineage-signed.apk ${{ runner.temp }}/app-new-signed.apk
     - name: Upload logcat
       if: always()
       uses: actions/upload-artifact@v7
