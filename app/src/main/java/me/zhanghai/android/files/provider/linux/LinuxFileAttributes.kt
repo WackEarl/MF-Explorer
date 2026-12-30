@@ -6,7 +6,6 @@
 package me.zhanghai.android.files.provider.linux
 
 import android.os.Parcelable
-import java.time.Instant
 import java8.nio.file.attribute.FileTime
 import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
@@ -18,6 +17,7 @@ import me.zhanghai.android.files.provider.common.PosixFileModeBit
 import me.zhanghai.android.files.provider.common.PosixFileType
 import me.zhanghai.android.files.provider.common.PosixGroup
 import me.zhanghai.android.files.provider.common.PosixUser
+import me.zhanghai.android.files.provider.common.epochInstant
 import me.zhanghai.android.files.provider.linux.syscall.StructStat
 
 @Parcelize
@@ -77,9 +77,9 @@ internal class LinuxFileAttributes(
             seLinuxContext: ByteString?
         ): LinuxFileAttributes {
             val lastModifiedTime =
-                FileTime.from(Instant.ofEpochSecond(stat.st_mtim.tv_sec, stat.st_mtim.tv_nsec))
+                FileTime.from(epochInstant(stat.st_mtim.tv_sec, stat.st_mtim.tv_nsec))
             val lastAccessTime =
-                FileTime.from(Instant.ofEpochSecond(stat.st_atim.tv_sec, stat.st_atim.tv_nsec))
+                FileTime.from(epochInstant(stat.st_atim.tv_sec, stat.st_atim.tv_nsec))
             val creationTime = lastModifiedTime
             val type = PosixFileType.fromMode(stat.st_mode)
             val size = stat.st_size

@@ -35,28 +35,11 @@ object ArchiveReader {
         rootPath: Path
     ): Pair<Map<Path, ReadArchive.Entry>, Map<Path, List<Path>>> {
         val entries = mutableMapOf<Path, ReadArchive.Entry>()
-        val rawEntries = readEntries(file, passwords)
-        for (entry in rawEntries) {
-            var path = rootPath.resolve(entry.name)
-            // Normalize an absolute path to prevent path traversal attack.
-            if (!path.isAbsolute) {
-                // TODO: Will this actually happen?
-                throw AssertionError("Path must be absolute: $path")
-            }
-            if (path.nameCount > 0) {
-                path = path.normalize()
-                if (path.nameCount == 0) {
-                    // Don't allow a path to become the root path only after normalization.
-                    continue
-                }
-            } else {
-                if (!entry.isDirectory) {
-                    // Ignore a root path that's not a directory
-                    continue
-                }
-            }
-            entries.getOrPut(path) { entry }
-        }
+        val (rawEntries, isTar) = readEntries(file, passwords)
+        entries.putAll(
+            // tar replaces a file by appending a newer version of it.
+            mergeEntries(rawEntries, isTar, { it == rootPath }) { resolveName(rootPath, it) }
+        )
         entries.getOrPut(rootPath) { createDirectoryEntry("") }
         val tree = mutableMapOf<Path, MutableList<Path>>()
         tree[rootPath] = mutableListOf()
@@ -80,6 +63,21 @@ object ArchiveReader {
         return entries to tree
     }
 
+    /** Returns null for a name which must not be used. */
+    private fun resolveName(rootPath: Path, name: String): Path? {
+        val path = rootPath.resolve(name)
+        // Normalize an absolute path to prevent path traversal attack.
+        if (!path.isAbsolute) {
+            // TODO: Will this actually happen?
+            throw AssertionError("Path must be absolute: $path")
+        }
+        if (path.nameCount == 0) {
+            return path
+        }
+        // Don't allow a path to become the root path only after normalization.
+        return path.normalize().takeIf { it.nameCount > 0 }
+    }
+
     private fun createDirectoryEntry(name: String): ReadArchive.Entry {
         require(!name.endsWith("/")) { "name $name should not end with a slash" }
         return ReadArchive.Entry(
@@ -89,31 +87,38 @@ object ArchiveReader {
     }
 
     @Throws(IOException::class)
-    private fun readEntries(file: Path, passwords: List<String>): List<ReadArchive.Entry> {
+    private fun readEntries(
+        file: Path,
+        passwords: List<String>
+    ): Pair<List<ReadArchive.Entry>, Boolean> {
         val charset = archiveFileNameCharset
         val (archive, closeable) = openArchive(file, passwords)
         return closeable.use {
-            buildList {
+            val entries = buildList {
                 while (true) {
                     this += archive.readEntry(charset) ?: break
                 }
             }
+            entries to (entries.isNotEmpty() && archive.isTar)
         }
     }
 
     @Throws(IOException::class)
     fun newInputStream(file: Path, passwords: List<String>, entry: ReadArchive.Entry): InputStream? {
+        if (entry.dataPosition < 0) {
+            throw IOException("The target of the hard link is missing from the archive")
+        }
         val charset = archiveFileNameCharset
         val (archive, closeable) = openArchive(file, passwords)
         var successful = false
         return try {
             while (true) {
                 val currentEntry = archive.readEntry(charset) ?: break
-                if (currentEntry.name != entry.name) {
-                    continue
+                if (currentEntry.position == entry.dataPosition) {
+                    // The archive may have changed since it was listed.
+                    successful = currentEntry.name == entry.dataName
+                    break
                 }
-                successful = true
-                break
             }
             if (successful) {
                 CloseableInputStream(archive.newDataInputStream(), closeable)

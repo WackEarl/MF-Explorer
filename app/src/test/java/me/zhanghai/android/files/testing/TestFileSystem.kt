@@ -107,6 +107,9 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
     /** Called before attributes are read; may block or throw to break the lookup. */
     var onReadAttributes: ((path: String) -> Unit)? = null
 
+    /** Sizes reported instead of the real ones, by path, as for a file which is changing. */
+    val reportedSizes = mutableMapOf<String, Long>()
+
     /** Ordered log of the operations that changed the tree, e.g. "delete /dir/file.txt". */
     val operations = mutableListOf<String>()
 
@@ -387,7 +390,9 @@ class TestFileSystem(private val scheme: String) : FileSystem(), ByteStringListP
             override fun isDirectory(): Boolean = node.isDirectory
             override fun isSymbolicLink(): Boolean = isLink
             override fun isOther(): Boolean = false
-            override fun size(): Long = node.bytes.size.toLong()
+            override fun size(): Long =
+                reportedSizes[nodes.entries.first { it.value === node }.key]
+                    ?: node.bytes.size.toLong()
             override fun fileKey(): Any? = null
         }
 

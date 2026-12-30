@@ -29,6 +29,9 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
 ) : Closeable {
     private val archive = Archive.writeNew()
 
+    // Must be initialized before the init block, which close()s on failure.
+    private val handle = NativeHandle { Archive.writeFree(archive) }
+
     init {
         var successful = false
         try {
@@ -71,9 +74,9 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
         buffer.position(buffer.position() + written)
     }
 
-    @Throws(ArchiveException::class)
+    @Throws(IOException::class)
     fun writeEntry(entry: Entry) {
-        Archive.writeHeader(archive, entry.entry)
+        handle.use { Archive.writeHeader(archive, entry.entry) }
     }
 
     @Throws(ArchiveException::class)
@@ -81,7 +84,7 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
 
     @Throws(ArchiveException::class)
     override fun close() {
-        Archive.writeFree(archive)
+        handle.close()
     }
 
     inner class Entry(
@@ -96,10 +99,13 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
         mode: Set<PosixFileModeBit>,
         symbolicLinkTarget: String?
     ) : Closeable {
-        internal val entry = ArchiveEntry.new2(archive)
+        @Suppress("MemberNameEqualsClassName")
+        internal val entry = handle.use { ArchiveEntry.new2(archive) }
 
         init {
-            Archive.setCharset(archive, StandardCharsets.UTF_8.name().toByteArray())
+            handle.use {
+                Archive.setCharset(archive, StandardCharsets.UTF_8.name().toByteArray())
+            }
             ArchiveEntry.setPathname(entry, name.toByteArray())
             if (lastModifiedTime != null) {
                 val lastModifiedTimeInstant = lastModifiedTime.toInstant()
@@ -154,21 +160,33 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
         override fun write(b: Int) {
             oneByteBuffer.clear()
             oneByteBuffer.put(b.toByte())
-            Archive.writeData(archive, oneByteBuffer)
+            oneByteBuffer.flip()
+            write(oneByteBuffer)
         }
 
         @Throws(IOException::class)
         override fun write(b: ByteArray, off: Int, len: Int) {
-            val buffer = ByteBuffer.wrap(b, off, len)
+            write(ByteBuffer.wrap(b, off, len))
+        }
+
+        @Throws(IOException::class)
+        private fun write(buffer: ByteBuffer) {
             while (buffer.hasRemaining()) {
-                Archive.writeData(archive, buffer)
+                val position = buffer.position()
+                handle.use { Archive.writeData(archive, buffer) }
+                // libarchive takes nothing beyond the size in the header.
+                if (buffer.position() == position) {
+                    throw IOException(FILE_CHANGED_MESSAGE)
+                }
             }
         }
     }
 
-    private companion object {
+    companion object {
+        internal const val FILE_CHANGED_MESSAGE = "The file changed while it was being archived"
+
         // Each block is one write to the channel, which on WebDAV and FTP is a request or a
         // transfer of its own, so small blocks are very slow there.
-        const val BYTES_PER_BLOCK = 1024 * 1024
+        private const val BYTES_PER_BLOCK = 1024 * 1024
     }
 }
