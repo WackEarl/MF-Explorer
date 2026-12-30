@@ -62,11 +62,9 @@ jobs:
     - name: Write signing files
       env:
         SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
-        SIGNING_LINEAGE: ${{ secrets.SIGNING_LINEAGE }}
       run: |
         umask 077
         echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/signing.jks"
-        echo "$SIGNING_LINEAGE" | base64 -d > "$RUNNER_TEMP/signing.lineage"
     - name: Build release APK
       env:
         STORE_FILE: ${{ runner.temp }}/signing.jks
@@ -74,20 +72,18 @@ jobs:
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         KEY_PASSWORD: ${{ secrets.STORE_PASSWORD }}
       run: ./gradlew assembleRelease
-    # minSdk is 31, so every device checks v3: v3 only, signed with the new key plus the lineage
-    # that proves the rotation from the original key. The original key itself is not used here.
-    - name: Sign APK with the rotated key
+    # minSdk is 31, so every device checks v3: v3 only, signed with the new key and without a
+    # lineage (see sign-release.sh).
+    - name: Sign APK with the new key
       env:
         SIGNING_KEYSTORE: ${{ runner.temp }}/signing.jks
-        SIGNING_LINEAGE: ${{ runner.temp }}/signing.lineage
         STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         EXPECT_NEW_SHA256: ea2699b22fd3fc3a5ebbfed66ecfa5e489d052d2a302408dae5d94c13ccb6372
-        EXPECT_OLD_SHA256: 13449bbaf37140b3e6c47024c0370c08c629c4d3c74ba0b0a31117ea9647ae4b
       run: .github/scripts/sign-release.sh app/build/outputs/apk/release/app-release.apk "MF-Explorer-$VERSION.apk"
     - name: Remove signing files
       if: always()
-      run: rm -f "$RUNNER_TEMP/signing.jks" "$RUNNER_TEMP/signing.lineage"
+      run: rm -f "$RUNNER_TEMP/signing.jks"
     - name: Upload APK to the release
       if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
       run: |
