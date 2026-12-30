@@ -67,12 +67,19 @@ class SmbServerCopyTest {
     fun doesNotExceedTheDefaultLimits() {
         val huge = 1L shl 31
 
-        assertTrue(
-            copy(40 * MIB) { if (requests.size == 1) limits(huge, huge, huge) else written(it) }
-        )
+        // Small chunks as well, so that the number of chunks is not limited by the request size.
+        for (chunkSize in listOf(huge, MIB / 4)) {
+            requests.clear()
 
-        assertTrue(requests.all { it.size <= 16 })
-        assertTrue(requests.flatten().all { it.length <= MIB })
+            assertTrue(
+                copy(40 * MIB) {
+                    if (requests.size == 1) limits(huge, chunkSize, huge) else written(it)
+                }
+            )
+
+            assertTrue(requests.all { it.size <= 16 })
+            assertTrue(requests.flatten().all { it.length <= MIB })
+        }
     }
 
     @Test(timeout = TIMEOUT)
