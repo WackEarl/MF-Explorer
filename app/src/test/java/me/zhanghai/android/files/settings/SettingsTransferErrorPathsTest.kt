@@ -449,8 +449,9 @@ class SettingsTransferErrorPathsTest {
         ).map { application.getString(it) }
 
     private fun assertParcelValueIsSkipped(key: String, value: String) {
+        val deviceValue = parcelString("device value")
         defaultSharedPreferences.edit().clear()
-            .putString(key, "device value")
+            .putString(key, deviceValue)
             .putBoolean("key_other_setting_test", true)
             .commit()
         val restoreTabsKey = application.getString(R.string.pref_key_file_list_restore_tabs)
@@ -463,7 +464,7 @@ class SettingsTransferErrorPathsTest {
 
         SettingsTransfer.importFrom(file.toString(), secrets)
 
-        assertEquals(key, "device value", defaultSharedPreferences.getString(key, null))
+        assertEquals(key, deviceValue, defaultSharedPreferences.getString(key, null))
         assertEquals(key, false, defaultSharedPreferences.all[restoreTabsKey])
     }
 
