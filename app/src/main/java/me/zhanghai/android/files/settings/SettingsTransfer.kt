@@ -17,6 +17,8 @@ import me.zhanghai.android.files.storage.StorageListJson
 import me.zhanghai.android.files.storage.collectSecrets
 import me.zhanghai.android.files.storage.hasSecret
 import me.zhanghai.android.files.storage.isSecretMissing
+import me.zhanghai.android.files.storage.signInTarget
+import me.zhanghai.android.files.storage.withNewId
 import me.zhanghai.android.files.storage.withSecret
 import me.zhanghai.android.files.storage.withSecrets
 import me.zhanghai.android.files.storage.withoutSecrets
@@ -498,8 +500,12 @@ object SettingsTransfer {
     /**
      * Puts the imported storages in [values] in the current format. A storage from an older export
      * brings its credentials with it; a storage without credentials gets the credentials it had on
-     * this device before the import, if it was there. Any other storage stays without credentials,
-     * and the user enters them again in its edit screen. Nothing is written here.
+     * this device before the import, if it was there with the same sign-in (see
+     * [signInTarget]). Any other storage stays without credentials, and the user enters them again
+     * in its edit screen. Nothing is written here.
+     *
+     * Credentials are stored by storage id, so afterwards no two imported servers share an id, see
+     * [withOwnIds].
      *
      * @throws IOException if the credentials cannot be encrypted
      */
@@ -511,16 +517,26 @@ object SettingsTransfer {
         secrets: EncryptedSecrets
     ) {
         val secretsKey = StoragesSettingLiveData.secretsKey(key)
+        // [values] already has the stored credentials of this device. The imported storages are
+        // read without them, or they would get them by id alone.
+        val importedValues = values - secretsKey
         if (StoragesSettingLiveData.isUnreadable(storedSecrets, secrets)) {
             // Credentials stored on this device that cannot be read now stay as they are (#526),
             // and so do the credentials of an old export, which cannot be merged with them.
             storedSecrets?.let { values[secretsKey] = it }
             if (values[key] is String) {
-                values[key] = StorageListJson.encode(readStorages(values, key, secrets).withoutSecrets())
+                val storages = withOwnIds(
+                    readStorages(importedValues, key, secrets), previousStorages,
+                    areSecretsUnreadable = true
+                )
+                values[key] = StorageListJson.encode(storages.withoutSecrets())
             }
             return
         }
-        val imported = readStorages(values, key, secrets)
+        val imported = withOwnIds(
+            readStorages(importedValues, key, secrets), previousStorages,
+            areSecretsUnreadable = false
+        )
         val previousSecrets = previousStorages.collectSecrets()
         val storages = imported.map { storage ->
             if (storage.isSecretMissing) storage.withSecret(previousSecrets[storage.id]) else storage
@@ -539,6 +555,33 @@ object SettingsTransfer {
         }
         if (values[key] is String) {
             values[key] = StorageListJson.encode(storages.withoutSecrets())
+        }
+    }
+
+    /**
+     * [imported], where no two servers share an id. In the order of the list, a server keeps its
+     * id only if no earlier one has kept it, and
+     * - this device has the id, and all its storages with it have the same [signInTarget], or
+     * - this device does not have the id, and the stored credentials can be read. If they cannot,
+     *   the ids they are stored under are unknown.
+     *
+     * Every other server gets a new id.
+     */
+    private fun withOwnIds(
+        imported: List<Storage>,
+        previousStorages: List<Storage>,
+        areSecretsUnreadable: Boolean
+    ): List<Storage> {
+        val keptIds = mutableSetOf<Long>()
+        return imported.map { storage ->
+            val target = storage.signInTarget ?: return@map storage
+            val sameId = previousStorages.filter { it.id == storage.id }
+            val mayKeepId = if (sameId.isEmpty()) {
+                !areSecretsUnreadable
+            } else {
+                sameId.all { it.signInTarget == target }
+            }
+            if (mayKeepId && keptIds.add(storage.id)) storage else storage.withNewId()
         }
     }
 
