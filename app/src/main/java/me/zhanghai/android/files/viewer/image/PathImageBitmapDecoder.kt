@@ -61,10 +61,17 @@ internal class PathImageBitmapDecoder(
     @Volatile
     var attributes: BasicFileAttributes? = null
 
+    /** The size of the file, see [PathImageRegionDecoder.fileSize]. */
+    @Volatile
+    var fileSize: Long? = null
+
     internal var bytesCache = ViewerFileBytesCache.shared
 
     /** Keeps the bytes of a file too large for [bytesCache] on disk, also of a cancelled read. */
     internal var largeFiles: ViewerLargeFileCache? = ViewerLargeFileCache.shared
+
+    /** A file known to be larger than this is not read, see [ImageTooLargeException]. */
+    internal var maxFileBytes: Long = maxViewerFileBytes()
 
     /** One image decodes at a time, the selected one first. Null decodes without a turn. */
     internal var decodePriority: ViewerReadPriority? = ViewerReadPriority.decodes
@@ -80,7 +87,9 @@ internal class PathImageBitmapDecoder(
             throw StaleDecoderException(null)
         }
         val bytes = bytesCache.getOrRead(path, attributes) {
-            readViewerFile(path, attributes, largeFiles, timing) { offset ->
+            readViewerFile(
+                path, attributes, largeFiles, timing, fileSize, maxFileBytes
+            ) { offset ->
                 openStream(path, offset)
             }
         }

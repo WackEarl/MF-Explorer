@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.viewer.image
 
 import android.graphics.Color
+import android.graphics.Point
 import android.graphics.Rect
 import android.net.Uri
 import java8.nio.file.Path
@@ -224,5 +225,27 @@ class PathImageRegionDecoderTest {
 
         assertSame(failure, error)
         assertFalse(decoder.isReady)
+    }
+
+    @Test
+    fun aFileAboveTheHeapLimitFailsInInitBeforeItIsRead() {
+        val decoder = PathImageRegionDecoder(path) { throw AssertionError("must not be opened") }
+        decoder.fileSize = 2_000
+        decoder.maxFileBytes = 1_000
+        decoder.bytesCache = ViewerFileBytesCache()
+        decoder.largeFiles = null
+
+        val error = runCatching { decoder.init(context, uri) }.exceptionOrNull()
+
+        assertTrue("$error", error is ImageTooLargeException)
+        assertFalse(decoder.isReady)
+    }
+
+    @Test
+    fun aKnownSizeIsReadIntoOneExactArray() {
+        val decoder = PathImageRegionDecoder(path) { ByteArrayInputStream(jpeg) }
+        decoder.fileSize = jpeg.size.toLong()
+
+        assertEquals(Point(320, 240), decoder.init(context, uri))
     }
 }

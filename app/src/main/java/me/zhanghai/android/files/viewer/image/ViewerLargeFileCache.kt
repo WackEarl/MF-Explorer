@@ -13,6 +13,7 @@ import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.files.provider.nfs.newViewerByteChannel
 import me.zhanghai.android.files.provider.nfs.newViewerInputStream
+import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.File
 import java.io.FileInputStream
@@ -212,7 +213,6 @@ internal class ViewerLargeFileCache(
         private const val RESERVE_BYTES = 64L * 1024 * 1024
         private const val CHUNK_BYTES = 256 * 1024
         private const val BUSY_WAIT_MILLIS = 3_000L
-        private const val MAX_ARRAY_SIZE = Int.MAX_VALUE - 8L
 
         internal fun key(path: String, size: Long, lastModifiedMillis: Long): String =
             MessageDigest.getInstance("SHA-256")
@@ -223,19 +223,52 @@ internal class ViewerLargeFileCache(
     }
 }
 
+/** The largest array the VM is sure to allocate. */
+private const val MAX_ARRAY_SIZE = Int.MAX_VALUE - 8L
+
+/** A file that would take too much of the heap to be read whole. Names no path, it is logged. */
+internal class ImageTooLargeException(size: Long, limit: Long) : IOException(
+    "The image file ($size bytes) is too large for the memory available ($limit bytes)"
+)
+
+/**
+ * The largest file the viewer reads into memory. Half of the heap is an estimate, not a measured
+ * limit: the rest is left for what else the app holds.
+ */
+internal fun maxViewerFileBytes(maxMemory: Long = Runtime.getRuntime().maxMemory()): Long =
+    maxMemory / 2
+
 /**
  * Reads [path] for a decoder of the viewer: through [ViewerLargeFileCache] if it takes the file,
- * otherwise whole from [open] as before.
+ * otherwise whole from [open].
+ *
+ * The size is that of [attributes], or [knownSizeBytes] for a file that is not cached. File
+ * systems report 0 if they do not know it, and such a file is read to its end. So is a file that
+ * turns out to have another size.
+ *
+ * @throws ImageTooLargeException if the file is known to be larger than [maxBytes], and then it is
+ * not opened, or if it turns out to be larger than both its known size and [maxBytes].
  */
+@Suppress("LongParameterList")
 @Throws(IOException::class)
 internal fun readViewerFile(
     path: Path,
     attributes: BasicFileAttributes?,
     largeFiles: ViewerLargeFileCache?,
     timing: ViewerLoadTiming?,
+    knownSizeBytes: Long?,
+    maxBytes: Long,
     open: (offset: Long) -> InputStream
-): ByteArray =
-    largeFiles?.readOrNull(path, attributes, timing, open) ?: open(0).use { it.readBytes() }
+): ByteArray {
+    val size = (attributes?.size() ?: knownSizeBytes)?.takeIf { it > 0 }
+    val limit = minOf(maxBytes, MAX_ARRAY_SIZE)
+    if (size != null && size > limit) {
+        throw ImageTooLargeException(size, limit)
+    }
+    return largeFiles?.readOrNull(path, attributes, timing, open) ?: open(0).use {
+        if (size != null) it.readBytesWithSizeHint(size.toInt(), limit) else it.readBytes()
+    }
+}
 
 /**
  * Opens [this] at [offset]. Seeks if the file system can, e.g. NFS, otherwise skips the bytes
@@ -267,6 +300,47 @@ internal fun Path.newInputStreamAt(offset: Long): InputStream {
             channel.close()
         }
     }
+}
+
+/**
+ * Reads this stream to its end. A stream of [sizeHint] bytes is read into one array of that size,
+ * unlike with [readBytes], which grows its buffer and needs a multiple of the size for a moment.
+ * The hint may be wrong, e.g. for a content URI, whose size is what another app says.
+ *
+ * @throws ImageTooLargeException if the stream is longer than [sizeHint] and than [maxBytes].
+ */
+@Throws(IOException::class)
+private fun InputStream.readBytesWithSizeHint(sizeHint: Int, maxBytes: Long): ByteArray {
+    val bytes = ByteArray(sizeHint)
+    var position = 0
+    var count = 0
+    while (position < sizeHint && count >= 0) {
+        count = read(bytes, position, sizeHint - position)
+        position += maxOf(count, 0)
+    }
+    if (position < sizeHint) {
+        return bytes.copyOf(position)
+    }
+    val next = read()
+    return if (next < 0) bytes else bytes + readRest(next, sizeHint, maxBytes)
+}
+
+/** The bytes from [first] to the end of this stream, of which [offset] bytes were read before. */
+@Throws(IOException::class)
+private fun InputStream.readRest(first: Int, offset: Int, maxBytes: Long): ByteArray {
+    val rest = ByteArrayOutputStream()
+    rest.write(first)
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    var count = 0
+    while (count >= 0) {
+        rest.write(buffer, 0, count)
+        val size = offset.toLong() + rest.size()
+        if (size > maxBytes) {
+            throw ImageTooLargeException(size, maxBytes)
+        }
+        count = read(buffer)
+    }
+    return rest.toByteArray()
 }
 
 /** Skips exactly [count] bytes, or throws at the end of the stream. */

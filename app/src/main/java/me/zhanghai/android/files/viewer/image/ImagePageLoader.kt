@@ -535,6 +535,7 @@ internal class ImagePageLoader(
                     PathImageBitmapDecoder(path, isCurrent = isCurrent).also {
                         it.timing = holder.timing
                         it.attributes = cachedBytesAttributes
+                        it.fileSize = imageInfo.attributes.size()
                     }
                 )
             }
@@ -546,6 +547,7 @@ internal class ImagePageLoader(
                                 timing = holder.timing
                                 this.isCurrent = isCurrent
                                 attributes = cachedBytesAttributes
+                                fileSize = imageInfo.attributes.size()
                             }
                         }
                     ) {

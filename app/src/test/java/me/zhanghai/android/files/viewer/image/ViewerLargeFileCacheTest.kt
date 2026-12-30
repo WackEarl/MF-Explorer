@@ -285,5 +285,92 @@ class ViewerLargeFileCacheTest {
         assertTrue(runCatching { input.skipFully(100) }.isFailure)
     }
 
+    /** Reads a file of 1000 bytes whose size is said to be [size]. */
+    private fun readWithSize(size: Long, maxBytes: Long = 2_000): ByteArray =
+        readViewerFile(photo, null, null, null, knownSizeBytes = size, maxBytes = maxBytes) {
+            // The share serves at most 16 bytes per read.
+            Share(content(1_000)).open(it)
+        }
+
+    @Test
+    fun aFileOfTheKnownSizeIsReadWhole() {
+        assertArrayEquals(content(1_000), readWithSize(1_000))
+    }
+
+    /** The size of a content URI is what another app says, and may be wrong. */
+    @Test
+    fun aFileShorterThanItsKnownSizeIsReadWhole() {
+        assertArrayEquals(content(1_000), readWithSize(1_001))
+        assertArrayEquals(content(1_000), readWithSize(2_000))
+    }
+
+    @Test
+    fun aFileLongerThanItsKnownSizeIsReadWhole() {
+        assertArrayEquals(content(1_000), readWithSize(999))
+        assertArrayEquals(content(1_000), readWithSize(1))
+        assertArrayEquals(content(1_000), readWithSize(999, maxBytes = 1_000))
+    }
+
+    @Test
+    fun aFileLongerThanItsKnownSizeIsRefusedAboveTheLimit() {
+        for (size in listOf(1L, 500L, 999L)) {
+            val error = runCatching { readWithSize(size, maxBytes = 999) }.exceptionOrNull()
+            assertTrue("size $size: $error", error is ImageTooLargeException)
+        }
+    }
+
+    /** The cache leaves such a file to the caller, which reads it again. */
+    @Test
+    fun aFileOfAnotherSizeThanItsAttributesIsReadWholeWithTheCacheOn() {
+        for (size in listOf(100L, 200L)) {
+            val share = Share(content(150))
+            val read = readViewerFile(
+                photo, attributes(size), cache(), null, knownSizeBytes = size, maxBytes = 1_000,
+                open = share::open
+            )
+            assertArrayEquals("size $size", content(150), read)
+            assertEquals(listOf(0L, 0L), share.offsets)
+            assertEquals(0, entries().size)
+        }
+    }
+
+    @Test
+    fun maxViewerFileBytesIsHalfOfTheHeap() {
+        assertEquals(256L, maxViewerFileBytes(512L))
+    }
+
+    @Test
+    fun readViewerFileRefusesAFileAboveTheLimitWithoutOpeningIt() {
+        val error = runCatching {
+            readViewerFile(photo, null, null, null, knownSizeBytes = 1_001, maxBytes = 1_000) {
+                throw AssertionError("must not be opened")
+            }
+        }.exceptionOrNull()
+        assertTrue("$error", error is ImageTooLargeException)
+    }
+
+    @Test
+    fun readViewerFileReadsAFileAtTheLimit() {
+        val read = readViewerFile(
+            photo, null, null, null, knownSizeBytes = 1_000, maxBytes = 1_000
+        ) { ByteArrayInputStream(content(1_000)) }
+        assertArrayEquals(content(1_000), read)
+    }
+
+    /** FTP, SFTP, WebDAV and content URIs report 0 when the server or provider has no size. */
+    @Test
+    fun readViewerFileReadsAFileOfUnknownSizeWhole() {
+        for (size in listOf(null, 0L)) {
+            val read = readViewerFile(
+                photo, null, null, null, knownSizeBytes = size, maxBytes = 1_000
+            ) { ByteArrayInputStream(content(200)) }
+            assertArrayEquals("size $size", content(200), read)
+        }
+        val read = readViewerFile(
+            photo, attributes(0), cache(), null, knownSizeBytes = 0, maxBytes = 1_000
+        ) { ByteArrayInputStream(content(200)) }
+        assertArrayEquals(content(200), read)
+    }
+
     private fun entries(): List<String> = directory.list()?.toList() ?: emptyList()
 }

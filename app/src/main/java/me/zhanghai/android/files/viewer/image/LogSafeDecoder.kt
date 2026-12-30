@@ -13,6 +13,7 @@ import android.net.Uri
 import com.davemorrissey.labs.subscaleview.decoder.ImageDecoder
 import com.davemorrissey.labs.subscaleview.decoder.ImageRegionDecoder
 import me.zhanghai.android.files.util.LogRedaction
+import java.io.IOException
 
 /**
  * The large image view logs every decoder failure itself with [android.util.Log.e], stack trace
@@ -51,6 +52,10 @@ internal class RedactedDecoderException(val original: Exception) :
 internal fun Exception.unwrapDecoderFailure(): Exception =
     (this as? RedactedDecoderException)?.original ?: this
 
+/**
+ * Runs [block] of a decoder, and throws its failure as the view may log it. The view does not
+ * catch an [OutOfMemoryError] of [ImageRegionDecoder.init], so it becomes a failure as well.
+ */
 internal inline fun <T> logSafe(block: () -> T): T =
     try {
         block()
@@ -60,4 +65,6 @@ internal inline fun <T> logSafe(block: () -> T): T =
         throw e
     } catch (e: Exception) {
         throw RedactedDecoderException(e)
+    } catch (e: OutOfMemoryError) {
+        throw RedactedDecoderException(IOException("Out of memory while decoding the image", e))
     }

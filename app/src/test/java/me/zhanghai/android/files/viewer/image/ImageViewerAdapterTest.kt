@@ -82,12 +82,14 @@ class ImageViewerAdapterTest {
         BasicFileAttributes::class.java.classLoader, arrayOf(BasicFileAttributes::class.java)
     ) { _, method, _ -> throw UnsupportedOperationException(method.name) } as BasicFileAttributes
 
-    /** For the memory cache key of a placeholder. */
+    /** For the memory cache key of a placeholder, and the size the large view reads. */
     private val datedAttributes = Proxy.newProxyInstance(
         BasicFileAttributes::class.java.classLoader, arrayOf(BasicFileAttributes::class.java)
     ) { _, method, _ ->
         when (method.name) {
             "lastModifiedTime" -> FileTime.fromMillis(0)
+            // Not known, as some servers report it.
+            "size" -> 0L
             else -> throw UnsupportedOperationException(method.name)
         }
     } as BasicFileAttributes
