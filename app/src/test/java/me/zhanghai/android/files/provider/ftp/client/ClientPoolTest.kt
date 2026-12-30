@@ -7,7 +7,11 @@ package me.zhanghai.android.files.provider.ftp.client
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 class ClientPoolTest {
     private class FakeClient(val name: String) {
@@ -169,5 +173,35 @@ class ClientPoolTest {
         assertEquals(false, young.closed)
         assertEquals(0, boundedPool.pooledCount("a"))
         assertEquals(1, boundedPool.pooledCount("b"))
+    }
+
+    @Test
+    fun anIdleClientThatWasNotExpiredYetIsClosedByTheNextScheduledRun() {
+        val now = AtomicLong()
+        val a = FakeClient("a")
+        val b = FakeClient("b")
+        val latches = mapOf(a to CountDownLatch(1), b to CountDownLatch(1))
+        val pool = ClientPool<String, FakeClient>(
+            isConnected = { it.connected },
+            disconnect = { it.disconnected = true; it.connected = false },
+            isAlive = { it.alive },
+            close = { it.closed = true; latches.getValue(it).countDown() },
+            maxIdlePerKey = 4,
+            idleTimeoutMillis = 200,
+            clock = { now.get() }
+        )
+        pool.release("k", a)
+        now.set(TimeUnit.MILLISECONDS.toNanos(100))
+        pool.release("k", b)
+        now.set(TimeUnit.MILLISECONDS.toNanos(200))
+
+        assertTrue(latches.getValue(a).await(3, TimeUnit.SECONDS))
+        now.set(TimeUnit.MILLISECONDS.toNanos(400))
+
+        assertTrue(
+            "b must be closed by the rescheduled run",
+            latches.getValue(b).await(3, TimeUnit.SECONDS)
+        )
+        assertEquals(0, pool.pooledCount("k"))
     }
 }
