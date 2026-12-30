@@ -76,7 +76,7 @@ internal fun copyInServerChunks(
         return true
     }
     var totalBytesWritten = 0L
-    try {
+    return try {
         val copyChunks = open()
         var limits = ServerCopyLimits.DEFAULT
         while (totalBytesWritten < length) {
@@ -92,13 +92,13 @@ internal fun copyInServerChunks(
             }
             throwIfInterrupted()
         }
+        true
     } catch (e: SMBApiException) {
-        if (totalBytesWritten == 0L && e.statusCode in SERVER_COPY_UNSUPPORTED_STATUSES) {
-            return false
+        if (totalBytesWritten != 0L || e.statusCode !in SERVER_COPY_UNSUPPORTED_STATUSES) {
+            throw e
         }
-        throw e
+        false
     }
-    return true
 }
 
 private fun ServerCopyResult.writtenOf(chunks: List<ServerCopyChunk>): Long {

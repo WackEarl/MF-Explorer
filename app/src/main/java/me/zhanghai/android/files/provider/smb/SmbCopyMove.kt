@@ -285,20 +285,30 @@ internal object SmbCopyMove {
                 e.maybeThrowInvalidFileNameException(target)
                 throw exception
             }
-            try {
-                delete()
-            } catch (e2: ClientException) {
-                if (e2.toFileSystemException(target) !is NoSuchFileException) {
-                    e2.addSuppressed(exception)
-                    throw e2.toFileSystemException(target)
-                }
-            }
-            try {
-                create()
-            } catch (e2: ClientException) {
+            replaceExistingLink(target, exception, create, delete)
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun replaceExistingLink(
+        target: String,
+        exception: FileSystemException,
+        create: () -> Unit,
+        delete: () -> Unit
+    ) {
+        try {
+            delete()
+        } catch (e2: ClientException) {
+            if (e2.toFileSystemException(target) !is NoSuchFileException) {
                 e2.addSuppressed(exception)
                 throw e2.toFileSystemException(target)
             }
+        }
+        try {
+            create()
+        } catch (e2: ClientException) {
+            e2.addSuppressed(exception)
+            throw e2.toFileSystemException(target)
         }
     }
 
