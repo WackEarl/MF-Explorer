@@ -15,16 +15,13 @@ import androidx.annotation.IntegerRes
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import androidx.core.content.res.ResourcesCompat
-import me.zhanghai.android.files.app.appClassLoader
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.util.Base64
-import me.zhanghai.android.files.util.asBase64
 import me.zhanghai.android.files.util.getBoolean
 import me.zhanghai.android.files.util.getFloat
 import me.zhanghai.android.files.util.getInteger
 import me.zhanghai.android.files.util.getStringArray
 import me.zhanghai.android.files.util.toBase64
-import me.zhanghai.android.files.util.toByteArray
 import me.zhanghai.android.files.util.use
 import me.zhanghai.android.files.util.logFailure
 
@@ -278,9 +275,11 @@ class ParcelValueSettingLiveData<T>(
     nameSuffix: String?,
     @StringRes keyRes: Int,
     keySuffix: String?,
+    private val type: ParcelValueType<out T>,
     private val defaultValue: T
 ) : SettingLiveData<T>(nameSuffix, keyRes, keySuffix, 0) {
-    constructor(@StringRes keyRes: Int, defaultValue: T) : this(null, keyRes, null, defaultValue)
+    constructor(@StringRes keyRes: Int, type: ParcelValueType<out T>, defaultValue: T) :
+        this(null, keyRes, null, type, defaultValue)
 
     init {
         init()
@@ -294,7 +293,7 @@ class ParcelValueSettingLiveData<T>(
         defaultValue: T
     ): T =
         try {
-            sharedPreferences.getString(key, null)?.asBase64()?.toParcelValue()
+            sharedPreferences.getString(key, null)?.let { type.decode(it) }
         } catch (e: Exception) {
             e.logFailure(FAILURE_LOG_TAG, "Failure in getValue")
             null
@@ -302,16 +301,6 @@ class ParcelValueSettingLiveData<T>(
 
     override fun putValue(sharedPreferences: SharedPreferences, key: String, value: T) {
         sharedPreferences.edit { putString(key, value?.toParcelBase64()?.value) }
-    }
-
-    private fun Base64.toParcelValue(): T {
-        val bytes = toByteArray()
-        return Parcel.obtain().use { parcel ->
-            parcel.unmarshall(bytes, 0, bytes.size)
-            parcel.setDataPosition(0)
-            @Suppress("UNCHECKED_CAST")
-            parcel.readValue(appClassLoader) as T
-        }
     }
 
     private fun T.toParcelBase64(): Base64 {

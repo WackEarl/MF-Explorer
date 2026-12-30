@@ -24,6 +24,6 @@ object PathSettings {
     fun getFileListSortOptions(path: Path): SettingLiveData<FileSortOptions?> =
         ParcelValueSettingLiveData(
             NAME_SUFFIX, R.string.pref_key_file_list_sort_options, PathSettingsKeys.suffixFor(path),
-            null
+            ParcelValueType.FILE_SORT_OPTIONS, null
         )
 }
