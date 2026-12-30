@@ -61,6 +61,9 @@ class FtpCommandArgumentTest {
     ) : Java8Path by path, Client.Path {
         override fun resolve(other: String): RawPath =
             RawPath(path, "$remotePath/$other", authority)
+
+        override fun resolveSibling(other: String): RawPath =
+            RawPath(path, "${remotePath.substringBeforeLast('/')}/$other", authority)
     }
 
     private fun FakeFtpServer.raw(remotePath: String) = RawPath(path(FILE), remotePath)

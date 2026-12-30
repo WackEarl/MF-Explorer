@@ -274,7 +274,7 @@ class FakeFtpServer(
 
         private fun listUnix(path: String) {
             listReply?.let { return reply(it) }
-            val prefix = "${path.trimEnd('/')}/"
+            val prefix = "${resolveDots(path).trimEnd('/')}/"
             val lines = files.filterKeys { it.substringBeforeLast('/') + "/" == prefix }
                 .map { (file, content) ->
                     val name = file.removePrefix(prefix)
@@ -288,6 +288,15 @@ class FakeFtpServer(
             val sent = lines.take(listLimit).joinToString("").toByteArray()
             transfer { it.getOutputStream().write(sent) }
             reply(listCompletionReply)
+        }
+
+        /** Resolves the ".." segments of a path, as a server does. */
+        private fun resolveDots(path: String): String {
+            val segments = mutableListOf<String>()
+            path.split('/').forEach {
+                if (it == "..") segments.removeLastOrNull() else segments += it
+            }
+            return segments.joinToString("/")
         }
 
         private fun delete(path: String) {
