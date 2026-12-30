@@ -6,6 +6,10 @@
 package me.zhanghai.android.files.provider.archive.archiver
 
 import java8.nio.channels.SeekableByteChannel
+import java8.nio.file.Path
+import me.zhanghai.android.files.provider.archive.createArchiveRootPath
+import me.zhanghai.android.files.provider.common.newInputStream
+import me.zhanghai.android.files.provider.common.size
 import me.zhanghai.android.files.filejob.FileJobTestHarness
 import me.zhanghai.android.files.provider.common.PosixFileMode
 import me.zhanghai.android.files.provider.common.PosixFileType
@@ -28,6 +32,9 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** Needs a libarchive-jni for the host on java.library.path, and is skipped without one. */
 @RunWith(RobolectricTestRunner::class)
@@ -222,5 +229,68 @@ class ArchiveNativeTest {
         reader.join(5000)
         assertFalse("close() waited for the read", isCloserWaiting)
         assertFalse(reader.isAlive)
+    }
+
+    // #692: tar hard links and repeated entries
+
+    private fun rootOf(bytes: ByteArray, extension: String = "tar"): Path =
+        harness.newFileSystem().file("/${javaClass.name}${System.nanoTime()}.$extension", bytes)
+            .createArchiveRootPath()
+
+    private fun Path.text(name: String): String =
+        resolve(name).newInputStream().use { it.readBytes().toString(Charsets.UTF_8) }
+
+    private fun hardLink(name: String, target: String) =
+        TarEntry(name, type = '1', linkName = target)
+
+    @Test
+    fun hardLinksHaveTheContentOfTheirTarget() {
+        val root = rootOf(
+            tar(TarEntry("a", "hello"), hardLink("b", "a"), hardLink("c", "./b"))
+        )
+        assertEquals("hello", root.text("b"))
+        assertEquals("hello", root.text("c"))
+        assertEquals(5, root.resolve("c").size())
+    }
+
+    @Test
+    fun hardLinkWithoutTargetCannotBeOpened() {
+        val root = rootOf(
+            tar(hardLink("a", "nowhere"), hardLink("self", "self"), TarEntry("b", "hello"))
+        )
+        assertThrows(IOException::class.java) { root.text("a") }
+        assertThrows(IOException::class.java) { root.text("self") }
+        assertEquals("hello", root.text("b"))
+    }
+
+    @Test
+    fun appendedVersionWinsButNotForAnEarlierLink() {
+        val root = rootOf(
+            tar(TarEntry("a", "old"), hardLink("b", "a"), TarEntry("a", "newer"))
+        )
+        assertEquals("newer", root.text("a"))
+        assertEquals("old", root.text("b"))
+    }
+
+    @Test
+    fun zipStillShowsTheFirstVersion() {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { zip ->
+            for ((name, text) in listOf("a" to "first", "./a" to "second", "b" to "other")) {
+                val data = text.toByteArray()
+                zip.putNextEntry(
+                    ZipEntry(name).apply {
+                        method = ZipEntry.STORED
+                        size = data.size.toLong()
+                        crc = CRC32().apply { update(data) }.value
+                    }
+                )
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+        val root = rootOf(bytes.toByteArray(), "zip")
+        assertEquals("first", root.text("a"))
+        assertEquals("other", root.text("b"))
     }
 }

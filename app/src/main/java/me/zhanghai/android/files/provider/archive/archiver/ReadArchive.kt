@@ -141,6 +141,15 @@ class ReadArchive : Closeable {
             else -> ArchiveException(Archive.ERRNO_FATAL, message, this)
         }
 
+    private var entryCount = 0
+
+    /** Only meaningful after the first [readEntry]. */
+    val isTar: Boolean
+        @Throws(IOException::class)
+        get() = handle.use {
+            Archive.format(archive) and Archive.FORMAT_BASE_MASK == Archive.FORMAT_TAR
+        }
+
     @Throws(IOException::class)
     fun readEntry(charset: Charset): Entry? = handle.use { readEntryInternal(charset) }
 
@@ -196,9 +205,12 @@ class ReadArchive : Closeable {
         val mode = PosixFileMode.fromInt(stat.stMode)
         val symbolicLinkTarget =
             getEntryString(ArchiveEntry.symlinkUtf8(entry), ArchiveEntry.symlink(entry), charset)
+        val hardLinkTarget = getEntryString(
+            ArchiveEntry.hardlinkUtf8(entry), ArchiveEntry.hardlink(entry), charset
+        )
         return Entry(
             name, isEncrypted, lastModifiedTime, lastAccessTime, creationTime, type, size, owner,
-            group, mode, symbolicLinkTarget
+            group, mode, symbolicLinkTarget, entryCount++, hardLinkTarget
         )
     }
 
@@ -213,6 +225,7 @@ class ReadArchive : Closeable {
         handle.close()
     }
 
+    @Suppress("LongParameterList")
     class Entry(
         val name: String,
         val isEncrypted: Boolean,
@@ -224,8 +237,31 @@ class ReadArchive : Closeable {
         val owner: PosixUser?,
         val group: PosixGroup?,
         val mode: Set<PosixFileModeBit>,
-        val symbolicLinkTarget: String?
+        val symbolicLinkTarget: String?,
+        /** The number of the entry in the archive. */
+        val position: Int = -1,
+        val hardLinkTarget: String? = null,
+        /** Where the data is, which for a hard link is at its target. -1 if there is none. */
+        val dataPosition: Int = position,
+        val dataName: String = name
     ) {
+        /** This hard link with the content of [target], or without any if [target] is null. */
+        fun resolveHardLink(target: Entry?): Entry {
+            // A hard link which carries data of its own.
+            val source = if (size > 0) this else target?.takeUnless { it.isDirectory }
+            return Entry(
+                name, source?.isEncrypted ?: false, lastModifiedTime, lastAccessTime, creationTime,
+                when {
+                    source == null || source === this -> PosixFileType.REGULAR_FILE
+                    else -> source.type
+                },
+                source?.size ?: 0, owner, group, mode,
+                if (source === this) symbolicLinkTarget else source?.symbolicLinkTarget,
+                position, hardLinkTarget,
+                source?.dataPosition ?: -1, source?.dataName ?: name
+            )
+        }
+
         val isDirectory: Boolean
             get() = type == PosixFileType.DIRECTORY
 
