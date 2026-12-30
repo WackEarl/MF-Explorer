@@ -285,7 +285,7 @@ object Client {
             return file
         }
         val targetString = file.link ?: throw IOException("FTPFile.getLink() returned null: $file")
-        val target = path.resolve(targetString)
+        val target = path.resolveSibling(targetString)
         return listFileNoFollowLinks(target, false, lookUpInParent)
     }
 
@@ -394,6 +394,7 @@ object Client {
         val authority: Authority
         val remotePath: String
         fun resolve(other: String): Path
+        fun resolveSibling(other: String): Path
     }
 
     /**
