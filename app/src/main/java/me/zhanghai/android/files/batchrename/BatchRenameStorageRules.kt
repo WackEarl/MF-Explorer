@@ -5,6 +5,12 @@
 
 package me.zhanghai.android.files.batchrename
 
+/** What the storage of one or more folders does with names. */
+data class BatchRenameStorage(
+    val isCaseInsensitive: Boolean,
+    val hasRestrictedCharacters: Boolean
+)
+
 /** Name rules of the storage a path is on. */
 object BatchRenameStorageRules {
     private val sharedStorageRoots = setOf("storage", "sdcard", "mnt")
@@ -42,6 +48,22 @@ object BatchRenameStorageRules {
         isLinux: Boolean, isSmb: Boolean, isDocument: Boolean, path: String,
         fileSystemType: String? = null
     ): Boolean = isCaseInsensitive(isLinux, isSmb, isDocument, path, fileSystemType)
+
+    /**
+     * The rules of all folders of [paths] taken together. The folder counts, as the new name is
+     * created there; [check] is asked once per distinct folder.
+     */
+    fun <P : Any> ofFolders(
+        paths: List<P>,
+        parentOf: (P) -> P?,
+        check: (P) -> BatchRenameStorage
+    ): BatchRenameStorage {
+        val storages = paths.mapTo(LinkedHashSet()) { parentOf(it) ?: it }.map(check)
+        return BatchRenameStorage(
+            storages.any { it.isCaseInsensitive },
+            storages.any { it.hasRestrictedCharacters }
+        )
+    }
 
     private fun isLinuxCaseInsensitive(path: String, fileSystemType: String?): Boolean {
         val type = fileSystemType?.lowercase()?.substringBefore('.')
