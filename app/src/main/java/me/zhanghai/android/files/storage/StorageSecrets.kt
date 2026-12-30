@@ -11,6 +11,7 @@ import me.zhanghai.android.files.provider.webdav.client.AccessTokenAuthenticatio
 import me.zhanghai.android.files.provider.webdav.client.NoneAuthentication
 import me.zhanghai.android.files.provider.webdav.client.PasswordAuthentication as WebDavPasswordAuthentication
 import org.json.JSONObject
+import me.zhanghai.android.files.provider.ftp.client.Authority as FtpAuthority
 
 /**
  * The credentials of a storage: SMB, SFTP, FTP and WebDAV passwords, SFTP private keys and their
@@ -174,6 +175,32 @@ fun Storage.withSecret(secret: StorageSecret?): Storage {
         else -> this
     }
 }
+
+/**
+ * What has to be equal for two servers to sign in the same way: the kind of server, protocol, host,
+ * port, user name and domain. `null` for a storage that is not such a server. Compared exactly.
+ */
+internal val Storage.signInTarget: Any?
+    get() = when (this) {
+        is SmbServer -> authority
+        is SftpServer -> authority
+        is WebDavServer -> authority
+        // The mode and the encoding do not change who the server signs in to.
+        is FtpServer -> authority.copy(
+            mode = FtpAuthority.DEFAULT_MODE, encoding = FtpAuthority.DEFAULT_ENCODING
+        )
+        else -> null
+    }
+
+/** A copy of this server with a new id; any other storage is returned unchanged. */
+internal fun Storage.withNewId(): Storage =
+    when (this) {
+        is SmbServer -> SmbServer(null, customName, authority, password, relativePath)
+        is FtpServer -> FtpServer(null, customName, authority, password, relativePath)
+        is SftpServer -> SftpServer(null, customName, authority, authentication, relativePath)
+        is WebDavServer -> WebDavServer(null, customName, authority, authentication, relativePath)
+        else -> this
+    }
 
 fun List<Storage>.collectSecrets(): StorageSecrets =
     mapNotNull { storage -> storage.secret?.let { storage.id to it } }.toMap()
