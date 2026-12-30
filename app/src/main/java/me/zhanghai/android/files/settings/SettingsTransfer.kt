@@ -504,9 +504,8 @@ object SettingsTransfer {
      * [signInTarget]). Any other storage stays without credentials, and the user enters them again
      * in its edit screen. Nothing is written here.
      *
-     * Credentials are stored by storage id, so a server that is not the same sign-in as the one
-     * with its id on this device gets a new id. If the stored credentials cannot be read, their
-     * ids are unknown, so every imported server without such a match gets a new id.
+     * Credentials are stored by storage id, so afterwards no two imported servers share an id, see
+     * [withOwnIds].
      *
      * @throws IOException if the credentials cannot be encrypted
      */
@@ -560,23 +559,31 @@ object SettingsTransfer {
     }
 
     /**
-     * [imported], with a new id for every server that must not share the credentials stored under
-     * its current one, see [prepareCredentials].
+     * [imported], where no two servers share an id. In the order of the list, a server keeps its
+     * id only if no earlier one has kept it, and
+     * - this device has the id, and all its storages with it have the same [signInTarget], or
+     * - this device does not have the id, and the stored credentials can be read. If they cannot,
+     *   the ids they are stored under are unknown.
+     *
+     * Every other server gets a new id.
      */
     private fun withOwnIds(
         imported: List<Storage>,
         previousStorages: List<Storage>,
         areSecretsUnreadable: Boolean
-    ): List<Storage> =
-        imported.map { storage ->
+    ): List<Storage> {
+        val keptIds = mutableSetOf<Long>()
+        return imported.map { storage ->
             val target = storage.signInTarget ?: return@map storage
             val sameId = previousStorages.filter { it.id == storage.id }
-            when {
-                sameId.any { it.signInTarget == target } -> storage
-                sameId.isNotEmpty() || areSecretsUnreadable -> storage.withNewId()
-                else -> storage
+            val mayKeepId = if (sameId.isEmpty()) {
+                !areSecretsUnreadable
+            } else {
+                sameId.all { it.signInTarget == target }
             }
+            if (mayKeepId && keptIds.add(storage.id)) storage else storage.withNewId()
         }
+    }
 
     /**
      * The password of the built-in FTP server is stored encrypted. A file never sets it, the

@@ -335,6 +335,51 @@ class SettingsTransferCredentialsTest {
     }
 
     @Test
+    fun twoServersWithTheSameIdOnADeviceWithoutThem() {
+        val real = smb()
+        val other = smb(smbAuthority.copy(host = "other.example.test"))
+        for (imported in listOf(listOf(real, other), listOf(other, real))) {
+            setDeviceStorages(emptyList())
+            import(imported)
+            val setting = newStoragesSetting()
+            val entry = setting.valueCompat.single { it.description == real.description }
+            val entered = SmbServer(entry.id, "Files", smbAuthority, "entered", "share")
+
+            setting.putValue(setting.valueCompat.map { if (it.id == entry.id) entered else it })
+
+            val loaded = loadStorages()
+            assertEquals(imported.map { it.description }, loaded.map { it.description })
+            assertEquals(2, loaded.map { it.id }.toSet().size)
+            val loadedOther = loaded.single { it.description == other.description }
+            assertTrue(loadedOther.isSecretMissing)
+            val loadedReal = loaded.single { it.description == real.description }
+            assertEquals(entered.secret, loadedReal.secret)
+        }
+    }
+
+    @Test
+    fun twoEqualServersWithTheSameIdOnADeviceWithoutThem() {
+        setDeviceStorages(emptyList())
+
+        import(listOf(smb(), smb()))
+
+        assertEquals(2, loadStorages().map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun twoServersOfThisDeviceThatShareAnId() {
+        val storages = listOf(smb(), smb(smbAuthority.copy(host = "other.example.test")))
+        setDeviceStorages(storages)
+
+        import(storages)
+
+        val loaded = loadStorages()
+        assertEquals(storages.map { it.description }, loaded.map { it.description })
+        assertTrue(loaded.all { it.isSecretMissing })
+        assertEquals(2, loaded.map { it.id }.toSet().size)
+    }
+
+    @Test
     fun unreadableCredentialsAndAnotherServerWithTheSameId() {
         setDeviceStorages(listOf(smb()))
         cipher.failDecryption = true
@@ -379,11 +424,11 @@ class SettingsTransferCredentialsTest {
         setDeviceStorages(listOf(smb()))
         val imported: List<Storage> =
             listOf(
-            SmbServer(
-                SMB_ID, "Files", smbAuthority.copy(host = "other.example.test"),
-                "password-of-the-file", "share"
+                SmbServer(
+                    SMB_ID, "Files", smbAuthority.copy(host = "other.example.test"),
+                    "password-of-the-file", "share"
+                )
             )
-        )
         val parcel = Parcel.obtain().use { parcel ->
             parcel.writeValue(imported)
             parcel.marshall()
