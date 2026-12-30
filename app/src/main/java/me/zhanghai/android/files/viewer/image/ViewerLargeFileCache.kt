@@ -13,6 +13,7 @@ import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.files.provider.nfs.newViewerByteChannel
 import me.zhanghai.android.files.provider.nfs.newViewerInputStream
+import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.File
 import java.io.FileInputStream
@@ -242,10 +243,11 @@ internal fun maxViewerFileBytes(maxMemory: Long = Runtime.getRuntime().maxMemory
  * otherwise whole from [open].
  *
  * The size is that of [attributes], or [knownSizeBytes] for a file that is not cached. File
- * systems report 0 if they do not know it, and such a file is read to its end.
+ * systems report 0 if they do not know it, and such a file is read to its end. So is a file that
+ * turns out to have another size.
  *
- * @throws ImageTooLargeException if the file is known to be larger than [maxBytes]. It is not
- * opened then.
+ * @throws ImageTooLargeException if the file is known to be larger than [maxBytes], and then it is
+ * not opened, or if it turns out to be larger than both its known size and [maxBytes].
  */
 @Suppress("LongParameterList")
 @Throws(IOException::class)
@@ -259,11 +261,12 @@ internal fun readViewerFile(
     open: (offset: Long) -> InputStream
 ): ByteArray {
     val size = (attributes?.size() ?: knownSizeBytes)?.takeIf { it > 0 }
-    if (size != null && size > minOf(maxBytes, MAX_ARRAY_SIZE)) {
-        throw ImageTooLargeException(size, maxBytes)
+    val limit = minOf(maxBytes, MAX_ARRAY_SIZE)
+    if (size != null && size > limit) {
+        throw ImageTooLargeException(size, limit)
     }
     return largeFiles?.readOrNull(path, attributes, timing, open) ?: open(0).use {
-        if (size != null) it.readBytesOfSize(size) else it.readBytes()
+        if (size != null) it.readBytesWithSizeHint(size.toInt(), limit) else it.readBytes()
     }
 }
 
@@ -300,26 +303,44 @@ internal fun Path.newInputStreamAt(offset: Long): InputStream {
 }
 
 /**
- * Reads a stream of exactly [size] bytes into one array of that size, unlike [readBytes], which
- * grows its buffer and needs a multiple of the size for a moment. Throws if the stream is shorter
- * or longer.
+ * Reads this stream to its end. A stream of [sizeHint] bytes is read into one array of that size,
+ * unlike with [readBytes], which grows its buffer and needs a multiple of the size for a moment.
+ * The hint may be wrong, e.g. for a content URI, whose size is what another app says.
+ *
+ * @throws ImageTooLargeException if the stream is longer than [sizeHint] and than [maxBytes].
  */
 @Throws(IOException::class)
-internal fun InputStream.readBytesOfSize(size: Long): ByteArray {
-    require(size in 0..Int.MAX_VALUE) { "size $size" }
-    val bytes = ByteArray(size.toInt())
+private fun InputStream.readBytesWithSizeHint(sizeHint: Int, maxBytes: Long): ByteArray {
+    val bytes = ByteArray(sizeHint)
     var position = 0
-    while (position < bytes.size) {
-        val count = read(bytes, position, bytes.size - position)
-        if (count < 0) {
-            throw IOException("The file changed while it was read")
+    var count = 0
+    while (position < sizeHint && count >= 0) {
+        count = read(bytes, position, sizeHint - position)
+        position += maxOf(count, 0)
+    }
+    if (position < sizeHint) {
+        return bytes.copyOf(position)
+    }
+    val next = read()
+    return if (next < 0) bytes else bytes + readRest(next, sizeHint, maxBytes)
+}
+
+/** The bytes from [first] to the end of this stream, of which [offset] bytes were read before. */
+@Throws(IOException::class)
+private fun InputStream.readRest(first: Int, offset: Int, maxBytes: Long): ByteArray {
+    val rest = ByteArrayOutputStream()
+    rest.write(first)
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    var count = 0
+    while (count >= 0) {
+        rest.write(buffer, 0, count)
+        val size = offset.toLong() + rest.size()
+        if (size > maxBytes) {
+            throw ImageTooLargeException(size, maxBytes)
         }
-        position += count
+        count = read(buffer)
     }
-    if (read() >= 0) {
-        throw IOException("The file changed while it was read")
-    }
-    return bytes
+    return rest.toByteArray()
 }
 
 /** Skips exactly [count] bytes, or throws at the end of the stream. */

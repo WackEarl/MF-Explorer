@@ -17,7 +17,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
 import java.lang.reflect.Proxy
@@ -286,25 +285,53 @@ class ViewerLargeFileCacheTest {
         assertTrue(runCatching { input.skipFully(100) }.isFailure)
     }
 
+    /** Reads a file of 1000 bytes whose size is said to be [size]. */
+    private fun readWithSize(size: Long, maxBytes: Long = 2_000): ByteArray =
+        readViewerFile(photo, null, null, null, knownSizeBytes = size, maxBytes = maxBytes) {
+            // The share serves at most 16 bytes per read.
+            Share(content(1_000)).open(it)
+        }
+
     @Test
-    fun readBytesOfSizeReadsExactlyTheGivenSize() {
-        // The share serves at most 16 bytes per read.
-        assertArrayEquals(content(1_000), Share(content(1_000)).open(0).readBytesOfSize(1_000))
+    fun aFileOfTheKnownSizeIsReadWhole() {
+        assertArrayEquals(content(1_000), readWithSize(1_000))
+    }
+
+    /** The size of a content URI is what another app says, and may be wrong. */
+    @Test
+    fun aFileShorterThanItsKnownSizeIsReadWhole() {
+        assertArrayEquals(content(1_000), readWithSize(1_001))
+        assertArrayEquals(content(1_000), readWithSize(2_000))
     }
 
     @Test
-    fun readBytesOfSizeFailsWhenTheStreamIsShorter() {
-        assertChanged { ByteArrayInputStream(content(999)).readBytesOfSize(1_000) }
+    fun aFileLongerThanItsKnownSizeIsReadWhole() {
+        assertArrayEquals(content(1_000), readWithSize(999))
+        assertArrayEquals(content(1_000), readWithSize(1))
+        assertArrayEquals(content(1_000), readWithSize(999, maxBytes = 1_000))
     }
 
     @Test
-    fun readBytesOfSizeFailsWhenTheStreamIsLonger() {
-        assertChanged { ByteArrayInputStream(content(1_001)).readBytesOfSize(1_000) }
+    fun aFileLongerThanItsKnownSizeIsRefusedAboveTheLimit() {
+        for (size in listOf(1L, 500L, 999L)) {
+            val error = runCatching { readWithSize(size, maxBytes = 999) }.exceptionOrNull()
+            assertTrue("size $size: $error", error is ImageTooLargeException)
+        }
     }
 
-    private fun assertChanged(block: () -> Unit) {
-        val error = runCatching(block).exceptionOrNull()
-        assertTrue("$error", error is IOException && "changed" in error.message!!)
+    /** The cache leaves such a file to the caller, which reads it again. */
+    @Test
+    fun aFileOfAnotherSizeThanItsAttributesIsReadWholeWithTheCacheOn() {
+        for (size in listOf(100L, 200L)) {
+            val share = Share(content(150))
+            val read = readViewerFile(
+                photo, attributes(size), cache(), null, knownSizeBytes = size, maxBytes = 1_000,
+                open = share::open
+            )
+            assertArrayEquals("size $size", content(150), read)
+            assertEquals(listOf(0L, 0L), share.offsets)
+            assertEquals(0, entries().size)
+        }
     }
 
     @Test
