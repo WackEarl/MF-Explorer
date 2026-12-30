@@ -441,7 +441,7 @@ object Client {
                         targetFile.use {
                             var successful = false
                             try {
-                                if (sourceSession == targetSession) {
+                                val isCopiedOnServer = sourceSession == targetSession && run {
                                     val length = try {
                                         sourceFile.getFileInformation(FileStandardInformation::class.java)
                                     } catch (e: SMBRuntimeException) {
@@ -459,7 +459,8 @@ object Client {
                                     } catch (e: SMBRuntimeException) {
                                         throw ClientException(e)
                                     }
-                                } else {
+                                }
+                                if (!isCopiedOnServer) {
                                     val sourceInputStream = FileByteChannel(sourceFile, false)
                                         .newInputStream()
                                     val targetOutputStream = FileByteChannel(targetFile, false)
