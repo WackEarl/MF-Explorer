@@ -36,12 +36,15 @@ object Settings {
     val FILE_LIST_DEFAULT_DIRECTORY: SettingLiveData<Path> =
         ParcelValueSettingLiveData(
             R.string.pref_key_file_list_default_directory,
+            ParcelValueType.PATH,
             @Suppress("DEPRECATION")
             Paths.get(Environment.getExternalStorageDirectory().absolutePath)
         )
 
     val FILE_LIST_OPEN_TABS: SettingLiveData<OpenTabs?> =
-        ParcelValueSettingLiveData(R.string.pref_key_file_list_open_tabs, null)
+        ParcelValueSettingLiveData(
+            R.string.pref_key_file_list_open_tabs, ParcelValueType.OPEN_TABS, null
+        )
 
     val FILE_LIST_RESTORE_TABS: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
@@ -82,6 +85,7 @@ object Settings {
     val FILE_LIST_SORT_OPTIONS: SettingLiveData<FileSortOptions> =
         ParcelValueSettingLiveData(
             R.string.pref_key_file_list_sort_options,
+            ParcelValueType.FILE_SORT_OPTIONS,
             FileSortOptions(FileSortOptions.By.NAME, FileSortOptions.Order.ASCENDING, true)
         )
 
@@ -112,6 +116,7 @@ object Settings {
     val FTP_SERVER_HOME_DIRECTORY: SettingLiveData<Path> =
         ParcelValueSettingLiveData(
             R.string.pref_key_ftp_server_home_directory,
+            ParcelValueType.PATH,
             @Suppress("DEPRECATION")
             Paths.get(Environment.getExternalStorageDirectory().absolutePath)
         )
@@ -155,11 +160,15 @@ object Settings {
         )
 
     val STANDARD_DIRECTORY_SETTINGS: SettingLiveData<List<StandardDirectorySettings>> =
-        ParcelValueSettingLiveData(R.string.pref_key_standard_directory_settings, emptyList())
+        ParcelValueSettingLiveData(
+            R.string.pref_key_standard_directory_settings,
+            ParcelValueType.STANDARD_DIRECTORY_SETTINGS, emptyList()
+        )
 
     val BOOKMARK_DIRECTORIES: SettingLiveData<List<BookmarkDirectory>> =
         ParcelValueSettingLiveData(
-            R.string.pref_key_bookmark_directories, listOf(
+            R.string.pref_key_bookmark_directories, ParcelValueType.BOOKMARK_DIRECTORIES,
+            listOf(
                 BookmarkDirectory(
                     application.getString(R.string.settings_bookmark_directory_screenshots),
                     Paths.get(

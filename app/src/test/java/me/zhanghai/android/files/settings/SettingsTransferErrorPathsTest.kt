@@ -22,6 +22,16 @@ import me.zhanghai.android.files.storage.SftpServer
 import me.zhanghai.android.files.storage.StorageListJson
 import me.zhanghai.android.files.storage.withoutSecrets
 import me.zhanghai.android.files.util.valueCompat
+import android.os.Parcel
+import java8.nio.file.Path
+import java8.nio.file.Paths
+import me.zhanghai.android.files.filelist.FileSortOptions
+import me.zhanghai.android.files.filelist.OpenTabs
+import me.zhanghai.android.files.navigation.BookmarkDirectory
+import me.zhanghai.android.files.navigation.StandardDirectorySettings
+import me.zhanghai.android.files.util.toBase64
+import me.zhanghai.android.files.util.use
+import org.junit.Assert.assertNull
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -380,6 +390,199 @@ class SettingsTransferErrorPathsTest {
 
         assertEquals(first, exportedPathKeys())
         assertEquals(pathPreferences.all.keys.sorted().take(1000).toSet(), first)
+    }
+
+    private fun parcelString(value: Any): String =
+        Parcel.obtain().use { parcel ->
+            parcel.writeValue(value)
+            parcel.marshall().toBase64().value
+        }
+
+    private fun storedStorageList(value: String) =
+        settingsFile(
+            preferences = mapOf(
+                storagesKey to entry("string", value),
+                "key_other_setting_test" to entry("boolean", false)
+            )
+        ).toString()
+
+    private fun storeServerWithPassword() {
+        val sftp = SftpServer(
+            12L, null, SftpAuthority("sftp.example.test", 22, "bob"),
+            PasswordAuthentication("secret-password"), ""
+        )
+        StoragesSettingLiveData(R.string.pref_key_storages, emptyList(), secrets)
+            .putValue(listOf(sftp))
+    }
+
+    @Test
+    fun importWithAnUnreadableStorageListChangesNothing() {
+        storeServerWithPassword()
+        pathPreferences.edit().putString(viewKey("one"), "1").commit()
+        val before = snapshot()
+        val unreadable = listOf(
+            StorageListJson.PREFIX +
+                "{\"version\":1,\"storages\":[{\"id\":\"1\",\"type\":\"futureType\"}]}",
+            StorageListJson.PREFIX + "{\"version\":1,",
+            StorageListJson.PREFIX + "{\"version\":2,\"storages\":[]}",
+            "AAAA",
+            "%%%",
+            parcelString("not a list"),
+            parcelString(listOf("not a storage"))
+        )
+
+        for (value in unreadable) {
+            assertTransferException(
+                SettingsTransfer.TransferException.Kind.INVALID, storedStorageList(value)
+            )
+            assertEquals(value, before, snapshot())
+        }
+    }
+
+    private val parcelKeys: List<String>
+        get() = listOf(
+            R.string.pref_key_file_list_default_directory,
+            R.string.pref_key_file_list_open_tabs,
+            R.string.pref_key_file_list_sort_options,
+            R.string.pref_key_standard_directory_settings,
+            R.string.pref_key_bookmark_directories
+        ).map { application.getString(it) }
+
+    private fun assertParcelValueIsSkipped(key: String, value: String) {
+        val deviceValue = parcelString("device value")
+        defaultSharedPreferences.edit().clear()
+            .putString(key, deviceValue)
+            .putBoolean("key_other_setting_test", true)
+            .commit()
+        val restoreTabsKey = application.getString(R.string.pref_key_file_list_restore_tabs)
+        val file = settingsFile(
+            preferences = mapOf(
+                key to entry("string", value),
+                restoreTabsKey to entry("boolean", false)
+            )
+        )
+
+        SettingsTransfer.importFrom(file.toString(), secrets)
+
+        assertEquals(key, deviceValue, defaultSharedPreferences.getString(key, null))
+        assertEquals(key, false, defaultSharedPreferences.all[restoreTabsKey])
+    }
+
+    @Test
+    fun importSkipsAParcelValueOfAnotherTypeAndOneThatIsNotBase64() {
+        for (key in parcelKeys) {
+            assertParcelValueIsSkipped(key, parcelString("not the type"))
+            assertParcelValueIsSkipped(key, "%%%")
+        }
+    }
+
+    @Test
+    fun importSkipsAListWithAWrongElement() {
+        assertParcelValueIsSkipped(
+            application.getString(R.string.pref_key_bookmark_directories),
+            parcelString(listOf("x"))
+        )
+        assertParcelValueIsSkipped(
+            application.getString(R.string.pref_key_standard_directory_settings),
+            parcelString(listOf("x"))
+        )
+    }
+
+    @Test
+    fun aStoredParcelValueOfAnotherTypeGivesTheDefault() {
+        val editor = defaultSharedPreferences.edit()
+        for (key in parcelKeys) {
+            editor.putString(key, parcelString("not the type"))
+        }
+        editor.putString(
+            application.getString(R.string.pref_key_ftp_server_home_directory),
+            parcelString("not the type")
+        )
+        editor.commit()
+        val folder = Paths.get("/storage/emulated/0/sorted")
+        pathPreferences.edit().putString(
+            application.getString(R.string.pref_key_file_list_sort_options) + "_" +
+                PathSettingsKeys.suffixFor(folder),
+            parcelString("not the type")
+        ).commit()
+
+        val directory: Path = Settings.FILE_LIST_DEFAULT_DIRECTORY.valueCompat
+        val home: Path = Settings.FTP_SERVER_HOME_DIRECTORY.valueCompat
+        val tabs: OpenTabs? = Settings.FILE_LIST_OPEN_TABS.valueCompat
+        val sortOptions: FileSortOptions = Settings.FILE_LIST_SORT_OPTIONS.valueCompat
+        val standard: List<StandardDirectorySettings> =
+            Settings.STANDARD_DIRECTORY_SETTINGS.valueCompat
+        val bookmarks: List<BookmarkDirectory> = Settings.BOOKMARK_DIRECTORIES.valueCompat
+        val folderSortOptions: FileSortOptions? =
+            PathSettings.getFileListSortOptions(folder).value
+
+        assertEquals(directory, home)
+        assertNull(tabs)
+        assertEquals(FileSortOptions.By.NAME, sortOptions.by)
+        assertTrue(standard.isEmpty())
+        assertTrue(bookmarks.all { it.path.toString().isNotEmpty() })
+        assertNull(folderSortOptions)
+    }
+
+    @Test
+    fun importSkipsFolderSortOptionsOfAnotherType() {
+        val prefix = application.getString(R.string.pref_key_file_list_sort_options) + "_"
+        val good = prefix + PathSettingsKeys.sha256Hex("good")
+        val bad = prefix + PathSettingsKeys.sha256Hex("bad")
+        val options = parcelString(
+            FileSortOptions(FileSortOptions.By.SIZE, FileSortOptions.Order.DESCENDING, false)
+        )
+        val file = settingsFile(
+            pathPreferences = mapOf(
+                good to entry("string", options),
+                bad to entry("string", parcelString("not the type"))
+            )
+        )
+
+        SettingsTransfer.importFrom(file.toString(), secrets)
+
+        assertEquals(mapOf(good to options), pathPreferences.all)
+    }
+
+    @Test
+    fun importWithoutAStorageListKeepsAnUnreadableOneAndItsCredentials() {
+        val list = StorageListJson.PREFIX + "{\"version\":2,\"storages\":[]}"
+        val secretsKey = StoragesSettingLiveData.secretsKey(storagesKey)
+        val blob = secrets.encrypt("{}")
+        defaultSharedPreferences.edit().putString(storagesKey, list).putString(secretsKey, blob)
+            .commit()
+        val file = settingsFile(
+            preferences = mapOf("key_other_setting_test" to entry("boolean", false))
+        )
+
+        SettingsTransfer.importFrom(file.toString(), secrets)
+
+        assertEquals(list, defaultSharedPreferences.getString(storagesKey, null))
+        assertEquals(blob, defaultSharedPreferences.getString(secretsKey, null))
+    }
+
+    @Test
+    fun importOfAValidExportTakesEveryValue() {
+        val values = mapOf(
+            R.string.pref_key_file_list_default_directory to
+                parcelString(Paths.get("/storage/emulated/0/Download")),
+            R.string.pref_key_file_list_open_tabs to
+                parcelString(OpenTabs(listOf(Paths.get("/storage")), 0)),
+            R.string.pref_key_file_list_sort_options to parcelString(
+                FileSortOptions(FileSortOptions.By.SIZE, FileSortOptions.Order.DESCENDING, false)
+            ),
+            R.string.pref_key_standard_directory_settings to
+                parcelString(listOf(StandardDirectorySettings("Music", null, false))),
+            R.string.pref_key_bookmark_directories to
+                parcelString(listOf(BookmarkDirectory("Fotos", Paths.get("/storage")))),
+            R.string.pref_key_storages to StorageListJson.encode(emptyList())
+        ).mapKeys { application.getString(it.key) }
+        storeServerWithPassword()
+        val file = settingsFile(preferences = values.mapValues { entry("string", it.value) })
+
+        SettingsTransfer.importFrom(file.toString(), secrets)
+
+        assertEquals(values, defaultSharedPreferences.all)
     }
 
     /** A stream of [remaining] zero bytes. */

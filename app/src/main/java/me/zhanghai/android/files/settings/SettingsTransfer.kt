@@ -7,6 +7,7 @@ package me.zhanghai.android.files.settings
 
 import android.content.SharedPreferences
 import android.net.Uri
+import android.util.Log
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.app.defaultSharedPreferences
@@ -84,7 +85,9 @@ object SettingsTransfer {
      * is synchronous, and everything that can fail (parsing, checking, encrypting the credentials)
      * is done first, before the first setting is overwritten: an import that cannot be prepared
      * changes nothing. Only the settings in [IMPORTABLE] are taken from the file, the built-in FTP
-     * server settings and the SFTP host keys of this device stay as they are.
+     * server settings and the SFTP host keys of this device stay as they are. A file with an
+     * unreadable storage list is invalid as a whole; any other parcel value that cannot be read
+     * is skipped.
      *
      * @throws TransferException if [text] is not a settings file of this app
      * @throws IOException if the credentials cannot be encrypted or a setting cannot be stored
@@ -125,8 +128,9 @@ object SettingsTransfer {
         R.string.pref_key_audio_folder_cover to ValueType.BOOLEAN,
         R.string.pref_key_trash_auto_empty_days to ValueType.INT,
         R.string.pref_key_video_player_speed to ValueType.FLOAT,
-        // The resource id and parcel values are stored as strings. Only the type is checked here,
-        // not the content of the parcel values.
+        // The resource id and parcel values are stored as strings. Only the type is checked here.
+        // The content of the storage list is checked by `validate`, the other parcel values by
+        // `withoutUnreadableParcelValues`.
         R.string.pref_key_file_list_default_directory to ValueType.STRING,
         R.string.pref_key_file_list_open_tabs to ValueType.STRING,
         R.string.pref_key_file_list_sort_options to ValueType.STRING,
@@ -251,22 +255,87 @@ object SettingsTransfer {
         // imported file also has.
         val previousStorages = readStorages(preferences.all, storagesKey, secrets)
         val storedSecrets = preferences.getString(StoragesSettingLiveData.secretsKey(storagesKey), null)
+        val imported = withoutUnreadableParcelValues(
+            checkPreferences(decodePreferences(json.getJSONObject("preferences")))
+        )
         val values = mergeKept(
-            preferences, checkPreferences(decodePreferences(json.getJSONObject("preferences"))),
+            preferences, imported,
             keepIfMissing = keysKeptIfMissing() + storagesKey +
                 StoragesSettingLiveData.secretsKey(storagesKey) + ftpServerPasswordKey
         )
-        prepareCredentials(values, storagesKey, previousStorages, storedSecrets, secrets)
+        // If the file has no storage list and the one of this device cannot be read, the list and
+        // its credentials stay as they are.
+        val storedStorages = values[storagesKey] as? String
+        if (storagesKey in imported || storedStorages == null || isStorageList(storedStorages)) {
+            prepareCredentials(values, storagesKey, previousStorages, storedSecrets, secrets)
+        }
         prepareFtpServerPassword(values, ftpServerPasswordKey, secrets)
         return PreparedImport(
-            values, checkPathPreferences(decodePreferences(json.getJSONObject("pathPreferences")))
+            values,
+            withoutUnreadableParcelValues(
+                checkPathPreferences(decodePreferences(json.getJSONObject("pathPreferences")))
+            )
         )
     }
+
+    /** The type of the parcel value stored under [key], or null if it has none. */
+    private fun parcelValueType(key: String): ParcelValueType<*>? {
+        val sortOptionsKey = application.getString(R.string.pref_key_file_list_sort_options)
+        return when {
+            key == sortOptionsKey || key.startsWith(sortOptionsKey + "_") ->
+                ParcelValueType.FILE_SORT_OPTIONS
+            key == application.getString(R.string.pref_key_file_list_default_directory) ->
+                ParcelValueType.PATH
+            key == application.getString(R.string.pref_key_file_list_open_tabs) ->
+                ParcelValueType.OPEN_TABS
+            key == application.getString(R.string.pref_key_standard_directory_settings) ->
+                ParcelValueType.STANDARD_DIRECTORY_SETTINGS
+            key == application.getString(R.string.pref_key_bookmark_directories) ->
+                ParcelValueType.BOOKMARK_DIRECTORIES
+            else -> null
+        }
+    }
+
+    /** [values] without the parcel values that the settings could not read. */
+    private fun withoutUnreadableParcelValues(values: Map<String, Any>): Map<String, Any> =
+        values.filter { (key, value) ->
+            val type = parcelValueType(key) ?: return@filter true
+            try {
+                type.decode(value as String)
+                true
+            } catch (ignored: Exception) {
+                // Only the name of the setting: no value, and no suffix that stands for a folder.
+                val sortOptionsKey =
+                    application.getString(R.string.pref_key_file_list_sort_options)
+                val name = if (key.startsWith(sortOptionsKey)) sortOptionsKey else key
+                Log.w(LOG_TAG, "Skipping the unreadable value of $name")
+                false
+            }
+        }
+
+    /** @throws Exception if [stored] is not a storage list, in either format. */
+    private fun decodeStorageList(stored: String): List<Storage> =
+        if (StorageListJson.isJson(stored)) {
+            StorageListJson.decode(stored)
+        } else {
+            StorageListJson.decodeLegacyParcel(stored)
+        }
+
+    private fun isStorageList(stored: String): Boolean =
+        try {
+            decodeStorageList(stored)
+            true
+        } catch (ignored: Exception) {
+            false
+        }
 
     private fun validate(text: String): JSONObject {
         val json = parse(text)
         try {
-            checkPreferences(decodePreferences(json.getJSONObject("preferences")))
+            val preferences = checkPreferences(decodePreferences(json.getJSONObject("preferences")))
+            // An unreadable storage list would replace the one of this device with nothing.
+            val storagesKey = application.getString(R.string.pref_key_storages)
+            (preferences[storagesKey] as String?)?.let { decodeStorageList(it) }
             checkPathPreferences(decodePreferences(json.getJSONObject("pathPreferences")))
             // Read as text so that a file of another shape is rejected, but never imported.
             if (!json.isNull("sftpHostKeys")) {

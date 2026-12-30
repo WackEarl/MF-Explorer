@@ -60,14 +60,20 @@ object StorageListJson {
         return (0 until array.length()).map { decodeStorage(array.getJSONObject(it)) }
     }
 
-    /** Reads the Parcel format that versions before the JSON format stored. */
+    /**
+     * Reads the Parcel format that versions before the JSON format stored.
+     *
+     * @throws Exception if [stored] is not a storage list in that format.
+     */
     fun decodeLegacyParcel(stored: String): List<Storage> {
         val bytes = stored.asBase64().toByteArray()
         return Parcel.obtain().use { parcel ->
             parcel.unmarshall(bytes, 0, bytes.size)
             parcel.setDataPosition(0)
+            val value = parcel.readValue(appClassLoader)
+            require(value is List<*> && value.all { it is Storage }) { "Not a storage list" }
             @Suppress("UNCHECKED_CAST")
-            parcel.readValue(appClassLoader) as List<Storage>
+            value as List<Storage>
         }
     }
 

@@ -14,6 +14,10 @@ import me.zhanghai.android.files.compat.PreferenceManagerCompat
 import me.zhanghai.android.files.provider.FileSystemProviders
 import me.zhanghai.android.files.provider.sftp.client.HostKeys
 import me.zhanghai.android.files.util.valueCompat
+import android.os.Parcel
+import me.zhanghai.android.files.filelist.FileSortOptions
+import me.zhanghai.android.files.util.toBase64
+import me.zhanghai.android.files.util.use
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -275,16 +279,22 @@ class SettingsTransferAllowlistTest {
 
     @Test
     fun pathPreferencesOnlyAcceptViewAndSortKeys() {
+        val sortOptions = Parcel.obtain().use { parcel ->
+            parcel.writeValue(
+                FileSortOptions(FileSortOptions.By.SIZE, FileSortOptions.Order.DESCENDING, false)
+            )
+            parcel.marshall().toBase64().value
+        }
         SettingsTransfer.importFrom(
             settingsFile(
                 pathPreferences = mapOf(
                     "${viewTypeKey}_$hexSuffix" to entry("string", "1"),
-                    "${sortOptionsKey}_$hexSuffix" to entry("string", "AAAA")
+                    "${sortOptionsKey}_$hexSuffix" to entry("string", sortOptions)
                 )
             )
         )
         assertEquals("1", pathPreferences.getString("${viewTypeKey}_$hexSuffix", null))
-        assertEquals("AAAA", pathPreferences.getString("${sortOptionsKey}_$hexSuffix", null))
+        assertEquals(sortOptions, pathPreferences.getString("${sortOptionsKey}_$hexSuffix", null))
 
         val foreign = key(R.string.pref_key_storages)
         val bad = listOf(
