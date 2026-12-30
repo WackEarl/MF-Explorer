@@ -152,29 +152,11 @@ internal object SmbCopyMove {
             } catch (e: ClientException) {
                 throw e.toFileSystemException(source.toString())
             }
-            try {
-                Client.createSymbolicLink(target, sourceReparseData, attributesToCopy)
-            } catch (e: ClientException) {
-                val exception = e.toFileSystemException(target.toString())
-                if (exception is FileAlreadyExistsException && copyOptions.replaceExisting) {
-                    try {
-                        Client.delete(target)
-                    } catch (e2: ClientException) {
-                        if (e2.toFileSystemException(target.toString()) !is NoSuchFileException) {
-                            e2.addSuppressed(exception)
-                            throw e2.toFileSystemException(target.toString())
-                        }
-                    }
-                    try {
-                        Client.createSymbolicLink(target, sourceReparseData, attributesToCopy)
-                    } catch (e2: ClientException) {
-                        e2.addSuppressed(exception)
-                        throw e2.toFileSystemException(target.toString())
-                    }
-                }
-                e.maybeThrowInvalidFileNameException(target.toString())
-                throw e.toFileSystemException(target.toString())
-            }
+            createSymbolicLinkReplacing(
+                target.toString(), copyOptions.replaceExisting,
+                { Client.createSymbolicLink(target, sourceReparseData, attributesToCopy) },
+                { Client.delete(target) }
+            )
             copyOptions.progressListener?.invoke(sourceInformation.endOfFile)
         } else {
             throw AssertionError()
@@ -286,6 +268,38 @@ internal object SmbCopyMove {
             },
             moveOptions, sourceInformation.endOfFile
         )
+    }
+
+    @Throws(IOException::class)
+    internal fun createSymbolicLinkReplacing(
+        target: String,
+        replaceExisting: Boolean,
+        create: () -> Unit,
+        delete: () -> Unit
+    ) {
+        try {
+            create()
+        } catch (e: ClientException) {
+            val exception = e.toFileSystemException(target)
+            if (exception !is FileAlreadyExistsException || !replaceExisting) {
+                e.maybeThrowInvalidFileNameException(target)
+                throw exception
+            }
+            try {
+                delete()
+            } catch (e2: ClientException) {
+                if (e2.toFileSystemException(target) !is NoSuchFileException) {
+                    e2.addSuppressed(exception)
+                    throw e2.toFileSystemException(target)
+                }
+            }
+            try {
+                create()
+            } catch (e2: ClientException) {
+                e2.addSuppressed(exception)
+                throw e2.toFileSystemException(target)
+            }
+        }
     }
 
     private fun SmbPath.tempCopy(): SmbPath = resolveSibling(tempCopyFileName(fileNameByteString))
