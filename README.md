@@ -17,7 +17,7 @@
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
   <a href="#faq">FAQ</a> ·
-  <a href="#build">Build</a> ·
+  <a href="#development">Development</a> ·
   <a href="#contributing">Contributing</a> ·
   <a href="#license">License</a>
 </p>
@@ -29,6 +29,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/WackEarl/MF-Explorer" alt="License: GPL-3.0"></a>
   <img src="https://img.shields.io/badge/Android-12%2B%20(API%2031)-3DDC84?logo=android&logoColor=white" alt="Android 12 or newer">
 </p>
+
+## Why MF Explorer?
 
 MF Explorer is a modified fork of [Material Files](https://github.com/zhanghai/MaterialFiles) by [Hai Zhang](https://github.com/zhanghai). It keeps the Material Design file manager at its core and focuses on working with files on servers and network storage.
 
@@ -155,7 +157,7 @@ No. It runs only after you start it. Without a password it starts only with anon
 **Which Android version do I need?**
 Android 12 (API 31) or newer.
 
-## Build
+## Development
 
 Requirements: JDK 21, the Android SDK and the Android NDK (the NFS client is built from the `libnfs` submodule).
 
